@@ -208,11 +208,14 @@ export function OpeningsScreen({
       // cancelling that screen means no opening gets created at all, same
       // as picking a mode is what actually commits a brand-new card.
       const boardStyle = await getBoardStyle();
-      const picked = await openOpeningStartPositionPicker(name, rep.group === 'black' ? 'b' : 'w', boardStyle);
-      if (picked === null) return;
+      const chosen = await openOpeningStartPositionPicker(name, rep.group === 'black' ? 'b' : 'w', boardStyle, how === 'Variations (Lichess)');
+      if (chosen === null) return;
+      const picked = chosen.start;
       if (how === 'Opening map (Lichess)' || how === 'Variations (Lichess)') {
-        const open = how === 'Variations (Lichess)' ? openVariationMap : openOpeningMap;
-        const openingId = await open(repertoireId, name, picked, rep.group === 'black' ? 'b' : 'w');
+        const openingId =
+          how === 'Variations (Lichess)'
+            ? await openVariationMap(repertoireId, name, picked, rep.group === 'black' ? 'b' : 'w', chosen.names)
+            : await openOpeningMap(repertoireId, name, picked, rep.group === 'black' ? 'b' : 'w');
         await load();
         if (openingId) onOpenOpening(openingId);
         return;

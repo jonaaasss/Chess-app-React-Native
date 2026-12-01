@@ -35,6 +35,7 @@ export const HELP_VARIATIONS: HelpTopic = {
     'A plan whose position comes up in fewer than 2% of the games (real share from the start) joins the most similar plan.',
     'Board position: after the opponent move where the plan leaves the closest other line, plus the moves at least 70% play.',
     'Add variations: a board\'s own plan is the most played plan through its position; a new plan through a board\'s position "Continues from board N".',
+    'By name: tick several names under Choose by name (e.g. every Maróczy Bind). Each name is scanned from its own position and gets its own card; then a "No …" card lists each opponent move (at least 2% of the games) that leaves your names, with the move you play there (most played, Stockfish as referee). Other move orders that reach a name\'s position count as that name.',
     'Create / Add: each new board gets its plan from Generate plan (at the Plan panel\'s depth): plan arrows, hidden reactions and "Key moves / Key reactions" in its Description; when no plan can be made, the Description says why.'
   ]
 };

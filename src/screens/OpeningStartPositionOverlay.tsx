@@ -3,6 +3,9 @@
 // is picking the position every new card's board in this opening will start
 // from (see types.ts's OpeningStartPosition). There's no later "change the
 // default" option, so this is the only place it's ever set.
+// "Choose by name" (OpeningNamePicker) plays a named opening's moves here; in
+// Variations several names can be ticked: the position is then the moves they
+// share, and Variations makes one card per name (`names`).
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +16,14 @@ import { BackCircleButton } from '../components/Common';
 import { boardStyles, colors, radius, spacing, touchTarget, type } from '../theme';
 import { confirmDialog, showOverlay, useOverlayBack } from '../overlay';
 import type { BoardMove, OpeningStartPosition, PieceCode, PromotionPiece } from '../types';
+import { commonPrefix, playLine, shortNames, type NamedLine } from '../openingNames';
+import { openOpeningNamePicker } from './OpeningNamePicker';
+
+export interface PickedStart {
+  start: OpeningStartPosition;
+  // Two or more names chosen together (Variations: one card per name).
+  names: NamedLine[];
+}
 
 const BOARD_SIZE = 320;
 const CELL = BOARD_SIZE / 8;
@@ -22,15 +33,19 @@ function OpeningStartPositionOverlay({
   openingName,
   yourColor,
   boardStyle,
+  multiNames,
   close
 }: {
   openingName: string;
   yourColor: 'w' | 'b';
   boardStyle: number;
-  close: (result: OpeningStartPosition | null) => void;
+  multiNames: boolean;
+  close: (result: PickedStart | null) => void;
 }) {
   const flipped = yourColor === 'b';
   const [history, setHistory] = useState<BoardMove[]>([]);
+  // The name(s) chosen with "Choose by name"; cleared by any move of your own.
+  const [chosen, setChosen] = useState<NamedLine[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
 
@@ -57,6 +72,19 @@ function OpeningStartPositionOverlay({
     };
     setHistory((prev) => [...prev, move]);
     setSelected(null);
+    setChosen([]);
+  }
+
+  async function chooseByName() {
+    const names = await openOpeningNamePicker(multiNames);
+    if (!names || names.length === 0) return;
+    const sans = names.length === 1 ? names[0].sans : commonPrefix(names.map((n) => n.sans));
+    const played = playLine(sans);
+    if (!played) return;
+    setSelected(null);
+    setPendingPromotion(null);
+    setHistory(played.moves);
+    setChosen(names);
   }
 
   function handleSquareTap(sq: string) {
@@ -91,12 +119,14 @@ function OpeningStartPositionOverlay({
     setSelected(null);
     setPendingPromotion(null);
     setHistory((prev) => prev.slice(0, -1));
+    setChosen([]);
   }
 
   function handleReset() {
     setSelected(null);
     setPendingPromotion(null);
     setHistory([]);
+    setChosen([]);
   }
 
   async function handleCancel() {
@@ -113,11 +143,14 @@ function OpeningStartPositionOverlay({
 
   function handleSave() {
     close({
-      pieces: engineState.pieces,
-      turn: engineState.turn,
-      castling: engineState.castling,
-      enPassant: engineState.enPassant,
-      setupMoves: history
+      start: {
+        pieces: engineState.pieces,
+        turn: engineState.turn,
+        castling: engineState.castling,
+        enPassant: engineState.enPassant,
+        setupMoves: history
+      },
+      names: chosen.length > 1 ? chosen : []
     });
   }
 
@@ -198,6 +231,19 @@ function OpeningStartPositionOverlay({
         </View>
       )}
 
+      <Pressable onPress={() => void chooseByName()} style={styles.nameBtn} accessibilityLabel="Choose the opening by its name">
+        <Text style={styles.nameBtnText}>Choose by name</Text>
+      </Pressable>
+      {chosen.length === 1 && <Text style={styles.chosen}>{chosen[0].name}</Text>}
+      {chosen.length > 1 && (
+        <View style={styles.chosenBox}>
+          <Text style={styles.chosen}>{`${chosen.length} names, starting from the moves they share. Variations makes one card per name:`}</Text>
+          {shortNames(chosen).map((n) => (
+            <Text key={n} style={styles.chosenItem}>{`• ${n}`}</Text>
+          ))}
+        </View>
+      )}
+
       <View style={{ flex: 1 }} />
 
       <Pressable onPress={handleSave} style={styles.saveBtn}>
@@ -207,13 +253,15 @@ function OpeningStartPositionOverlay({
   );
 }
 
+// `multiNames`: "Choose by name" may tick several names (Variations).
 export function openOpeningStartPositionPicker(
   openingName: string,
   yourColor: 'w' | 'b',
-  boardStyle: number
-): Promise<OpeningStartPosition | null> {
-  return showOverlay<OpeningStartPosition | null>((close) => (
-    <OpeningStartPositionOverlay openingName={openingName} yourColor={yourColor} boardStyle={boardStyle} close={close} />
+  boardStyle: number,
+  multiNames = false
+): Promise<PickedStart | null> {
+  return showOverlay<PickedStart | null>((close) => (
+    <OpeningStartPositionOverlay openingName={openingName} yourColor={yourColor} boardStyle={boardStyle} multiNames={multiNames} close={close} />
   ));
 }
 
@@ -267,6 +315,22 @@ const styles = StyleSheet.create({
   resetBtn: { backgroundColor: colors.danger, borderColor: colors.danger },
   resetBtnText: { color: '#fff' },
   stepBtnText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  nameBtn: {
+    minHeight: touchTarget,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.panel2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg
+  },
+  nameBtnText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  chosenBox: { marginTop: 10, gap: 2 },
+  chosen: { color: colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 8, textAlign: 'center' },
+  chosenItem: { color: colors.text, fontSize: 13, lineHeight: 18 },
   saveBtn: {
     minHeight: touchTarget,
     borderRadius: radius.pill,

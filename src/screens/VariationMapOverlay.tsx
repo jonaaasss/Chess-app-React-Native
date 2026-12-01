@@ -17,7 +17,12 @@
 // so they are the moves Generate plan picks too; the database is the shared
 // explorer setting (chips at the top).
 // A card holds at most MAX_BOARDS (8, chess.ts) boards.
-import React, { useEffect, useRef, useState } from 'react';
+// - By name (several names ticked under "Choose by name", openingNames.ts):
+//   one step per name, each scanned from that name's position, one card per
+//   name; then a "No …" card (nameDeviations.ts) with every opponent move that
+//   leaves the names and the move you play there. The opening starts at the
+//   moves the names share.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { showOverlay, useOverlayBack, alertDialog } from '../overlay';
@@ -38,6 +43,8 @@ import { cloudThenPhone, MAKE_PLAN_OPTIONS, makePlan, planSource, withPlanDescri
 import { rememberedPlanDepth } from '../components/PlanPanel';
 import { addOpening, deleteOpening, getBoardStyle, saveCard, uid } from '../storage';
 import { shareText } from '../boardShare';
+import { movesText, shortNames, startFromSans, type NamedLine } from '../openingNames';
+import { findDeviations, type Deviation } from '../nameDeviations';
 import type { BoardMove, OpeningStartPosition, ReactionBoard } from '../types';
 
 // A plan must come up in at least this share of the games; the list is
@@ -78,15 +85,31 @@ const posKey = (st: { pieces: GameState['pieces']; turn: 'w' | 'b'; castling: Ga
 
 function VariationMapOverlay({
   mode,
-  start,
+  start: baseStart,
   yourColor,
+  names,
   close
 }: {
   mode: Mode;
   start: OpeningStartPosition;
   yourColor: 'w' | 'b';
+  names?: NamedLine[];
   close: (result: string | ReactionBoard[] | null) => void;
 }) {
+  // By name: one step (and one card) per name, each scanned from its own position.
+  const steps = useMemo(() => {
+    if (mode.kind !== 'create' || !names || names.length < 2) return null;
+    const labels = shortNames(names);
+    const list = names.flatMap((line, i) => {
+      const s = startFromSans(line.sans);
+      return s ? [{ line, start: s, label: labels[i] }] : [];
+    });
+    return list.length ? list : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [step, setStep] = useState(0);
+  const start = steps ? steps[step].start : baseStart;
+  const doneCards = useRef<{ name: string; boards: ReactionBoard[] }[]>([]);
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [pieces, setPieces] = useState<PlanPiece[]>([]);
   const [choices, setChoices] = useState<VariationChoice[]>([]);
@@ -205,6 +228,11 @@ function VariationMapOverlay({
     void scan(overrides);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // By name: the next name's scan, from its own position.
+  useEffect(() => {
+    if (step > 0) void scan(new Map());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
   function chooseDb(d: ExplorerDb) {
     if (d === db || status) return;
@@ -298,7 +326,7 @@ function VariationMapOverlay({
         d?.continues ? `Continues from ${d.label}.` : '',
         d && d.diff.length ? `Your plan here, different from ${d.label}:\n${d.diff.join('\n')}` : '',
         alsoText(p) ? `${alsoText(p)}.` : '',
-        `About ${shareText(posShare(p))} of the games from the opening's start position. Source: Lichess explorer (${DB_LABEL[db]})`
+        `About ${shareText(posShare(p))} of the games from ${steps ? "this name's position" : "the opening's start position"}. Source: Lichess explorer (${DB_LABEL[db]})`
       ]
         .filter(Boolean)
         .join('\n');
@@ -335,9 +363,81 @@ function VariationMapOverlay({
     return out;
   }
 
+  // "No Maróczy Bind" when every name ends in the same level, else "Leaves your variations".
+  const devTitle = (() => {
+    if (!steps) return '';
+    const last = steps.map((s) => s.line.levels[s.line.levels.length - 1]);
+    return last.every((l) => l === last[0]) ? `No ${last[0]}` : 'Leaves your variations';
+  })();
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  function deviationBoard(d: Deviation, order: number): ReactionBoard {
+    const why = d.answer.why === 'engine' ? "Stockfish's choice" : d.answer.why === 'score' ? 'scores best' : 'most played';
+    const text = [
+      `${devTitle} after ${movesText(d.sans, baseStart.setupMoves.length)}.`,
+      `Play ${movesText([d.answer.san], d.moves.length)} (${why}, ${pct(d.answer.share)} of the games).`,
+      d.transposes ? `It can still become ${d.transposes.name} after ${movesText(d.transposes.via, d.moves.length)} (${pct(d.transposes.share)}).` : '',
+      `About ${shareText(d.share)} of the games from the opening's start position. Source: Lichess explorer (${DB_LABEL[db]})`
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return makePlanBoard(order, d.moves, d.state, text, [{ from: d.answer.from, to: d.answer.to, color: 'green' }]);
+  }
+
+  // By name: this name's card, then the next name, or (after the last) the
+  // "No …" card and the opening with all its cards.
+  async function finishStep(picked: { p: Plan; i: number }[]) {
+    if (!steps || mode.kind !== 'create') return;
+    const made = picked.length ? await makeBoards(picked, 0) : [];
+    setStatus(null);
+    if (!made) return;
+    if (made.length) doneCards.current.push({ name: steps[step].label, boards: made });
+    if (step + 1 < steps.length) {
+      setPlans(null);
+      setSelected(new Set());
+      setChoices([]);
+      setOverrides(new Map());
+      setStep(step + 1);
+      return;
+    }
+    setStatus('Looking for the moves that leave your variations…');
+    const referee = await waitForEngine();
+    const devs = await findDeviations(
+      baseStart,
+      steps.map((s) => ({ line: s.line, label: s.label })),
+      yourColor,
+      (f) => fetchExplorer(f, db),
+      referee,
+      setStatus,
+      () => cancelled.current
+    );
+    if (cancelled.current) return;
+    const cards = [...doneCards.current];
+    if (devs.length) cards.push({ name: devTitle, boards: devs.map((d, k) => deviationBoard(d, k)) });
+    if (cards.length === 0) {
+      setStatus(null);
+      await alertDialog('Nothing to create: no boards were ticked and no opponent move leaves your variations.');
+      return;
+    }
+    const opening = await addOpening(mode.repertoireId, mode.name, baseStart.setupMoves.length > 0 ? baseStart : undefined);
+    try {
+      for (let k = 0; k < cards.length; k++) {
+        await saveCard({ id: uid(), openingId: opening.id, order: k, name: cards[k].name, mode: 'plan', boards: cards[k].boards, fastRevision: true });
+      }
+      close(opening.id);
+    } catch (e) {
+      await deleteOpening(opening.id);
+      setStatus(null);
+      await alertDialog(`Nothing was created: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   async function finish() {
     if (!plans) return;
     const picked = plans.map((p, i) => ({ p, i })).filter(({ i }) => selected.has(i)).slice(0, maxNew);
+    if (steps) {
+      await finishStep(picked);
+      return;
+    }
     if (picked.length === 0) return;
     const made = await makeBoards(picked, mode.kind === 'add' ? existing.length : 0);
     setStatus(null);
@@ -359,6 +459,19 @@ function VariationMapOverlay({
   const count = selected.size;
   const ready = !!plans && !status;
   const heading = mode.kind === 'add' ? 'Add variations' : `Variations: ${mode.name}`;
+  const lastStep = !steps || step === steps.length - 1;
+  const boardsText = `${count} board${count === 1 ? '' : 's'}`;
+  const buttonText = steps
+    ? lastStep
+      ? count > 0
+        ? `Create (+ ${boardsText})`
+        : 'Skip this name and create'
+      : count > 0
+        ? `Next name (${boardsText})`
+        : 'Skip this name'
+    : mode.kind === 'add'
+      ? `Add ${boardsText}`
+      : `Create card with ${boardsText}`;
   return (
     <SafeAreaView style={styles.overlay}>
       <View style={styles.header}>
@@ -377,6 +490,12 @@ function VariationMapOverlay({
         <HelpButton topics={[HELP_VARIATIONS, HELP_YOUR_MOVE]} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
+        {steps && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{`Name ${step + 1} of ${steps.length}: ${steps[step].label}`}</Text>
+            <Text style={styles.hint}>{`From ${movesText(steps[step].line.sans)}. One card per name; at the end also a card "${devTitle}" with the opponent moves that leave your names and what you play there.`}</Text>
+          </View>
+        )}
         <Text style={styles.intro}>
           Each ticked plan becomes a board on the position where it starts, with all moves from the start of the opening, and its plan is drawn on it right away (Generate plan; this takes a while per board).
         </Text>
@@ -467,19 +586,28 @@ function VariationMapOverlay({
       </ScrollView>
       {engine.element}
       <View style={styles.bottom}>
-        <Pressable onPress={finish} disabled={!ready || count === 0} style={[styles.createBtn, (!ready || count === 0) && styles.disabled]}>
-          <Text style={styles.createText}>
-            {mode.kind === 'add' ? `Add ${count} board${count === 1 ? '' : 's'}` : `Create card with ${count} board${count === 1 ? '' : 's'}`}
-          </Text>
+        <Pressable
+          onPress={finish}
+          disabled={!ready || (!steps && count === 0)}
+          style={[styles.createBtn, (!ready || (!steps && count === 0)) && styles.disabled]}
+        >
+          <Text style={styles.createText}>{buttonText}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
   );
 }
 
-export function openVariationMap(repertoireId: string, name: string, start: OpeningStartPosition, yourColor: 'w' | 'b'): Promise<string | null> {
+// `names`: two or more names chosen together (one card per name, see above).
+export function openVariationMap(
+  repertoireId: string,
+  name: string,
+  start: OpeningStartPosition,
+  yourColor: 'w' | 'b',
+  names: NamedLine[] = []
+): Promise<string | null> {
   return showOverlay<string | ReactionBoard[] | null>(
-    (close) => <VariationMapOverlay mode={{ kind: 'create', repertoireId, name }} start={start} yourColor={yourColor} close={close} />,
+    (close) => <VariationMapOverlay mode={{ kind: 'create', repertoireId, name }} start={start} yourColor={yourColor} names={names} close={close} />,
     { animation: 'none' }
   ) as Promise<string | null>;
 }
