@@ -1,0 +1,56 @@
+// A generated opening as import JSON (docs/IMPORT_REGELS.md), so criterion
+// (a) can run it through the app's own checker, parseOpeningImport.
+// `belongsTo` (Generate plan's hidden reactions) is kept as an extra field;
+// the checker ignores it.
+import type { Circle } from '../../src/types';
+import type { GenArrow, GenOpening } from './spec';
+
+function exportArrow(a: GenArrow): Record<string, unknown> {
+  const n = a.notes ?? {};
+  const notes = {
+    ...(n.reason ? { reason: n.reason } : {}),
+    ...(n.next ? { next: n.next } : {}),
+    ...(n.responses?.length ? { responses: n.responses } : {})
+  };
+  const base = {
+    from: a.from,
+    to: a.to,
+    ...(Object.keys(notes).length ? { notes } : {}),
+    ...(a.link ? { link: a.link } : {}),
+    ...(a.linkBoard ? { linkBoard: a.linkBoard } : {}),
+    ...(a.belongsTo ? { belongsTo: a.belongsTo } : {})
+  };
+  if (typeof n.threat === 'string') return { ...base, threat: n.threat };
+  if (typeof n.myThreat === 'string') return { ...base, myThreat: n.myThreat };
+  return { ...base, color: a.color };
+}
+
+function exportCircle(c: Circle): Record<string, unknown> {
+  if (typeof c.threat === 'string') return { square: c.square, threat: c.threat };
+  if (typeof c.myThreat === 'string') return { square: c.square, myThreat: c.myThreat };
+  return { square: c.square, color: c.color };
+}
+
+export function toImportJson(o: GenOpening): string {
+  return JSON.stringify(
+    {
+      format: 'chess-playbook-import',
+      version: 1,
+      opening: { name: o.title, ...(o.summary ? { summary: o.summary } : {}) },
+      cards: o.cards.map((c) => ({
+        name: c.name,
+        mode: c.mode,
+        ...(c.fastRevision ? { fastRevision: true } : {}),
+        boards: c.boards.map((b) => ({
+          moves: b.moves.join(' '),
+          text: b.text,
+          ...(c.mode === 'reactions' ? { line: b.line ?? '' } : {}),
+          arrows: b.arrows.map(exportArrow),
+          circles: b.circles.map(exportCircle)
+        }))
+      }))
+    },
+    null,
+    1
+  );
+}

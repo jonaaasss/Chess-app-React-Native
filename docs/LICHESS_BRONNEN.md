@@ -1,6 +1,10 @@
 # Sources: finding Lichess studies and authors
 
-Read this before researching an opening to make cards from sources. Jonas's rule: **only Lichess** (studies + opening explorer). No Wikipedia, Chess.com or other sites as sources; no engine to judge moves. Anything a source doesn't confirm is orange (`?`) with the source named on the card.
+Read this before researching an opening to make cards from sources. Jonas's rule: **only Lichess** (studies + opening explorer). No Wikipedia, Chess.com or other sites as sources. Anything a source doesn't confirm is orange (`?`) with the source named on the card.
+
+**Engine as referee** (Jonas, 2026-12-05): Stockfish may decide between moves the explorer already shows as played, first the Lichess cloud analysis, else Stockfish on the phone (as Generate plan, the shared "Your move" rule and the Opening map do). It never adds a move nobody plays. The app's generators use the **Lichess 2200–2500** database (blitz/rapid/classical) as their reference.
+
+**Source on every card** (Jonas, 2026-12-05): every card names its source in its text, e.g. "Source: Lichess explorer (Lichess 2200–2500 …)", with "and Stockfish" when the engine decided. On a card, orange stays the 2nd colour group of a plan (not "unconfirmed"); in the summary syntax `?Move` means "depends on the opponent" (see `docs/IMPORT_REGELS.md`).
 
 **Use the best that is available** (Jonas, 2026-11-11): Jonas does not search himself. Where no good study exists, use the opening explorer (masters) and follow what masters play; plans derived from it are orange with "Lichess explorer (masters)" as source. An author with a ToS flag may be used when their study is the best source for a line (name it on the card).
 
