@@ -83,19 +83,25 @@ function criterionA(o: GenOpening): Criterion {
     for (const [bi, b] of c.boards.entries()) {
       let st = stateOf(b);
       if (!st) continue;
-      const mine = b.arrows.filter((a) => !isThreat(a) && !a.belongsTo && LIGHT.includes(a.color) && own(a, st!, o.color));
-      // Arrows must be playable in colour order (free paths, pawn rules, not onto your own piece).
+      // Light arrows are always yours (the opponent's are dark tints).
+      const mine = b.arrows.filter((a) => !isThreat(a) && !a.belongsTo && LIGHT.includes(a.color));
+      // They must be playable group by group in colour order (free paths, pawn
+      // rules, the piece really there); the order inside a group is free.
       for (const col of LIGHT) {
-        for (const a of mine.filter((x) => x.color === col)) {
-          playAll += 1;
-          const legal = legalMovesFrom({ ...st, turn: o.color }, a.from).includes(a.to);
-          if (legal) {
-            playOk += 1;
+        let pending = mine.filter((x) => x.color === col);
+        playAll += pending.length;
+        for (let progress = true; progress && pending.length; ) {
+          progress = false;
+          for (const a of pending) {
+            if (!legalMovesFrom({ ...st, turn: o.color }, a.from).includes(a.to)) continue;
             st = { ...makeMove({ ...st, turn: o.color }, a.from, a.to).next, turn: o.color };
-          } else if (notes.length < 12) {
-            notes.push(`not playable: ${c.name} board ${bi + 1} ${a.from}-${a.to} (${a.color})`);
+            pending = pending.filter((x) => x !== a);
+            playOk += 1;
+            progress = true;
+            break;
           }
         }
+        for (const a of pending) if (notes.length < 12) notes.push(`not playable: ${c.name} board ${bi + 1} ${a.from}-${a.to} (${a.color})`);
       }
       if (!isFirstMoveStyle(c)) {
         const used = LIGHT.filter((col) => mine.some((a) => a.color === col));
