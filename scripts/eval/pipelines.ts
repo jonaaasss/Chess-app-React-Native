@@ -14,7 +14,7 @@ import { buildOpening, type CardSpec } from '../../src/openingBuilder';
 import { closestPlan, DEFAULT_PLAN_OPTIONS, planChanges, positionShare, scanPlans, type Plan, type VarMove } from '../../src/variationMap';
 import { cloudThenPhone, MAKE_PLAN_OPTIONS, makePlan, planSource, withPlanDescription } from '../../src/planMaker';
 import { findDeviations } from '../../src/nameDeviations';
-import { movesText, namedLines, shortNames, startFromSans, playLine, type NamedLine } from '../../src/openingNames';
+import { levelsOf, lineOf, movesText, shortNames, startFromSans, playLine, type NamedLine } from '../../src/openingNames';
 import { shareText } from '../../src/boardShare';
 import type { GameState } from '../../src/chessEngine';
 import type { OpeningStartPosition } from '../../src/types';
@@ -76,12 +76,12 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish): Promise<G
   const referee = engineEvaluator((f, turn, o) => eng.analyzeOnce(f, turn, o));
   const engineLines = cloudThenPhone(() => eng.analyzeOnce);
   const problems: string[] = [];
+  // As the name picker does: a level's line (lineOf), also for a level that
+  // only exists through deeper names (Kan Variation, Maróczy Bind).
   const names = (tc.names ?? []).map((n) => {
-    const exact = namedLines()
-      .filter((l) => l.name === n)
-      .sort((a, b) => a.sans.length - b.sans.length)[0];
-    if (!exact) throw new Error(`${tc.id}: no named line "${n}"`);
-    return exact;
+    const line = lineOf(levelsOf(n));
+    if (!line) throw new Error(`${tc.id}: no named line "${n}"`);
+    return line;
   });
   const labels = shortNames(names);
   const steps: Step[] = names.length

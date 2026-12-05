@@ -35,7 +35,10 @@ export class Snapshot {
     if (this.dirty >= 100) this.save();
   }
 
+  readOnly = false; // strict runs never write (another run may be recording)
+
   save() {
+    if (this.readOnly) return;
     fs.mkdirSync(this.dir, { recursive: true });
     fs.writeFileSync(path.join(this.dir, 'lichess.json'), JSON.stringify(this.lichess));
     fs.writeFileSync(path.join(this.dir, 'engine.json'), JSON.stringify(this.engine));
@@ -46,6 +49,7 @@ export class Snapshot {
 const LICHESS = /^https:\/\/(explorer\.lichess\.ovh|lichess\.org\/api\/cloud-eval)/;
 
 export function installFetch(snap: Snapshot, strict: boolean): void {
+  snap.readOnly = strict;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input instanceof Request ? input.url : input);
