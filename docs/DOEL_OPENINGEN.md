@@ -13,7 +13,7 @@ Score per criterion 0–1 (the mean of its parts; a part that doesn't apply is l
 | # | Criterion | How it is measured (`scripts/eval/metrics.ts`) | Threshold | Source |
 |---|---|---|---|---|
 | a | Technically correct | a1 the opening as import JSON passes `parseOpeningImport` (format, limits, legal moves, arrow rules); a2 your light arrows can be played one after the other in colour order (free path, pawn rules); a3 the light colours used are green, orange, red, blue without skipping one (not on first-move boards); a4 "Reactions: first move" never has two boards with the same trigger and answer | a1 = 1, a2 ≥ 0.95, a3 ≥ 0.9, a4 = 1 | IMPORT_REGELS: format, limits, "Color order … Don't skip a color", "never two boards with the same answer" |
-| b | Content rules | b1 on the boards of one card the same move of yours keeps one colour (consistency); b2 every plan board shows the plan with ≥ 2 arrows of yours; b3 board texts explain (a line with ≥ 3 ordinary words, not only moves, counts or the source; first-move boards keep their "If !X => Y"); b4 every move in the summary's Reply rows is on a card (summary = cards); b5 Key-like plan boards hold only your own moves (hidden reaction pairs allowed); b6 every single answer (first-move and "No …" boards, hidden reaction pairs) is played in ≥ 30 games of the explorer; b7 Reactions lines have ≤ 2 levels of variations; b8 no "do not / never" in texts | mean ≥ 0.75 | IMPORT_REGELS: Consistency first, general plans, "A Key board shows the whole plan with several arrows", Descriptions explain, summary must match, Key cards only own plan (+ exception 2026-12-05), Never turn one game into a rule, Reactions ≤ 2 levels |
+| b | Content rules | b1 on the boards of one card the same move of yours keeps one colour (consistency); b2 every plan board shows the plan with ≥ 2 arrows of yours; b3 board texts explain (a line with ≥ 3 ordinary words, not only moves, counts or the source; first-move boards keep their "If !X => Y"); b4 every move in the summary's Reply rows is on a card (summary = cards); b5 Key-like plan boards hold only your own moves (hidden reaction pairs allowed); b6 every single answer on a first-move or "No …" board is played in ≥ 30 games of the explorer in that position (hidden reaction pairs can't be checked this way: their opponent move comes later in the game); b7 Reactions lines have ≤ 2 levels of variations; b8 no "do not / never" in texts | mean ≥ 0.75 | IMPORT_REGELS: Consistency first, general plans, "A Key board shows the whole plan with several arrows", Descriptions explain, summary must match, Key cards only own plan (+ exception 2026-12-05), Never turn one game into a rule, Reactions ≤ 2 levels |
 | c | Faithful to the source | c1 every card has a "Source:" line; c2 every source names Lichess | 1 | LICHESS_BRONNEN (Jonas 2026-12-05: source on every card; Lichess 2200–2500; Stockfish only as referee) |
 | d | Like Jonas's own cards | Italian only: d1 share of the reactions of his "Reactions: first move" (!X => Y) found anywhere in the generated texts; d2 F1 of the plan moves (his summary's Reply rows against your plan moves; a move counts as right when it is anywhere on his cards); d3 (Opening map) share of his card kinds present: Summary, Specific line !b4, Specific line !d4, Reactions: first move, Reaction !Bg5, Reaction !Nd5 | mean ≥ 0.6 | Gold set below |
 | e | Usable in Study | at most 10 cards, at most 24 boards, ≥ 90% of the boards with at most 10 visible arrows (Summary 16) | all three | Jonas's Italian (6 cards, 11 boards, Summary 24 arrows of which 13 threats) |
@@ -47,11 +47,44 @@ bash scripts/eval/run.sh score --run web-build/eval-runs/<name> --compare web-bu
 
 ## Baseline
 
-(filled in by the first run)
+Run `base` of 2026-12-05 (code of commit 229333d on `account-backup`; 1,656 Lichess answers and 225 Stockfish searches recorded; about 50 minutes, most of it waiting for Lichess). ✓ = passes, ✗ = fails, – = does not apply.
+
+| Opening | a Technical | b Content | c Source | d Like Jonas | e Usable | f Repeatable | Total |
+|---|---|---|---|---|---|---|---|
+| Italian (Jonas), as a check | 1.00 ✓ | 0.84 ✓ | – | 1.00 ✓ | 1.00 ✓ | – | 0.96 |
+| Italian, Opening map | 0.97 ✗ | 0.75 ✓ | 1.00 ✓ | 0.24 ✗ | 1.00 ✓ | 1.00 ✓ | 0.83 |
+| Italian, Variations | 0.96 ✗ | 0.62 ✗ | 1.00 ✓ | 0.57 ✗ | 1.00 ✓ | 1.00 ✓ | 0.86 |
+| Scotch, Opening map | 0.75 ✗ | 0.75 ✓ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 0.90 |
+| Scotch, Variations | 0.95 ✗ | 0.80 ✓ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 0.95 |
+| Maróczy, Opening map | 0.75 ✗ | 0.75 ✓ | 0.75 ✗ | – | 1.00 ✓ | 1.00 ✓ | 0.85 |
+| Maróczy, Variations by name | 0.99 ✓ | 0.70 ✗ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 0.94 |
+
+Mean total of the six generated openings: **0.887**; none passes every criterion. What fails most:
+
+- **b3 Descriptions explain: 0.00 everywhere.** The generated texts only list moves ("Key moves: …", "Key reactions: !X => Y"), the share and the source.
+- **a2 / a3 Arrows**: light arrows that can't be played (Bxc3 with no bishop on b4, a5 and then a6, exf5 with nothing on f5, captures of pieces that are not there yet), and Opening map summaries that start with orange or jump from green to blue.
+- **b1 Consistency** (Variations): Generate plan colours by turn (1st move green, 2nd orange …), so the same move gets another colour on the next board (O-O green on one board, red on another).
+- **d Like Jonas** (Italian): the Opening map makes 3 cards (Summary, Reaction: !d4, Reaction: !d3) and none of his "Reactions: first move" pairs (!d4 => Bxd4, !Be3 => Bxe3, !Bg5 => h6 …); its "reactions" are whole lines (!d4 => exd4 d5 Nxe4 Bxc3).
+- **c Source**: the Opening map's "Reactions: first move" card has no Source line.
+- **f Repeatable** passes: the same recording gives exactly the same cards, and 20 of 20 Stockfish searches run again live gave identical answers.
+
+Jonas's own Italian scores 0.20 on b3 (most of his texts are short lists too) and 0.83 on b6 (Ba7 after !Na4 on his board 4 has only 2 games in that exact position).
 
 ## For Jonas to judge
 
-(filled in by the first run)
+Each card is judged on the phone or on a page with yes/no buttons; criterion J = share of "yes".
+
+| # | Opening | Card | Boards | Questions (yes/no) |
+|---|---|---|---|---|
+| J1 | Italian, Opening map | Summary | 1 | Are the light arrows the plan you would play? · Are the colour groups in your order? · Does the text tell you something the arrows don't? · Would you keep it as it is? |
+| J2 | Italian, Variations | Variations | 5 | the same four |
+| J3 | Scotch, Opening map | Summary | 1 | the same four |
+| J4 | Scotch, Variations | Variations | 4 | the same four |
+| J5 | Maróczy, Opening map | Summary | 1 | the same four |
+| J6 | Maróczy, by name | Accelerated Dragon, Maróczy Bind | 4 | the same four |
+| J7 | Maróczy, Opening map | Reactions: first move | 1 | Is every answer the move you would play? · Is every trigger a real threat? · Would you keep it? |
+| J8 | Maróczy, by name | No Maróczy Bind | 6 | the same three |
+| J9 | Scotch, Opening map | Specific line: 5.Nxc6 | 1 | Is this the critical line? · Is it short enough to remember? · Would you keep it? |
 
 ## Log
 

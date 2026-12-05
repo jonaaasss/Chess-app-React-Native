@@ -212,8 +212,10 @@ function planMoves(o: GenOpening): Set<string> {
   return out;
 }
 
-// The opponent move and your answer of single-answer boards and of hidden
-// reaction pairs, with the position after the opponent's move.
+// The opponent move and your answer of single-answer boards ("Reactions:
+// first move", "No …"), with the position after the opponent's move. Hidden
+// reaction pairs are not checked here: their opponent move comes later in
+// the game, so the board's position says nothing about how often it is played.
 function answerChecks(o: GenOpening): { where: string; after: GameState; answer: string }[] {
   const out: { where: string; after: GameState; answer: string }[] = [];
   for (const c of o.cards)
@@ -224,21 +226,6 @@ function answerChecks(o: GenOpening): { where: string; after: GameState; answer:
         const ans = b.arrows.find((a) => own(a, st, o.color));
         const san = ans ? sanAt(st, ans.from, ans.to, o.color) : null;
         if (san) out.push({ where: `${c.name} board ${bi + 1}`, after: st, answer: san });
-      }
-      const opp = o.color === 'w' ? 'b' : 'w';
-      const linked = b.arrows.filter((a) => a.belongsTo);
-      for (let i = 0; i + 1 < linked.length; i++) {
-        const t = linked[i];
-        const a = linked[i + 1];
-        if (!(st.pieces[t.from]?.[0] === opp && own(a, st, o.color))) continue;
-        try {
-          const after = makeMove({ ...st, turn: opp }, t.from, t.to).next;
-          const san = sanAt(after, a.from, a.to, o.color);
-          if (san) out.push({ where: `${c.name} board ${bi + 1} reaction ${t.from}-${t.to}`, after, answer: san });
-        } catch {
-          // An opponent arrow that can't be played here says nothing.
-        }
-        i += 1;
       }
     }
   return out;
@@ -313,7 +300,7 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
         if (own(a, st, o.color)) keyOwn += 1;
       }
     }
-  // b6 never a rule from one game: every answer is played in at least MIN_GAMES games.
+  // b6 never a rule from one game: every single answer is played in at least MIN_GAMES games.
   const checks = answerChecks(o);
   let supported = 0;
   for (const ch of checks) {
