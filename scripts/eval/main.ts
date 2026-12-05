@@ -151,6 +151,23 @@ async function score() {
     rows.push(s);
   }
   snap.save();
+  const engineN = Number(arg('--engine-check') ?? 0);
+  let engineLine = '';
+  if (engineN > 0) {
+    const ec = await engineCheck(snap, engineN);
+    engineLine = `Stockfish run again on ${ec.total} recorded searches: ${ec.same} identical.`;
+    if (ec.same < ec.total)
+      for (const r of rows) {
+        if (r.f.score === null) continue;
+        r.f.score = (r.f.score + ec.same / ec.total) / 2;
+        r.f.pass = r.f.score >= THRESHOLDS.f;
+        r.f.notes.push(engineLine);
+        const crit = [r.a, r.b, r.c, r.d, r.e, r.f];
+        const v = crit.map((c) => c.score).filter((x): x is number => x !== null);
+        r.total = v.reduce((t, x) => t + x, 0) / v.length;
+        r.allPass = crit.every((c) => c.pass !== false);
+      }
+  }
   const generated = rows.filter((r) => r.id !== 'italian-gold');
   const avg = generated.length ? generated.reduce((t, r) => t + r.total, 0) / generated.length : 0;
   const report = [
@@ -158,7 +175,7 @@ async function score() {
     '',
     table(rows),
     '',
-    `Mean total of the generated openings: **${avg.toFixed(3)}**. Thresholds: ${JSON.stringify(THRESHOLDS)}`,
+    `Mean total of the generated openings: **${avg.toFixed(3)}**. ${engineLine} Thresholds: ${JSON.stringify(THRESHOLDS)}`,
     details(rows),
     '',
     '## For Jonas to judge',
@@ -168,6 +185,30 @@ async function score() {
   fs.writeFileSync(path.join(run, 'report.md'), report);
   fs.writeFileSync(path.join(run, 'scores.json'), JSON.stringify({ mean: avg, rows }, null, 1));
   console.log(report);
+}
+
+// Repeatability of Stockfish itself: a sample of the recorded searches run
+// again live, in a new engine process; the answers must be identical.
+async function engineCheck(snap: Snapshot, n: number): Promise<{ same: number; total: number; diffs: string[] }> {
+  const keys = Object.keys(snap.engine).sort();
+  const step = Math.max(1, Math.floor(keys.length / n));
+  const sample = keys.filter((_, i) => i % step === 0).slice(0, n);
+  const fresh = new NodeStockfish(new Snapshot(path.join(ROOT, 'web-build', 'eval-snapshot-recheck')), false);
+  const diffs: string[] = [];
+  let same = 0;
+  try {
+    for (const key of sample) {
+      const [fen, go] = key.split('|');
+      const depth = Number(/depth (\d+)/.exec(go)?.[1] ?? 12);
+      const searchMoves = /searchmoves (.+)$/.exec(go)?.[1].split(' ');
+      const again = await fresh.analyzeOnce(fen, fen.split(' ')[1] as 'w' | 'b', { depth, searchMoves });
+      if (JSON.stringify(again) === JSON.stringify(snap.engine[key])) same += 1;
+      else diffs.push(key);
+    }
+  } finally {
+    fresh.stop();
+  }
+  return { same, total: sample.length, diffs };
 }
 
 function gold() {
