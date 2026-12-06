@@ -129,4 +129,4 @@ Why d stops here: the gap is made of Jonas's own choices, not of rules the explo
 
 Closing this needs Jonas to choose in the app (his own answer where the explorer has several, or a rarer line he wants), which changes the Opening map's screens: a UI decision, so it is put to him. Rounds 12 and 13 brought nothing; round 14 fixed a defect that a new check (a5) found, without changing d.
 
-**J (Jonas's judgement)** is still open: a page with the ten cards J1–J10 and yes/no buttons (answers kept in its own store, read back by Claude).
+**J (Jonas's judgement)** is still open: the page https://claude.ai/artifact/6jD9w3EsNxs5FPWfPQ6fTg shows the ten cards J1–J10 of run `r14` (boards with their arrows, texts, the line step by step) with yes/no buttons and a note per card; the answers are kept in the page's own store (collection `answers`, one document per card) and read back by Claude.
