@@ -69,7 +69,19 @@ export async function buildOpening(args: {
   // groups are those of the first split in each branch (e.g. after 4.c3 Nf6
   // and after 4.d3 Nf6 when 4.c3, 4.d3 and 4.O-O all get ...Nf6).
   const at: MapNode = result.root;
-  const groups: { split: MapSplit; g: MapGroup }[] = result.splits.flatMap((split) => split.groups.map((g) => ({ split, g })));
+  // A quiet group that splits again further on (4.c3 / 4.O-O, then 5.d4 or
+  // 5.d3) gives way to the groups of that later split: they are where your
+  // plan really changes. A forcing group or a gambit keeps its own line.
+  const outer: MapMove[] = [];
+  const outerPaths: MapMove[][] = [];
+  const groups: { split: MapSplit; g: MapGroup }[] = result.splits.flatMap((split) =>
+    split.groups.flatMap((g) => {
+      if (g.splits.length === 0 || g.moves.some((m) => m.move.gambit) || isForcing(groupLine(split, g))) return [{ split, g }];
+      outer.push(...g.moves.map((m) => m.move));
+      outerPaths.push(...g.moves.map((m) => [...split.at.path, m.move]));
+      return g.splits.flatMap((sp) => sp.groups.map((h) => ({ split: sp, g: h })));
+    })
+  );
   const label = (m: MapMove) => moveLabel(m, startPly);
 
   onProgress?.('Summary: reading the explorer…');
@@ -88,7 +100,7 @@ export async function buildOpening(args: {
     });
   lines.forEach((l, i) => forcing[i] && collectOpp(l));
   const forcingGroupMoves = groups.flatMap(({ g }, i) => (forcing[i] ? g.moves.map((m) => m.move) : []));
-  const groupMoves = groups.flatMap(({ g }) => g.moves.map((m) => m.move));
+  const groupMoves = [...outer, ...groups.flatMap(({ g }) => g.moves.map((m) => m.move))];
 
   const cards: CardSpec[] = [];
   const groupReactions: string[] = [];
@@ -259,7 +271,7 @@ export async function buildOpening(args: {
     why: `!${r.trigger.san} ${r.reason}. ${r.answer.san} is played in ${Math.round(r.answerShare * 100)}% of ${r.games} games (${r.positions} position${r.positions === 1 ? '' : 's'}).`
   }));
   const pathKey = (path: Move[]) => path.map((m) => m.san).join(' ');
-  const groupPaths = new Set(groups.flatMap(({ split, g }) => g.moves.map((m) => pathKey([...split.at.path, m.move]))));
+  const groupPaths = new Set([...outerPaths.map(pathKey), ...groups.flatMap(({ split, g }) => g.moves.map((m) => pathKey([...split.at.path, m.move])))]);
   const picked: Reaction[] = [];
   for (const r of [...ruleReactions, ...[...reactions].sort((a, b) => b.share - a.share)]) {
     if (groupPaths.has(pathKey(r.fullPath))) continue; // a group of a split already (the same move in the same line)

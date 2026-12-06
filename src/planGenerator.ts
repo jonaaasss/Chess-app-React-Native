@@ -535,10 +535,24 @@ export async function generatePlan(
 
   // A plan move that is mostly an answer becomes dark; the rest stay light.
   const light = planOwn.filter((s) => (relWeight.get(s.move.key) ?? 0) / s.weight < 0.6);
+  // The light arrows are drawn on one board and played one after the other
+  // (in the order they come): a move that can't be played after the ones
+  // before it (...Bxc3 from b4 while the bishop is still on c5) stays in
+  // "Key moves" but gets no arrow.
+  let board: GameState = { ...start, turn: yourColor };
+  const drawnLight = light.filter((s) => {
+    if (board.pieces[s.move.from]?.[0] !== yourColor || !legalMovesFrom(board, s.move.from).includes(s.move.to)) return false;
+    try {
+      board = { ...makeMove(board, s.move.from, s.move.to, s.move.promotion).next, turn: yourColor };
+    } catch {
+      return false;
+    }
+    return true;
+  });
   // Light colours without a gap (docs/IMPORT_REGELS.md: "Don't skip a
-  // colour"): the turns that have a light move get green, orange, red, blue
+  // colour"): the turns that have a light arrow get green, orange, red, blue
   // in order; another turn (a reaction only) keeps its own family.
-  const lightTurns = [...new Set(light.map(turnGroup))].sort((a, b) => a - b);
+  const lightTurns = [...new Set(drawnLight.map(turnGroup))].sort((a, b) => a - b);
   const group = (s: Stat) => {
     const g = turnGroup(s);
     const i = lightTurns.indexOf(g);
@@ -655,7 +669,7 @@ export async function generatePlan(
   }
 
   const arrows: Arrow[] = [];
-  for (const s of light) {
+  for (const s of drawnLight) {
     const notes: ArrowNotes = {};
     const exc = exceptions.get(s.move.key);
     if (exc?.length) notes.responses = exc.map((e) => ({ trigger: e.trigger, text: e.text, kind: 'exception' as const }));
