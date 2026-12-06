@@ -90,3 +90,4 @@ Each card is judged on the phone or on a page with yes/no buttons; criterion J =
 
 | Round | Change | Weakest criterion | Total before | Total after | Kept |
 |---|---|---|---|---|---|
+| 1 | Rules of thumb for "Reactions: first move" (`src/rulesOfThumb.ts`): threatening side moves answered the same way in several positions (If !Bg5 => h6, If !d4 => Bxd4), with what the move threatens, how often the answer is played (≥ 30 games in the position shown) and the source; fix: a pawn's attack was looked for on the wrong side of the square, so !d4/!b4 against a bishop were no threat | d (0.41) | 0.887 | 0.902 | yes |
