@@ -20,7 +20,8 @@ export const HELP_GENERATE_PLAN: HelpTopic = {
     'Two passes: the first notes in how many lines each move is acceptable; the second plays everywhere the acceptable move that is acceptable in the most lines, so one plan move is used wherever it fits.',
     'The plan per turn: of the moves played at that turn (at least a quarter as often as the most played one) and not yet in the plan, the one acceptable in the most lines.',
     'Reaction: an opponent move just before that turn, in at least 5% of the lines at that turn, after which you play a plan move in less than half of the lines. Your most played move there is the reaction; both are drawn in the dark tint of the plan move and belong to it (hidden until its badge is tapped): one opponent move and one answer each, numbered in pairs (their 1 goes with your 1). Only drawn when both pieces stand on their start squares on this board, and per plan move each opponent move and each answer only once.',
-    'Move by move: for your 1st, 2nd, … move (up to Depth), which move you play as a share of the lines that get that far, and after which opponent moves.'
+    'Move by move: for your 1st, 2nd, … move (up to Depth), which move you play as a share of the lines that get that far, and after which opponent moves.',
+    'Description: Key moves, Key reactions and Ideas: what each plan move is for, worked out from the board (castles, takes, check, a pin, attacks a piece or offers a trade, keeps the opponent\'s knights and bishops off squares, claims the centre, opens a diagonal, makes room, develops), with the plan\'s moves played one after the other.'
   ]
 };
 
@@ -36,7 +37,7 @@ export const HELP_VARIATIONS: HelpTopic = {
     'Board position: after the opponent move where the plan leaves the closest other line, plus the moves at least 70% play.',
     'Add variations: a board\'s own plan is the most played plan through its position; a new plan through a board\'s position "Continues from board N".',
     'By name: tick several names under Choose by name (e.g. every Maróczy Bind). Each name is scanned from its own position and gets its own card; then a "No …" card lists each opponent move (at least 2% of the games) that leaves your names, with the move you play there (most played, Stockfish as referee). Other move orders that reach a name\'s position count as that name.',
-    'Create / Add: each new board gets its plan from Generate plan (at the Plan panel\'s depth): plan arrows, hidden reactions and "Key moves / Key reactions" in its Description; when no plan can be made, the Description says why.'
+    'Create / Add: each new board gets its plan from Generate plan (at the Plan panel\'s depth): plan arrows, hidden reactions and "Key moves / Key reactions / Ideas" in its Description; when no plan can be made, the Description says why.'
   ]
 };
 

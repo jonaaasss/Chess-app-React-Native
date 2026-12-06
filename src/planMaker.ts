@@ -31,6 +31,7 @@ import { makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { evalText, lineCp, pickOwnMove, scoreFor, uciOf } from './ownMove';
 import { fetchCloudEval } from './lichessCloudEval';
+import { ideasLine, planIdeas } from './moveIdeas';
 import { threatReason } from './planGenerator';
 import type { Arrow, ArrowColor, PromotionPiece } from './types';
 
@@ -120,6 +121,8 @@ export interface MadePlan {
   requests: number;
   keyMoves: string[];
   keyReactions: string[];
+  // What the plan moves are for ("Nf6 develops the knight"), `moveIdeas.ts`.
+  ideas?: string[];
   problem?: string;
 }
 
@@ -526,7 +529,8 @@ export async function makePlan(
     lines: leaves.length,
     requests,
     keyMoves: [...planAt.values()].map((m) => m.san),
-    keyReactions
+    keyReactions,
+    ideas: planIdeas(start, [...planAt.entries()].sort((a, b) => a[0] - b[0]).map(([, m]) => m), yourColor)
   };
 }
 
@@ -557,16 +561,16 @@ export function cloudThenPhone(analyze: () => AnalyzeOnce | null, onPhone?: () =
   };
 }
 
-// A board's Description with the plan's "Key moves / Key reactions" in
-// Jonas's own form: the whole text when empty; otherwise the old "Key
-// moves:" and "Key reactions:" lines are replaced (in their place), or the
+// A board's Description with the plan's "Key moves / Key reactions / Ideas"
+// in Jonas's own form: the whole text when empty; otherwise the old "Key
+// moves:", "Key reactions:" and "Ideas:" lines are replaced (in their place), or the
 // new ones added below (e.g. under "After 5.Nxc6 bxc6 6.e5" from Variations;
 // no second "Source" line).
 export function withPlanDescription(text: string, r: MadePlan, source: string): string {
   const gen = madePlanDescription(r, source);
   const own = text.trim();
   if (!own) return gen;
-  const isKey = (l: string) => /^(Key moves|Key reactions):/.test(l.trim());
+  const isKey = (l: string) => /^(Key moves|Key reactions|Ideas):/.test(l.trim());
   const ownLines = own.split('\n');
   const keyAt = ownLines.findIndex(isKey);
   const keptLines = ownLines.filter((l) => !isKey(l));
@@ -584,6 +588,7 @@ export function madePlanDescription(r: MadePlan, source: string): string {
   return [
     r.keyMoves.length ? `Key moves: ${r.keyMoves.join(' ')}` : '',
     r.keyReactions.length ? `Key reactions: ${r.keyReactions.join(', ')}` : '',
+    ideasLine(r.ideas ?? []),
     `Source: ${source}`
   ]
     .filter(Boolean)

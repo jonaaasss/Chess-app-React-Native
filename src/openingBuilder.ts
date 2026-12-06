@@ -16,6 +16,7 @@ import type { LineMove } from './importOpening';
 import { groupLine, isForcing, moveLabel, type MapGroup, type MapMove, type MapNode, type MapResult, type MapSplit } from './openingMap';
 import { DEFAULT_PLAN_OPTIONS, generatePlan, planDescription, type Move, type PlanReaction } from './planGenerator';
 import type { EngineEval } from './ownMove';
+import { ideasLine, lineIdeas, planArrowMoves, planIdeas } from './moveIdeas';
 import { DEFAULT_RULE_OPTIONS, findRulesOfThumb } from './rulesOfThumb';
 import type { Arrow, ArrowColor, Circle } from './types';
 
@@ -137,7 +138,14 @@ export async function buildOpening(args: {
             kind: 'reactions',
             path: split.at.path,
             start: split.at.state,
-            text: [own.length ? `Key moves: ${own.join(' ')}` : '', variations.length ? `Key reactions: ${variations.join(', ')}` : '', `Source: ${source}`].filter(Boolean).join('\n'),
+            text: [
+              own.length ? `Key moves: ${own.join(' ')}` : '',
+              variations.length ? `Key reactions: ${variations.join(', ')}` : '',
+              ideasLine(lineIdeas(split.at.state, line, yourColor)),
+              `Source: ${source}`
+            ]
+              .filter(Boolean)
+              .join('\n'),
             line
           }
         ]
@@ -159,7 +167,7 @@ export async function buildOpening(args: {
           kind: 'reaction',
           name: uniqueName(`Reaction: ${names}`, split),
           info: `${diff.length} of your moves differ from the main plan, ${pct}`,
-          boards: [{ id: newId(), kind: 'plan', path: g.main.path, final: g.main.state, text: planDescription(gPlan, source), arrows: gPlan.arrows, circles: [] }]
+          boards: [{ id: newId(), kind: 'plan', path: g.main.path, final: g.main.state, text: withIdeas(planDescription(gPlan, source), planIdeas(g.main.state, planArrowMoves(g.main.state, gPlan.arrows, yourColor), yourColor)), arrows: gPlan.arrows, circles: [] }]
         });
         gPlan.pairs.forEach((p) => p.answers.forEach((a) => onCards.add(`${keyOf(p.trigger)}>${keyOf(a)}`)));
         groupOwn.push(new Set([...playedBefore(g.main), ...gPlan.ownKeys, ...(reply ? [keyOf(reply)] : [])]));
@@ -287,6 +295,7 @@ export async function buildOpening(args: {
     keyMoves.length ? `Key moves: ${keyMoves.join(' ')}` : '',
     keyReactions.length ? `Key reactions: ${keyReactions.join(', ')}` : '',
     rootPlan.problem && groups.length === 0 ? `No plan could be made here: ${rootPlan.problem}` : '',
+    ideasLine(planIdeas(at.state, planArrowMoves(at.state, general, yourColor), yourColor)),
     `Source: ${source}`
   ]
     .filter(Boolean)
@@ -335,6 +344,16 @@ function describeLine(line: LineMove[], yourColor: 'w' | 'b'): { own: string[]; 
     alt(n.children);
   }
   return { own, variations };
+}
+
+// A description with an "Ideas:" line just above its Source line.
+function withIdeas(text: string, ideas: string[]): string {
+  const line = ideasLine(ideas);
+  if (!line) return text;
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('Source:'));
+  if (at < 0) return [...lines, line].join('\n');
+  return [...lines.slice(0, at), line, ...lines.slice(at)].join('\n');
 }
 
 // Your moves anywhere in a recorded line ("from+to").
