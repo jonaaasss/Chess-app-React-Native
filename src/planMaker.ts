@@ -27,7 +27,7 @@
 //    they stay hidden until the plan arrow's badge is tapped (board editor
 //    and Study; in Study you never draw them yourself).
 import { toFen } from './chess';
-import { makeMove, type GameState } from './chessEngine';
+import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { evalText, lineCp, pickOwnMove, scoreFor, uciOf } from './ownMove';
 import { fetchCloudEval } from './lichessCloudEval';
@@ -350,6 +350,12 @@ export async function makePlan(
   const planKeys: string[] = [];
   const planAt = new Map<number, { key: string; san: string; from: string; to: string; color: ArrowColor }>();
   const turnsAt = new Map<number, At[]>();
+  // The plan's moves are drawn on one board and studied one after the other:
+  // each must be playable after the ones before it (a6 can't follow a5, Nd4
+  // can't land on your own bishop), so an unplayable move gives its turn to
+  // the next one.
+  let board: GameState = { ...start, turn: yourColor };
+  const playable = (m: { from: string; to: string }) => board.pieces[m.from]?.[0] === yourColor && legalMovesFrom(board, m.from).includes(m.to);
   for (let n = 1; n <= opts.depth; n++) {
     const at = atTurn(n);
     if (sum(at) === 0) break;
@@ -367,11 +373,17 @@ export async function makePlan(
     const open = [...played.values()].filter((e) => !planKeys.includes(e.item.occ.key));
     const most = Math.max(0, ...open.map((e) => e.w));
     const pick = open
-      .filter((e) => e.w >= most * 0.25)
+      .filter((e) => e.w >= most * 0.25 && playable(e.item.occ))
       .sort((a, b) => (acceptWeight.get(b.item.occ.key) ?? 0) - (acceptWeight.get(a.item.occ.key) ?? 0) || b.w - a.w)[0];
     if (!pick) continue;
     planKeys.push(pick.item.occ.key);
-    planAt.set(n, { key: pick.item.occ.key, san: pick.item.occ.san, from: pick.item.occ.from, to: pick.item.occ.to, color: turnColor(n) });
+    // Coloured by its place in the plan, so a turn without a move skips no colour.
+    planAt.set(n, { key: pick.item.occ.key, san: pick.item.occ.san, from: pick.item.occ.from, to: pick.item.occ.to, color: turnColor(planAt.size + 1) });
+    try {
+      board = { ...makeMove(board, pick.item.occ.from, pick.item.occ.to, pick.item.occ.promotion).next, turn: yourColor };
+    } catch {
+      // Checked above: legal.
+    }
   }
   if (planAt.size === 0) return empty('No move of yours comes back in the lines: try a smaller depth.', leaves.length);
   const isPlan = (key: string) => planKeys.includes(key);
