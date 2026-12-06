@@ -159,7 +159,8 @@ function attackersOf(pieces: GameState['pieces'], square: string, color: 'w' | '
     const sq = squareFromIndex(f, r);
     return sq ? { sq, p: pieces[sq] } : null;
   };
-  const pawnDir = color === 'w' ? -1 : 1; // where an attacking pawn stands
+  // Where an attacking pawn stands: one rank behind the square (rank index 0 = the 8th rank, as in isSquareAttacked).
+  const pawnDir = color === 'w' ? 1 : -1;
   for (const df of [-1, 1]) {
     const c = at(file + df, rank + pawnDir);
     if (c?.p === `${color}P`) out.push(c.sq);
@@ -202,6 +203,8 @@ export function threatReason(prev: SeqItem | undefined, yourColor: 'w' | 'b'): s
   // A piece (not a pawn or the king) on your half of the board.
   const rank = Number(prev.occ.to[1]);
   if (moved && moved[1] !== 'P' && moved[1] !== 'K' && (yourColor === 'b' ? rank >= 5 : rank <= 4)) return `puts a ${PIECE_NAME[moved[1]]} on your half`;
+  // A piece counts before a pawn (!d4 attacks the bishop on c5, not "the pawn on e5").
+  let pawn: string | null = null;
   for (const [sq, p] of Object.entries(after)) {
     if (!p || p[0] !== yourColor || p[1] === 'K') continue;
     const attackers = attackersOf(after, sq, opp);
@@ -209,11 +212,11 @@ export function threatReason(prev: SeqItem | undefined, yourColor: 'w' | 'b'): s
     if (p[1] !== 'P') {
       // One of your pieces newly attacked (by the moved piece or uncovered).
       if (attackers.includes(prev.occ.to) || attackersOf(before, sq, opp).length === 0) return `attacks the ${PIECE_NAME[p[1]]} on ${sq}`;
-    } else if (attackers.includes(prev.occ.to) && attackers.length > attackersOf(after, sq, yourColor).length) {
-      return `attacks the pawn on ${sq}`; // attacked more often than it is defended
+    } else if (!pawn && attackers.includes(prev.occ.to) && attackers.length > attackersOf(after, sq, yourColor).length) {
+      pawn = `attacks the pawn on ${sq}`; // attacked more often than it is defended
     }
   }
-  return null;
+  return pawn;
 }
 
 // Too obvious to note as an exception: the opponent move takes something of

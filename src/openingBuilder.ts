@@ -16,6 +16,7 @@ import type { LineMove } from './importOpening';
 import { groupLine, isForcing, moveLabel, type MapGroup, type MapMove, type MapNode, type MapResult, type MapSplit } from './openingMap';
 import { DEFAULT_PLAN_OPTIONS, generatePlan, planDescription, type Move, type PlanReaction } from './planGenerator';
 import type { EngineEval } from './ownMove';
+import { DEFAULT_RULE_OPTIONS, findRulesOfThumb } from './rulesOfThumb';
 import type { Arrow, ArrowColor, Circle } from './types';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
@@ -44,6 +45,7 @@ export interface BuiltOpening {
 
 interface Reaction extends PlanReaction {
   fullPath: Move[]; // from the opening's start up to and including the trigger
+  why?: string; // a rule of thumb: what the move threatens and how often the answer is played
 }
 
 const keyOf = (m: { from: string; to: string }) => `${m.from}${m.to}`;
@@ -226,10 +228,24 @@ export async function buildOpening(args: {
   // Single-move reactions → "Reactions: first move" and threats on the
   // Summary; not the ones already drawn as a pair.
   const drawn = new Set([...onCards, ...rootPairs.flatMap((p) => p.answers.map((a) => `${keyOf(p.trigger)}>${keyOf(a)}`)), ...draws.flatMap((d) => d.moves.flatMap((m) => answersOf(d).map((a) => `${keyOf(m)}>${keyOf(a)}`)))]);
+  // Rules of thumb first (the same answer wherever the move comes), then the
+  // plans' own reactions.
+  onProgress?.('Reactions: reading the explorer…');
+  const rules = await findRulesOfThumb(result.root, yourColor, fetcher, DEFAULT_RULE_OPTIONS, cancelled);
+  const ruleReactions: Reaction[] = rules.map((r) => ({
+    trigger: r.trigger,
+    answer: r.answer,
+    path: r.path,
+    after: r.after,
+    share: r.weight,
+    fullPath: r.path,
+    why: `!${r.trigger.san} ${r.reason}. ${r.answer.san} is played in ${Math.round(r.answerShare * 100)}% of ${r.games} games (${r.positions} position${r.positions === 1 ? '' : 's'}).`
+  }));
+  const pathKey = (path: Move[]) => path.map((m) => m.san).join(' ');
+  const groupPaths = new Set(groups.flatMap(({ split, g }) => g.moves.map((m) => pathKey([...split.at.path, m.move]))));
   const picked: Reaction[] = [];
-  for (const r of [...reactions].sort((a, b) => b.share - a.share)) {
-    const ply = r.fullPath.length - 1;
-    if (groupMoves.some((m) => m.ply === ply && m.san === r.trigger.san)) continue; // a group of a split already
+  for (const r of [...ruleReactions, ...[...reactions].sort((a, b) => b.share - a.share)]) {
+    if (groupPaths.has(pathKey(r.fullPath))) continue; // a group of a split already (the same move in the same line)
     if (forcingGroupMoves.some((m) => r.fullPath[m.ply] && keyOf(r.fullPath[m.ply]) === keyOf(m))) continue; // inside a forcing line
     if (drawn.has(`${keyOf(r.trigger)}>${keyOf(r.answer)}`)) continue;
     if (picked.some((p) => p.trigger.san === r.trigger.san || keyOf(p.answer) === keyOf(r.answer))) continue;
@@ -244,7 +260,7 @@ export async function buildOpening(args: {
       kind: 'plan',
       path: r.fullPath,
       final: r.after,
-      text: `If !${r.trigger.san} => ${r.answer.san}`,
+      text: [`If !${r.trigger.san} => ${r.answer.san}`, r.why ?? '', `Source: ${source}`].filter(Boolean).join('\n'),
       arrows: [{ from: r.answer.from, to: r.answer.to, color: 'green' }],
       circles: [{ square: r.trigger.to, color: 'red' }]
     }));
