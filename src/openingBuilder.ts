@@ -231,10 +231,27 @@ export async function buildOpening(args: {
       const notes = responses?.length ? { ...rest, responses } : rest;
       return Object.keys(notes).length ? { ...a, notes } : { from: a.from, to: a.to, color: a.color };
     });
-  for (const p of rootPairs) [p.trigger, ...p.answers].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
+  // The Summary shows one position and the app reads whose move an arrow is
+  // from the piece on its start square. So your answer starts on one of your
+  // pieces, or at the end of one of your light arrows with the same piece
+  // (Be3, then !Bxd4 => Bxd4), or of an earlier answer of its own pair; the
+  // opponent's move never starts on one of your pieces. Others are not drawn
+  // here (Nf6 from e4 after ...Nxe4 read as a White pawn's move).
+  const pieceOfSan = (san: string) => (/^O-O/.test(san) ? 'K' : /^[KQRBN]/.test(san) ? san[0] : 'P');
+  const yoursStartsRight = (m: Move, before: Move[]) => {
+    const p = at.state.pieces[m.from];
+    if (p) return p[0] === yourColor;
+    return general.some((a) => a.to === m.from && at.state.pieces[a.from]?.[1] === pieceOfSan(m.san)) || before.some((b) => b.to === m.from);
+  };
+  const oppStartsRight = (m: Move) => at.state.pieces[m.from]?.[0] !== yourColor;
+  const drawable = (answers: Move[]) => answers.filter((m, i) => yoursStartsRight(m, answers.slice(0, i)));
+  for (const p of rootPairs) {
+    if (!oppStartsRight(p.trigger)) continue;
+    [p.trigger, ...drawable(p.answers)].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
+  }
   // Each group's pair: the opponent's move and your answer in one dark tint.
   const usedFamilies = new Set(rootPairs.map((p) => COLORS.findIndex((c) => DARK[c] === p.color)));
-  const answersOf = (d: (typeof draws)[number]) => [...(d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : []), ...d.extra];
+  const answersOf = (d: (typeof draws)[number]) => drawable([...(d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : []), ...d.extra]);
   for (const d of draws) {
     // A move you play anyway is already on the Summary in a light colour.
     if (!d.link && answersOf(d).length === 0) continue;
@@ -242,7 +259,7 @@ export async function buildOpening(args: {
     for (let k = 0; k < COLORS.length && usedFamilies.has(fam); k++) fam = (fam + 1) % COLORS.length;
     usedFamilies.add(fam);
     const dark = DARK[COLORS[fam]];
-    d.moves.forEach((m, j) => summaryArrows.push({ from: m.from, to: m.to, color: dark, ...(d.link && j === 0 ? { notes: { linkCardId: d.link } } : {}) }));
+    d.moves.filter(oppStartsRight).forEach((m, j) => summaryArrows.push({ from: m.from, to: m.to, color: dark, ...(d.link && j === 0 ? { notes: { linkCardId: d.link } } : {}) }));
     answersOf(d).forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: dark }));
   }
   // "Key reactions": the groups, the root pairs kept, and the exceptions of
@@ -300,11 +317,14 @@ export async function buildOpening(args: {
       info: picked.map((r) => `!${r.trigger.san} => ${r.answer.san}`).join(', '),
       boards
     });
+    let letters = 0;
     picked.forEach((r, k) => {
-      const letter = LETTERS[k];
+      pieceRows.push(`${pieceName(r, setup)} | ?${r.answer.san} | !${r.trigger.san}`);
+      // On the Summary only when both arrows start right there (above).
+      if (!oppStartsRight(r.trigger) || !yoursStartsRight(r.answer, [])) return;
+      const letter = LETTERS[letters++];
       summaryArrows.push({ from: r.trigger.from, to: r.trigger.to, color: 'purple', notes: { threat: letter, linkCardId: cardId, linkBoardId: boards[k].id } });
       summaryArrows.push({ from: r.answer.from, to: r.answer.to, color: 'purple', notes: { threat: letter } });
-      pieceRows.push(`${pieceName(r, setup)} | ?${r.answer.san} | !${r.trigger.san}`);
     });
   }
 

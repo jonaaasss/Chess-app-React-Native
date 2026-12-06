@@ -10,7 +10,7 @@ import type { GenArrow, GenBoard, GenCard, GenOpening } from './spec';
 import { toImportJson } from './exporter';
 
 export const THRESHOLDS = {
-  a: { parse: 1, playable: 0.95, colourOrder: 0.9, duplicates: 1 },
+  a: { parse: 1, playable: 0.95, colourOrder: 0.9, duplicates: 1, sides: 1 },
   b: 0.75,
   c: 1,
   d: 0.6,
@@ -69,6 +69,45 @@ function sanAt(st: GameState, from: string, to: string, color: 'w' | 'b'): strin
   }
 }
 
+// Dark and threat arrows tell a story in the order they are stored: the
+// opponent's move first, then your answer (a threat: the trigger, then the
+// answers; Generate plan's hidden reactions: opponent, yours, opponent,
+// yours). The app decides whose move an arrow is from the piece on its start
+// square, so each must start where its piece stands: an opponent's arrow not
+// on one of your pieces (an empty square is fine: Jonas draws a later threat
+// that way), yours on one of your pieces, or at the end of one of your light
+// arrows or of an earlier arrow of the same story (a chain). Returns the
+// arrows that start wrong.
+function wrongSides(st: GameState, arrows: GenArrow[], you: 'w' | 'b'): GenArrow[] {
+  const stories = new Map<string, GenArrow[]>();
+  for (const a of arrows) {
+    const k = typeof a.notes?.threat === 'string' ? `threat ${a.notes.threat}` : a.belongsTo ? `reveal ${a.belongsTo} ${a.color}` : a.color.startsWith('dark') ? `dark ${a.color}` : '';
+    if (!k) continue;
+    stories.set(k, [...(stories.get(k) ?? []), a]);
+  }
+  const lightEnds = new Set(arrows.filter((a) => !isThreat(a) && !a.belongsTo && LIGHT.includes(a.color)).map((a) => a.to));
+  const wrong: GenArrow[] = [];
+  for (const [k, story] of stories) {
+    const pieces: Record<string, string | undefined> = { ...st.pieces };
+    const ends = new Set<string>();
+    story.forEach((a, i) => {
+      const yours = k.startsWith('reveal') ? i % 2 === 1 : i > 0;
+      // Two answers from the same square are alternatives: the piece stood
+      // there on the board even when an earlier answer moved it.
+      const p = pieces[a.from];
+      const o = st.pieces[a.from];
+      const ok = yours ? p?.[0] === you || o?.[0] === you || (!p && (lightEnds.has(a.from) || ends.has(a.from))) : !(p?.[0] === you && o?.[0] === you);
+      if (!ok) wrong.push(a);
+      if (p) {
+        pieces[a.to] = p;
+        delete pieces[a.from];
+      }
+      ends.add(a.to);
+    });
+  }
+  return wrong;
+}
+
 // --- (a) technically correct -------------------------------------------
 function criterionA(o: GenOpening): Criterion {
   const notes: string[] = [];
@@ -78,11 +117,20 @@ function criterionA(o: GenOpening): Criterion {
   let playAll = 0;
   let orderOk = 0;
   let orderAll = 0;
+  let sidesOk = 0;
+  let sidesAll = 0;
   for (const c of o.cards) {
     if (c.mode === 'reactions') continue;
     for (const [bi, b] of c.boards.entries()) {
       let st = stateOf(b);
       if (!st) continue;
+      if (o.pipeline !== 'gold') {
+        const told = b.arrows.filter((a) => typeof a.notes?.threat === 'string' || a.belongsTo || a.color.startsWith('dark'));
+        const wrong = wrongSides(st, b.arrows, o.color);
+        sidesAll += told.length;
+        sidesOk += told.length - wrong.length;
+        for (const a of wrong) if (notes.length < 12) notes.push(`starts wrong: ${c.name} board ${bi + 1} ${a.from}-${a.to} (${a.color}${typeof a.notes?.threat === 'string' ? ` threat ${a.notes.threat}` : ''})`);
+      }
       // Light arrows are always yours (the opponent's are dark tints).
       const mine = b.arrows.filter((a) => !isThreat(a) && !a.belongsTo && LIGHT.includes(a.color));
       // They must be playable group by group in colour order (free paths, pawn
@@ -131,10 +179,13 @@ function criterionA(o: GenOpening): Criterion {
     parse: parsed.ok ? 1 : 0,
     playable: ratio(playOk, playAll) ?? 1,
     colourOrder: ratio(orderOk, orderAll) ?? 1,
-    duplicates: firstBoards ? 1 - dupes / firstBoards : 1
+    duplicates: firstBoards ? 1 - dupes / firstBoards : 1,
+    // Hand-made openings use their own conventions: not measured.
+    sides: o.pipeline === 'gold' ? null : (ratio(sidesOk, sidesAll) ?? 1)
   };
   const t = THRESHOLDS.a;
-  const pass = parts.parse >= t.parse && parts.playable >= t.playable && parts.colourOrder >= t.colourOrder && parts.duplicates >= t.duplicates;
+  const pass =
+    parts.parse >= t.parse && parts.playable >= t.playable && parts.colourOrder >= t.colourOrder && parts.duplicates >= t.duplicates && (parts.sides === null || parts.sides >= t.sides);
   return { score: mean(Object.values(parts)), pass, parts, notes };
 }
 

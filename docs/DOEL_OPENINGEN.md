@@ -12,7 +12,7 @@ Score per criterion 0–1 (the mean of its parts; a part that doesn't apply is l
 
 | # | Criterion | How it is measured (`scripts/eval/metrics.ts`) | Threshold | Source |
 |---|---|---|---|---|
-| a | Technically correct | a1 the opening as import JSON passes `parseOpeningImport` (format, limits, legal moves, arrow rules); a2 your light arrows can be played one after the other in colour order (free path, pawn rules); a3 the light colours used are green, orange, red, blue without skipping one (not on first-move boards); a4 "Reactions: first move" never has two boards with the same trigger and answer | a1 = 1, a2 ≥ 0.95, a3 ≥ 0.9, a4 = 1 | IMPORT_REGELS: format, limits, "Color order … Don't skip a color", "never two boards with the same answer" |
+| a | Technically correct | a1 the opening as import JSON passes `parseOpeningImport` (format, limits, legal moves, arrow rules); a2 your light arrows can be played one after the other in colour order (free path, pawn rules); a3 the light colours used are green, orange, red, blue without skipping one (not on first-move boards); a4 "Reactions: first move" never has two boards with the same trigger and answer; a5 (added 2026-12-06, generated openings only) every dark or threat arrow starts where its piece stands, read in the order the generator stores them (the opponent's move first, then your answer): yours on one of your pieces or at the end of one of your light arrows or an earlier arrow of the same pair, the opponent's never on one of your pieces (the app decides whose move an arrow is from the piece on its start square) | a1 = 1, a2 ≥ 0.95, a3 ≥ 0.9, a4 = 1, a5 = 1 | IMPORT_REGELS: format, limits, "Color order … Don't skip a color", "never two boards with the same answer" |
 | b | Content rules | b1 on the boards of one card the same move of yours keeps one colour (consistency); b2 every plan board shows the plan with ≥ 2 arrows of yours; b3 board texts explain (a line with ≥ 3 ordinary words, not only moves, counts or the source; first-move boards keep their "If !X => Y"); b4 every move in the summary's Reply rows is on a card (summary = cards); b5 Key-like plan boards hold only your own moves (hidden reaction pairs allowed); b6 every single answer on a first-move or "No …" board is played in ≥ 30 games of the explorer in that position (hidden reaction pairs can't be checked this way: their opponent move comes later in the game); b7 Reactions lines have ≤ 2 levels of variations; b8 no "do not / never" in texts | mean ≥ 0.75 | IMPORT_REGELS: Consistency first, general plans, "A Key board shows the whole plan with several arrows", Descriptions explain, summary must match, Key cards only own plan (+ exception 2026-12-05), Never turn one game into a rule, Reactions ≤ 2 levels |
 | c | Faithful to the source | c1 every card has a "Source:" line; c2 every source names Lichess | 1 | LICHESS_BRONNEN (Jonas 2026-12-05: source on every card; Lichess 2200–2500; Stockfish only as referee) |
 | d | Like Jonas's own cards | Italian only: d1 share of the reactions of his "Reactions: first move" (!X => Y) found anywhere in the generated texts; d2 F1 of the plan moves (his summary's Reply rows against your plan moves; a move counts as right when it is anywhere on his cards); d3 (Opening map) share of his card kinds present: Summary, Specific line !b4, Specific line !d4, Reactions: first move, Reaction !Bg5, Reaction !Nd5 | mean ≥ 0.6 | Gold set below |
@@ -72,19 +72,20 @@ Jonas's own Italian scores 0.20 on b3 (most of his texts are short lists too) an
 
 ## For Jonas to judge
 
-Each card is judged on the phone or on a page with yes/no buttons; criterion J = share of "yes".
+Each card is judged on a page with yes/no buttons; criterion J = share of "yes". Plan cards (J1–J6): Are the light arrows the plan you would play here? · Are the colour groups in the order you would play them? · Does the text tell you something the arrows do not? · Would you keep this card as it is? First-move cards (J7–J9): Is every answer on this card the move you would play? · Is every trigger a real threat (not a quiet developing move)? · Would you keep this card as it is? A line (J10): Is this the critical line you want to know? · Is it short enough to remember? · Would you keep this card as it is?
 
-| # | Opening | Card | Boards | Questions (yes/no) |
-|---|---|---|---|---|
-| J1 | Italian, Opening map | Summary | 1 | Are the light arrows the plan you would play? · Are the colour groups in your order? · Does the text tell you something the arrows don't? · Would you keep it as it is? |
-| J2 | Italian, Variations | Variations | 5 | the same four |
-| J3 | Scotch, Opening map | Summary | 1 | the same four |
-| J4 | Scotch, Variations | Variations | 4 | the same four |
-| J5 | Maróczy, Opening map | Summary | 1 | the same four |
-| J6 | Maróczy, by name | Accelerated Dragon, Maróczy Bind | 4 | the same four |
-| J7 | Maróczy, Opening map | Reactions: first move | 1 | Is every answer the move you would play? · Is every trigger a real threat? · Would you keep it? |
-| J8 | Maróczy, by name | No Maróczy Bind | 6 | the same three |
-| J9 | Scotch, Opening map | Specific line: 5.Nxc6 | 1 | Is this the critical line? · Is it short enough to remember? · Would you keep it? |
+| # | Opening | Card | Boards |
+|---|---|---|---|
+| J1 | Italian, Opening map | Summary | 1 |
+| J2 | Italian, Variations | Variations | 5 |
+| J3 | Scotch, Opening map | Summary | 1 |
+| J4 | Scotch, Variations | Variations | 4 |
+| J5 | Maróczy, Opening map | Summary | 1 |
+| J6 | Maróczy, by name | Accelerated Dragon, Maróczy Bind | 4 |
+| J7 | Italian, Opening map | Reactions: first move | 4 |
+| J8 | Maróczy, Opening map | Reactions: first move | 4 |
+| J9 | Maróczy, by name | No Maróczy Bind | 6 |
+| J10 | Italian, Opening map | Specific line: 4.b4 | 1 |
 
 ## Log
 
@@ -103,3 +104,29 @@ Each card is judged on the phone or on a page with yes/no buttons; criterion J =
 | 11 | The plan on an Opening map "Reaction: !X" card goes 5 of your moves deep instead of 4 (Jonas's plan cards show 5 to 7 moves) | d (0.51 Italian map) | 0.964 | 0.965 | yes (d 0.51 → 0.53: ...Ba7 is now on the 5.d3 card) |
 | 12 | A line is forcing with two captures or checks in its first eight moves (four of each side) instead of six | d (0.53 Italian map) | 0.965 | 0.965 | no: nothing changed; the 5.d4 group's recorded line stops after 5...exd4, because no White reply there reaches 10% of all games and the most played one has under half of the games |
 | 13 | Recorded lines go on with the most played opponent move when none reaches 10% of all games, and the eight-move forcing window of round 12 | d (0.53 Italian map) | 0.965 | 0.957 | no: the 4.c3 / 4.O-O group itself became forcing, so its later split (5.d4 / 5.d3) and the rules of thumb were lost (d 0.53 → 0.27) |
+| 14 | Criterion a gets a5 (every dark or threat arrow starts where its piece stands; the app reads whose move an arrow is from that square), found by reading the generated cards: the Summary drew If !Bd5 => Nf6 from e4 (a White pawn there, so shown as White's move), If !c3 => Ne6 from an empty d4 and the Maróczy's ...Qd1 from an empty g4. Change: the Opening map draws such an arrow on the Summary only when it starts right there (your answer on your piece, or at the end of one of your light arrows with the same piece, or of an earlier answer of its pair); the threat stays on Reactions: first move | a5 (0.91 Italian map, 0.92 Maróczy map; measured again on round 11: total 0.964) | 0.964 | 0.965 | yes (a passes in all six openings again; nothing else changed) |
+
+## Result after Phase 2
+
+Run `r14` of 2026-12-06 (commit after round 14), against the baseline. ✓ = passes, ✗ = fails, – = does not apply.
+
+| Opening | Baseline total | a | b | c | d | e | f | Total now |
+|---|---|---|---|---|---|---|---|---|
+| Italian, Opening map | 0.83 | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 0.53 ✗ | 1.00 ✓ | 1.00 ✓ | 0.92 |
+| Italian, Variations | 0.86 | 1.00 ✓ | 0.78 ✓ | 1.00 ✓ | 0.58 ✗ | 1.00 ✓ | 1.00 ✓ | 0.89 |
+| Scotch, Opening map | 0.90 | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 1.00 |
+| Scotch, Variations | 0.95 | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 1.00 |
+| Maróczy, Opening map | 0.85 | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 1.00 |
+| Maróczy, Variations by name | 0.94 | 1.00 ✓ | 0.87 ✓ | 1.00 ✓ | – | 1.00 ✓ | 1.00 ✓ | 0.97 |
+
+Mean total **0.887 → 0.965** (a5 added in round 14 counts in the new figure). Every criterion passes in four of the six openings; only **d, "like Jonas's own cards"**, fails, in both Italian openings (threshold 0.6).
+
+Why d stops here: the gap is made of Jonas's own choices, not of rules the explorer can find.
+
+- **!Be3 => Bxe3**: on Lichess 2200–2500 after !Be3 Black plays Bb6 (27%), O-O (24%) and Bxe3 (18%) — no rule of thumb, and Bxe3 is never the most played.
+- **Specific line !d4 (after !c3)**: Jonas plays 5...exd4 6.cxd4 Bb4+, but 6.e5 is played more, and no White move after 5...exd4 reaches 10% of all games, so the recorded line stops there (rounds 12 and 13).
+- **4.Nc3 lines (!Nd5 => Nxd5, !Na4 => Ba7)** come up in under 15% of the games, and **!Bxe6 => fxe6** only deep in the 4.c3 / 5.d3 lines.
+
+Closing this needs Jonas to choose in the app (his own answer where the explorer has several, or a rarer line he wants), which changes the Opening map's screens: a UI decision, so it is put to him. Rounds 12 and 13 brought nothing; round 14 fixed a defect that a new check (a5) found, without changing d.
+
+**J (Jonas's judgement)** is still open: a page with the ten cards J1–J10 and yes/no buttons (answers kept in its own store, read back by Claude).
