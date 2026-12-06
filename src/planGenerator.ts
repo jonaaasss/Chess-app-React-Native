@@ -706,7 +706,7 @@ export async function generatePlan(
     for (const m of ms) arrows.push({ from: m.move.from, to: m.move.to, color });
     const plain = (o: Move): Move => ({ from: o.from, to: o.to, promotion: o.promotion, san: o.san });
     shownPairs.push({ trigger: plain(t.move), answers: ms.map((m) => ({ ...plain(m.move), san: m.san })), color });
-    keyReactions.push(`!${t.move.san} => ${ms.map((m) => m.san).join(' ')}`);
+    keyReactions.push(`!${t.move.san} => ${ms.map((m) => m.san).join(' / ')}`);
   }
   // Exceptions too, unless that opponent move already has a pair.
   const named = new Set(keyReactions.map((r) => r.split(' => ')[0]));

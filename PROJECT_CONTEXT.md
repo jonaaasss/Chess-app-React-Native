@@ -40,7 +40,7 @@
 
 ## Import and AI import
 
-- `src/importOpening.ts` (`parseOpeningImport`): turns pasted JSON (`format: "chess-playbook-import"`, `version: 1`) into an opening with Plan cards. Every move is replayed through `chessEngine`, every arrow and note is validated; one error = nothing is created. Entered via "Import PGN" behind **Add opening** (`ImportPgnOverlay`).
+- `src/importOpening.ts` (`parseOpeningImport`): turns pasted JSON (`format: "chess-playbook-import"`, `version: 1`) into an opening with Plan cards. Every move is replayed through `chessEngine`, every arrow and note is validated; one error = nothing is created. An arrow may carry `belongsTo` ("d1d2", a dark tint): one of Generate plan's hidden reactions of the plan arrow with those squares on the same board. Entered via "Import PGN" behind **Add opening** (`ImportPgnOverlay`).
 - `src/aiImport.ts` + `AiImportOverlay`: sends a pasted PGN to Gemini, runs the answer through the same checker and asks the model to fix errors (2 rounds). **Testing only**: the API key is typed in and stored on the phone; before other people get the app, these calls must move to a small server that holds the key.
 - Format, limits, summary syntax, card styles and arrow rules: **`docs/IMPORT_REGELS.md`** (read it before making or reviewing opening content).
 - Dev aid: Settings → Developer toggle enables `DevExportOverlay`/`devExport.ts`, which dumps a repertoire as plain text.

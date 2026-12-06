@@ -269,7 +269,14 @@ export async function buildOpening(args: {
     const t = r.split(' => ')[0];
     return !pairTriggers.has(t) && !skipSans.has(t);
   });
-  const keyReactions = [...groupReactions, ...rootPairs.map((p) => `!${p.trigger.san} => ${p.answers.map((a) => a.san).join(' ')}`), ...exceptions];
+  // A pair's answers are alternatives (each comes right after the opponent's
+  // move, in different lines); the text names the ones drawn on the Summary
+  // (Qd1 from an empty g4 in the Maróczy's 8.Qxg4 Nxd4 9.Qd1 is not one).
+  const pairAnswers = (p: (typeof rootPairs)[number]) => {
+    const shown = oppStartsRight(p.trigger) ? drawable(p.answers) : [];
+    return shown.length ? shown : p.answers;
+  };
+  const keyReactions = [...groupReactions, ...rootPairs.map((p) => `!${p.trigger.san} => ${pairAnswers(p).map((a) => a.san).join(' / ')}`), ...exceptions];
 
   // Single-move reactions → "Reactions: first move" and threats on the
   // Summary; not the ones already drawn as a pair.

@@ -11,7 +11,7 @@
 //   opponent's move red, your answer green (the plan move a reaction belongs
 //   to orange), with the rule in words.
 // checkPgn replays every game, variations included, through the app's rules.
-import { makeMove, type GameState } from '../../src/chessEngine';
+import { legalMovesFrom, makeMove, type GameState } from '../../src/chessEngine';
 import { moveForSan } from '../../src/lichessExplorer';
 import { playLine } from '../../src/openingNames';
 import type { Circle } from '../../src/types';
@@ -67,6 +67,25 @@ function moveName(st: GameState, a: GenArrow, story: GenArrow[]): string {
   const takes = target && target[0] !== piece[0];
   if (kind === 'P') return takes ? `${a.from[0]}x${a.to}` : a.to;
   return `${kind}${takes ? 'x' : ''}${a.to}`;
+}
+
+// A story's moves as SAN when they can be played one after the other on the
+// board (each by the side whose piece stands on its start square), so a
+// capture that only becomes one after the opponent's move is named right
+// (!Nxd4, then Bxd4); null when one can't.
+function playedNames(st: GameState, story: GenArrow[]): string[] | null {
+  let cur = st;
+  const out: string[] = [];
+  for (const a of story) {
+    const side = cur.pieces[a.from]?.[0] as 'w' | 'b' | undefined;
+    if (!side) return null;
+    const at = { ...cur, turn: side };
+    if (!legalMovesFrom(at, a.from).includes(a.to)) return null;
+    const r = makeMove(at, a.from, a.to);
+    out.push(r.san.replace(/[+#]$/, ''));
+    cur = r.next;
+  }
+  return out;
 }
 
 // The recorded line of a Reactions board ("Bg7 Be3 (Nf6 Nc3) O-O") as
@@ -137,15 +156,16 @@ function boardGames(o: GenOpening, cardName: string, b: GenBoard, label: string)
   for (const t of letters) {
     const story = b.arrows.filter((a) => threatOf(a) === t);
     const mine = t.startsWith('★');
-    const [first, ...rest] = story;
+    const first = story[0];
     // The board a threat links to names the rule exactly ("If !Ng4 => Qxg4").
     const linked = first.link ? o.cards.find((c) => c.name === first.link)?.boards[(first.linkBoard ?? 1) - 1] : undefined;
     const linkedRule = linked?.text.split('\n')[0].match(/^If (.+)$/)?.[1];
+    const names = (mine ? playedNames(st, story) : null) ?? story.map((a) => moveName(st, a, story));
     const rule = linkedRule
       ? `Threat ${t}: if ${linkedRule.replace(/ => /, ', play ')}.`
       : mine
-      ? `Your threat ${t.slice(1)}: ${moveName(st, first, story)}, then ${rest.map((a) => moveName(st, a, story)).join(', ') || '—'}.`
-      : `Threat ${t}: if !${moveName(st, first, story)}, play ${rest.map((a) => moveName(st, a, story)).join(' or ') || '—'}.`;
+        ? `Your threat ${t.slice(1)}: ${names[0]}, then ${names.slice(1).join(', ') || '—'}.`
+        : `Threat ${t}: if !${names[0]}, play ${names.slice(1).join(' or ') || '—'}.`;
     const why = first.notes?.reason ? ` ${first.notes.reason}` : '';
     games.push({
       event: `${o.title}: ${label}, threat ${t}`,
@@ -165,8 +185,9 @@ function boardGames(o: GenOpening, cardName: string, b: GenBoard, label: string)
     for (let i = 0; i + 1 < hidden.length; i += 2) {
       const [trig, ans] = [hidden[i], hidden[i + 1]];
       const owner = b.arrows.find((a) => !a.belongsTo && !threatOf(a) && LIGHT.includes(a.color) && a.from + a.to === trig.belongsTo);
-      const ownerName = owner ? moveName(st, owner, []) : trig.belongsTo;
-      rules.push(`instead of ${ownerName}: if !${moveName(st, trig, [])}, play ${moveName(st, ans, [trig])}`);
+      const ownerName = owner ? (playedNames(st, [owner])?.[0] ?? moveName(st, owner, [])) : trig.belongsTo;
+      const names = playedNames(st, [trig, ans]) ?? [moveName(st, trig, []), moveName(st, ans, [trig])];
+      rules.push(`instead of ${ownerName}: if !${names[0]}, play ${names[1]}`);
       if (owner) arrows.push({ from: owner.from, to: owner.to, letter: 'Y' });
       arrows.push({ from: trig.from, to: trig.to, letter: 'R' }, { from: ans.from, to: ans.to, letter: 'G' });
     }

@@ -108,6 +108,8 @@ Each card is judged on a page with yes/no buttons; criterion J = share of "yes".
 | 13 | Recorded lines go on with the most played opponent move when none reaches 10% of all games, and the eight-move forcing window of round 12 | d (0.53 Italian map) | 0.965 | 0.957 | no: the 4.c3 / 4.O-O group itself became forcing, so its later split (5.d4 / 5.d3) and the rules of thumb were lost (d 0.53 → 0.27) |
 | 14 | Criterion a gets a5 (every dark or threat arrow starts where its piece stands; the app reads whose move an arrow is from that square), found by reading the generated cards: the Summary drew If !Bd5 => Nf6 from e4 (a White pawn there, so shown as White's move), If !c3 => Ne6 from an empty d4 and the Maróczy's ...Qd1 from an empty g4. Change: the Opening map draws such an arrow on the Summary only when it starts right there (your answer on your piece, or at the end of one of your light arrows with the same piece, or of an earlier answer of its pair); the threat stays on Reactions: first move | a5 (0.91 Italian map, 0.92 Maróczy map; measured again on round 11: total 0.964) | 0.964 | 0.965 | yes (a passes in all six openings again; nothing else changed) |
 | 15 | Phase 3 (Jonas 2026-12-06: a Maróczy PGN made by code only). New criterion **g** (covers the opponent's moves) and a6 (the Lichess PGN replays); the gold Italian's start is the test set's (it was made before openings had one). New **combined pipeline** (Opening map cards + Variations' plan boards as "Key plans") for all three openings; `belongsTo` in the import format so hidden reactions survive an import | g (0.18–0.22 Variations alone: their boards are deep in the lines and nothing says how to get there; fixed in the measure by counting the moves on the way to a board) | 0.897 (r14 with g, six openings) | 0.958 (nine openings) | yes: the combined openings pass every criterion, the Italian one also d (0.67, the first opening to pass d); Jonas's own Italian scores g 0.84, so 0.8 is a fair threshold |
+| 16 | Generate plan's acceptable moves up to 0.25 pawn from Stockfish's best instead of 0.1 (`margin`), found by reading the Maróczy's "Key plans": after 9...Bd7 the plan was Nc2 h3 f4 b3 (the cloud analysis prefers Nc2 by 0.14 pawn) while players play Qd2 27%, f3 22%, Rc1 19% | g (0.97 Maróczy combined: the one gap is after 9...Bd7, 12% of the games) | 0.958 | 0.948 | no: with more moves acceptable everywhere, the move acceptable in the most lines wins, so castling and side moves push out the main moves (Gurgenidze 9.Be3 57% became O-O Bg5 Qe3 Rab1); Italian combined d 0.67 → 0.57, Maróczy combined g 0.97 → 0.93 |
+| 17 | "Key reactions" names a pair's answers as alternatives (`!Nxd4 => Qxd4 / Bxd4`, also in `planGenerator.ts`) and on the Summary only the answers drawn there: it said "!Nxd4 => Qxd4 Qd1 Bxd4", with Qd1 from the 8.Qxg4 Nxd4 9.Qd1 line (found by reading the cards). The PGN names a reaction by playing it ("if !Nxd4, play Bxd4", not "Bd4") | b (0.90 Maróczy combined) | 0.958 | 0.958 | yes (text only; every score the same) |
 
 ## Result after Phase 2
 
@@ -133,3 +135,17 @@ Why d stops here: the gap is made of Jonas's own choices, not of rules the explo
 Closing this needs Jonas to choose in the app (his own answer where the explorer has several, or a rarer line he wants), which changes the Opening map's screens: a UI decision, so it is put to him. Rounds 12 and 13 brought nothing; round 14 fixed a defect that a new check (a5) found, without changing d.
 
 **J (Jonas's judgement)** is still open: the page https://claude.ai/artifact/6jD9w3EsNxs5FPWfPQ6fTg shows the ten cards J1–J10 of run `r14` (boards with their arrows, texts, the line step by step) with yes/no buttons and a note per card; the answers are kept in the page's own store (collection `answers`, one document per card) and read back by Claude.
+
+## Result after Phase 3: the Maróczy (2026-12-06)
+
+Run `r17`, the combined pipeline (Opening map + Variations' plan boards), Accelerated Dragon, Maróczy Bind as White (1.e4 c5 2.Nf3 Nc6 3.d4 cxd4 4.Nxd4 g6 5.c4):
+
+| Pipeline | a | b | c | e | f | g | Total |
+|---|---|---|---|---|---|---|---|
+| Combined (delivered) | 1.00 ✓ | 0.90 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 0.97 ✓ | 0.98 |
+| Opening map | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 0.96 ✓ | 0.99 |
+| Variations by name | 1.00 ✓ | 0.87 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | – | 0.97 |
+
+(d has no gold set for the Maróczy.) The combined opening: Summary (Nc3 Be3 Be2 O-O Qd2, !Nxd4 => Qxd4 / Bxd4, threats A–D), "Key plans" (after 9.O-O; the Gurgenidze 8.Qxd4 Bg7: Be3 Qd2 f3 Rc1; the Breyer 9...Ne6 and 9...e5), "Reactions: first move" (!Ng4 => Qxg4, !Qb6 => Nb3, !Bxd4 => Bxd4, !Bxc3 => Qxc3): 3 cards, 9 boards, 18 PGN chapters. Combined is also the only pipeline that passes d in the Italian (0.67).
+
+Known gap (g): after 9...Bd7 (12% of the games) Key plans board 1 says Nc2 h3 f4 b3 while players play Qd2 27%, f3 22%, Rc1 19%: Generate plan only accepts moves within 0.1 pawn of Stockfish's best and the cloud analysis puts Nc2 0.14 above Qd2. A wider margin made the other plans worse (round 16).
