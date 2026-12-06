@@ -75,9 +75,11 @@ export async function buildOpening(args: {
   onProgress?.('Summary: reading the explorer…');
   const rootPlan = await generatePlan(at.state, yourColor, fetcher, { ...DEFAULT_PLAN_OPTIONS, depth: 5 }, (t) => onProgress?.(`Summary: ${t}`), undefined, cancelled, engineEval);
 
-  // A forcing try gets its own recorded line (a Specific line card).
+  // A forcing try gets its own recorded line (a Specific line card); so does
+  // a gambit (`isGambit`).
   const lines = groups.map(({ split, g }) => groupLine(split, g));
-  const forcing = lines.map(isForcing);
+  const gambits = groups.map(({ g }) => g.moves.some((m) => m.move.gambit));
+  const forcing = lines.map((l, i) => isForcing(l) || gambits[i]);
   const forcingOpp = new Set<string>();
   const collectOpp = (list: LineMove[]) =>
     list.forEach((n) => {
@@ -152,7 +154,10 @@ export async function buildOpening(args: {
       });
       rowMoves = own.slice(0, 6).join(' ');
       rowExcept = variations.map(toExcept);
-      groupOwn.push(new Set([...playedBefore(split.at), ...ownKeysIn(line, yourColor)]));
+      // A gambit is learnt as a line of its own and doesn't take moves out of
+      // the general plan on the Summary (Jonas's Italian keeps ...d6 and
+      // ...O-O next to the Evans line).
+      if (!gambits[i]) groupOwn.push(new Set([...playedBefore(split.at), ...ownKeysIn(line, yourColor)]));
     } else {
       onProgress?.(`Plan after ${label(opp)}: reading the explorer…`);
       const gPlan = await generatePlan(g.main.state, yourColor, fetcher, { ...DEFAULT_PLAN_OPTIONS, depth: 4 }, (t) => onProgress?.(`Plan after ${label(opp)}: ${t}`), undefined, cancelled, engineEval);

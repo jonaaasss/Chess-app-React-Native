@@ -4,7 +4,8 @@
 // 1. The explorer tree is walked from the opening's start position, heaviest
 //    lines first: on your move the most played move (or the one you chose
 //    instead, `overrides`), on the opponent's move every move with at least
-//    `minShare` of the games, up to `depth` of your moves.
+//    `minShare` of the games, a gambit from `gambitShare` (`isGambit`), up
+//    to `depth` of your moves.
 // 2. At each opponent decision every followed move gets a plan signature:
 //    your moves that come back in most of its lines within the next
 //    `lookahead` of your moves. Moves with similar signatures are merged
@@ -13,7 +14,7 @@
 //    again for later splits; a group without any becomes a "situation": one
 //    Plan card from the position after its most played move.
 import { toFen } from './chess';
-import { makeMove, type GameState } from './chessEngine';
+import { isSquareAttacked, makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { pickOwnMove, type EngineEval } from './ownMove';
 import type { PromotionPiece } from './types';
@@ -25,6 +26,7 @@ export interface MapMove {
   promotion?: PromotionPiece;
   san: string;
   ply: number; // index from the opening's start (0 = first move after it)
+  gambit?: boolean; // an opponent move that leaves its piece or pawn en prise (`isGambit`)
 }
 
 export interface MapNode {
@@ -63,9 +65,20 @@ export interface MapOptions {
   minShare: number;
   minGames: number;
   maxRequests: number;
+  gambitShare?: number; // a gambit is followed (and can be a group) from this share
 }
 
-export const DEFAULT_MAP_OPTIONS: MapOptions = { depth: 6, lookahead: 3, minShare: 0.15, minGames: 30, maxRequests: 260 };
+export const DEFAULT_MAP_OPTIONS: MapOptions = { depth: 6, lookahead: 3, minShare: 0.15, minGames: 30, maxRequests: 260, gambitShare: 0.1 };
+
+// A gambit: after the opponent's move the piece or pawn it moved can be
+// taken and nothing of the opponent's defends it (4.b4 in the Italian). A
+// line you must know even when it is rarer than the usual 15%.
+export function isGambit(after: GameState, to: string, yourColor: 'w' | 'b'): boolean {
+  const opp = yourColor === 'w' ? 'b' : 'w';
+  const p = after.pieces[to];
+  if (!p || p[0] !== opp || p[1] === 'K') return false;
+  return isSquareAttacked(after.pieces, to, yourColor) && !isSquareAttacked(after.pieces, to, opp);
+}
 
 export interface MapResult {
   root: MapNode;
@@ -111,15 +124,19 @@ export async function scanOpening(
           node.alternatives = res.moves.filter((m) => m !== pick && m.games / res.games >= 0.2).map((m) => ({ san: m.san, share: m.games / res.games }));
           return [pick];
         })()
-      : res.moves.filter((m) => m.games / res.games >= opts.minShare && m.games >= opts.minGames);
+      : res.moves.filter((m) => m.games >= opts.minGames && m.games / res.games >= Math.min(opts.minShare, opts.gambitShare ?? opts.minShare));
     for (const m of followed) {
       const mv = moveForSan(st, m.san);
       if (!mv) continue;
       const r = makeMove(st, mv.from, mv.to, mv.promotion);
       const share = m.games / res.games;
+      // (A capture is a trade, not a gambit.)
+      const gambit = !node.mine && !st.pieces[mv.to] && isGambit(r.next, mv.to, yourColor);
+      // Under `minShare` only a gambit is followed.
+      if (!node.mine && share < opts.minShare && !gambit) continue;
       const child: MapNode = {
         state: r.next,
-        path: [...node.path, { ...mv, san: r.san, ply: node.path.length }],
+        path: [...node.path, { ...mv, san: r.san, ply: node.path.length, ...(gambit ? { gambit: true } : {}) }],
         weight: node.mine ? node.weight : node.weight * share,
         games: m.games,
         mine: r.next.turn === yourColor,
@@ -170,7 +187,10 @@ export async function scanOpening(
       if (g) g.idx.push(i);
       else groups.push({ idx: [i], sig: sigs[i] });
     });
-    const big = groups.filter((g) => g.idx.reduce((s, i) => s + node.children[i].node.weight, 0) >= MIN_GROUP);
+    // A gambit's group from `gambitShare` of all games.
+    const big = groups.filter(
+      (g) => g.idx.reduce((s, i) => s + node.children[i].node.weight, 0) >= (g.idx.some((i) => node.children[i].move.gambit) ? Math.min(MIN_GROUP, opts.gambitShare ?? MIN_GROUP) : MIN_GROUP)
+    );
     if (big.length < 2) return node.children.flatMap((c) => findSplits(c.node, depthLeft));
     groups.splice(0, groups.length, ...big);
     return [
