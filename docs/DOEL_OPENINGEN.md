@@ -149,3 +149,5 @@ Run `r17`, the combined pipeline (Opening map + Variations' plan boards), Accele
 (d has no gold set for the Maróczy.) The combined opening: Summary (Nc3 Be3 Be2 O-O Qd2, !Nxd4 => Qxd4 / Bxd4, threats A–D), "Key plans" (after 9.O-O; the Gurgenidze 8.Qxd4 Bg7: Be3 Qd2 f3 Rc1; the Breyer 9...Ne6 and 9...e5), "Reactions: first move" (!Ng4 => Qxg4, !Qb6 => Nb3, !Bxd4 => Bxd4, !Bxc3 => Qxc3): 3 cards, 9 boards, 18 PGN chapters. Combined is also the only pipeline that passes d in the Italian (0.67).
 
 Known gap (g): after 9...Bd7 (12% of the games) Key plans board 1 says Nc2 h3 f4 b3 while players play Qd2 27%, f3 22%, Rc1 19%: Generate plan only accepts moves within 0.1 pawn of Stockfish's best and the cloud analysis puts Nc2 0.14 above Qd2. A wider margin made the other plans worse (round 16).
+
+Delivered to Jonas as a copy page (PGN for a Lichess study, import text for the app): https://claude.ai/artifact/JsEFu6PgKW3MfcmcjntrNy
