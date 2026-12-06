@@ -1,7 +1,7 @@
 // A generated opening as import JSON (docs/IMPORT_REGELS.md), so criterion
 // (a) can run it through the app's own checker, parseOpeningImport.
-// `belongsTo` (Generate plan's hidden reactions) is kept as an extra field;
-// the checker ignores it.
+// `belongsTo` (Generate plan's hidden reactions) is kept: the import checks
+// it against a plan arrow on the same board.
 import type { Circle } from '../../src/types';
 import type { GenArrow, GenOpening } from './spec';
 

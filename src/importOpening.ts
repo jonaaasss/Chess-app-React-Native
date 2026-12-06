@@ -35,6 +35,8 @@ const MAX_ARROWS_PER_BOARD = 40;
 const SQUARE = /^[a-h][1-8]$/;
 const COLORS: ArrowColor[] = ['green', 'darkGreen', 'orange', 'darkOrange', 'red', 'darkRed', 'blue', 'darkBlue', 'purple', 'darkPurple', 'teal', 'darkTeal'];
 const THREAT_COLORS: ArrowColor[] = ['purple', 'darkPurple', 'teal', 'darkTeal'];
+const LIGHT_COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
+const DARK_COLORS: ArrowColor[] = ['darkGreen', 'darkOrange', 'darkRed', 'darkBlue'];
 
 class ImportError extends Error {
   readonly isImportError = true;
@@ -254,9 +256,17 @@ function parseArrow(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
   const tag = parseThreatTag(v, where, mode);
   const color = tag ? tag.color : parseColor(v.color, where);
   if (!tag && THREAT_COLORS.includes(color)) return fail(`${where}: purple and teal are only for threats (add "threat": "A" or "myThreat": "A").`);
+  // Generate plan's hidden reactions: "belongsTo": "d1d2" (the from and to of
+  // a plan arrow on the same board, checked in parseBoard), a dark tint.
+  if (v.belongsTo !== undefined) {
+    if (mode === 'reactions') return fail(`${where}: "belongsTo" is only for Plan and Summary boards.`);
+    if (typeof v.belongsTo !== 'string' || !/^[a-h][1-8][a-h][1-8]$/.test(v.belongsTo)) return fail(`${where}: "belongsTo" must be the squares of a plan arrow, like "d1d2".`);
+    if (tag || v.link !== undefined) return fail(`${where}: an arrow with "belongsTo" can't be a threat or have a "link".`);
+    if (!DARK_COLORS.includes(color)) return fail(`${where}: an arrow with "belongsTo" must be darkGreen, darkOrange, darkRed or darkBlue.`);
+  }
   const parsed = parseNotes(v.notes, where);
   const notes = tag ? { ...parsed, ...tag.fields } : parsed;
-  const arrow: ParsedArrow = { from: v.from, to: v.to, color, ...(notes ? { notes } : {}) };
+  const arrow: ParsedArrow = { from: v.from, to: v.to, color, ...(notes ? { notes } : {}), ...(typeof v.belongsTo === 'string' ? { belongsTo: v.belongsTo } : {}) };
   if (typeof v.link === 'string') arrow[LINK_NAME] = v.link.trim();
   if (typeof v.linkBoard === 'number') arrow[LINK_BOARD] = v.linkBoard;
   return arrow;
@@ -295,6 +305,11 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
   if (mode === 'plan' && arrowsRaw.length === 0) return fail(`${where}: a Plan board needs at least one arrow.`);
   if (arrowsRaw.length > MAX_ARROWS_PER_BOARD) return fail(`${where}: at most ${MAX_ARROWS_PER_BOARD} arrows per board.`);
   const arrows = arrowsRaw.map((a: unknown, i: number) => parseArrow(a, `${where}, arrow ${i + 1}`, mode));
+  arrows.forEach((a, i) => {
+    if (!a.belongsTo) return;
+    const owner = arrows.some((p) => !p.belongsTo && !p.notes?.threat && !p.notes?.myThreat && LIGHT_COLORS.includes(p.color) && p.from + p.to === a.belongsTo);
+    if (!owner) fail(`${where}, arrow ${i + 1}: "belongsTo" "${a.belongsTo}" must be a green, orange, red or blue arrow on the same board.`);
+  });
   const circlesRaw = v.circles === undefined ? [] : v.circles;
   if (!Array.isArray(circlesRaw)) return fail(`${where}: "circles" must be a list.`);
   const circles = circlesRaw.map((c: unknown, i: number) => parseCircle(c, `${where}, circle ${i + 1}`, mode));

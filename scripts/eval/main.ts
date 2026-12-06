@@ -1,5 +1,6 @@
 // The opening evaluation (docs/DOEL_OPENINGEN.md). Run through scripts/eval/run.sh:
 //   gold <store.json> <opening name> <out.json>   Jonas's opening as the gold set
+//   pgn <opening.json> <out.pgn>                  an opening as a Lichess study PGN
 //   generate --out <dir> [--strict] [--only <id>]  generate every test opening
 //   score --run <dir> [--compare <dir>]            score a run (and repeatability)
 // Lichess and Stockfish answers come from web-build/eval-snapshot (recorded on
@@ -9,10 +10,11 @@ import * as path from 'path';
 import { Snapshot, installFetch } from './snapshot';
 import { NodeStockfish } from './engine';
 import { TESTS } from './testset';
-import { runOpeningMap, runVariations } from './pipelines';
+import { runCombo, runOpeningMap, runVariations } from './pipelines';
 import { goldOpening } from './gold';
 import { THRESHOLDS, scoreOpening, type Criterion, type Scores } from './metrics';
 import { toImportJson } from './exporter';
+import { checkPgn, toLichessPgn } from './pgn';
 import type { GenOpening } from './spec';
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
@@ -43,11 +45,16 @@ async function generate() {
       process.stderr.write(`${tc.id} …\n`);
       let o: GenOpening;
       try {
-        o = tc.pipeline === 'openingMap' ? await runOpeningMap(tc, eng) : await runVariations(tc, eng);
+        o = tc.pipeline === 'openingMap' ? await runOpeningMap(tc, eng) : tc.pipeline === 'combo' ? await runCombo(tc, eng) : await runVariations(tc, eng);
       } catch (e) {
         o = { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves: tc.startSans, cards: [], problems: [`crashed: ${e instanceof Error ? e.stack : String(e)}`] };
       }
       timing[tc.id] = Math.round((Date.now() - t0) / 1000);
+      try {
+        fs.writeFileSync(path.join(out, `${tc.id}.pgn`), toLichessPgn(o));
+      } catch (e) {
+        o.problems.push(`no PGN: ${e instanceof Error ? e.message : String(e)}`);
+      }
       fs.writeFileSync(path.join(out, `${tc.id}.json`), JSON.stringify(o, null, 1));
       fs.writeFileSync(path.join(out, `${tc.id}.import.json`), toImportJson(o));
       snap.save();
@@ -65,9 +72,9 @@ const fmt = (x: number | null) => (x === null ? '–' : x.toFixed(2));
 const mark = (c: Criterion) => (c.pass === null ? '' : c.pass ? ' ✓' : ' ✗');
 
 function table(rows: Scores[]): string {
-  const head = '| Opening | a Technical | b Content | c Source | d Like Jonas | e Usable | f Repeatable | Total |\n|---|---|---|---|---|---|---|---|';
+  const head = '| Opening | a Technical | b Content | c Source | d Like Jonas | e Usable | f Repeatable | g Covers | Total |\n|---|---|---|---|---|---|---|---|---|';
   const line = (s: Scores) =>
-    `| ${s.title} | ${(['a', 'b', 'c', 'd', 'e', 'f'] as const).map((k) => fmt(s[k].score) + mark(s[k])).join(' | ')} | ${s.total.toFixed(2)} |`;
+    `| ${s.title} | ${(['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const).map((k) => fmt(s[k].score) + mark(s[k])).join(' | ')} | ${s.total.toFixed(2)} |`;
   return [head, ...rows.map(line)].join('\n');
 }
 
@@ -75,7 +82,7 @@ function details(rows: Scores[]): string {
   const out: string[] = [];
   for (const s of rows) {
     out.push(`\n### ${s.title}`);
-    for (const k of ['a', 'b', 'c', 'd', 'e', 'f'] as const) {
+    for (const k of ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const) {
       const c = s[k];
       const parts = Object.entries(c.parts)
         .map(([n, v]) => `${n} ${fmt(v)}`)
@@ -135,6 +142,8 @@ async function score() {
   const gold = fs.existsSync(GOLD) ? readJson<GenOpening>(GOLD) : null;
   const rows: Scores[] = [];
   const generatedOpenings: GenOpening[] = [];
+  // Jonas's Italian was made before openings had a start position: its start is the test set's.
+  if (gold && !gold.startMoves.length) gold.startMoves = TESTS.find((t) => t.gold === 'italian')?.startSans ?? [];
   if (gold) rows.push(await scoreOpening(gold, gold, null));
   for (const tc of TESTS) {
     const file = path.join(run, `${tc.id}.json`);
@@ -162,7 +171,7 @@ async function score() {
         r.f.score = (r.f.score + ec.same / ec.total) / 2;
         r.f.pass = r.f.score >= THRESHOLDS.f;
         r.f.notes.push(engineLine);
-        const crit = [r.a, r.b, r.c, r.d, r.e, r.f];
+        const crit = [r.a, r.b, r.c, r.d, r.e, r.f, r.g];
         const v = crit.map((c) => c.score).filter((x): x is number => x !== null);
         r.total = v.reduce((t, x) => t + x, 0) / v.length;
         r.allPass = crit.every((c) => c.pass !== false);
@@ -211,6 +220,16 @@ async function engineCheck(snap: Snapshot, n: number): Promise<{ same: number; t
   return { same, total: sample.length, diffs };
 }
 
+// pgn <opening.json> <out.pgn>: an opening of a run as a Lichess study PGN, checked by replaying it.
+function pgn() {
+  const [file, out] = process.argv.slice(3);
+  if (!file || !out) throw new Error('pgn <opening.json> <out.pgn>');
+  const text = toLichessPgn(readJson<GenOpening>(file));
+  const chk = checkPgn(text);
+  fs.writeFileSync(out, text);
+  console.log(`${chk.games} games; problems: ${chk.problems.join('; ') || 'none'}`);
+}
+
 function gold() {
   const [store, name, out] = process.argv.slice(3);
   if (!store || !name || !out) throw new Error('gold <store.json> <opening name> <out.json>');
@@ -221,7 +240,7 @@ function gold() {
 }
 
 const cmd = process.argv[2];
-(cmd === 'generate' ? generate() : cmd === 'score' ? score() : cmd === 'gold' ? Promise.resolve(gold()) : Promise.reject(new Error(`unknown command ${cmd}`)))
+(cmd === 'generate' ? generate() : cmd === 'score' ? score() : cmd === 'gold' ? Promise.resolve(gold()) : cmd === 'pgn' ? Promise.resolve(pgn()) : Promise.reject(new Error(`unknown command ${cmd}`)))
   .then(() => process.exit(0))
   .catch((e) => {
     console.error(e instanceof Error ? e.stack : e);

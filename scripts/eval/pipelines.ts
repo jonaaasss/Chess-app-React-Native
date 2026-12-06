@@ -72,7 +72,17 @@ interface Step {
   label: string;
 }
 
-export async function runVariations(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
+// The position of a board or plan, for spotting the same position twice.
+const posKey = (st: GameState) =>
+  Object.entries(st.pieces)
+    .filter(([, x]) => x)
+    .map(([sq, x]) => sq + x)
+    .sort()
+    .join('') + st.turn;
+
+// skip: positions already on other cards (the combined pipeline), with the
+// name to compare with instead ("the Summary"); no board is made there.
+export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map<string, string>): Promise<GenOpening> {
   const referee = engineEvaluator((f, turn, o) => eng.analyzeOnce(f, turn, o));
   const engineLines = cloudThenPhone(() => eng.analyzeOnce);
   const problems: string[] = [];
@@ -96,8 +106,15 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish): Promise<G
     const opts = { ...DEFAULT_PLAN_OPTIONS, minPlan: 0.02, minWeight: Math.min(DEFAULT_PLAN_OPTIONS.minWeight, 0.02), maxRequests: 800 };
     const r = await scanPlans(startState, tc.color, start.setupMoves, fetcher, new Map(), opts, undefined, () => false, referee);
     const plans = [...r.plans].sort((a, b) => positionShare(b) - positionShare(a));
-    const picked = plans.slice(0, 8).map((p, i) => ({ p, i }));
     const planState = (p: Plan): GameState => (p.end > 0 ? p.line[p.end - 1].after : startState);
+    const picked: { p: Plan; i: number; skipAs: string | null }[] = [];
+    let made = 0;
+    for (const p of plans) {
+      if (made >= 8) break;
+      const skipAs = skip?.get(posKey(planState(p))) ?? null;
+      if (!skipAs) made += 1;
+      picked.push({ p, i: skipAs ? -1 : made - 1, skipAs });
+    }
     const formatMoves = (moves: VarMove[], from = 0, to = moves.length) =>
       moves
         .slice(from, to)
@@ -113,8 +130,9 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish): Promise<G
     const alsoText = (p: Plan) => (p.alsoAfter.length ? `Also after ${p.alsoAfter.map((a) => formatMoves(a.moves, a.at, a.at + 1)).join(', ')}` : '');
     const boards = [];
     for (let k = 0; k < picked.length; k++) {
-      const { p, i } = picked[k];
-      const earlier = picked.slice(0, k).map((e) => ({ p: e.p, label: `plan ${e.i + 1}` }));
+      const { p, i, skipAs } = picked[k];
+      if (skipAs) continue;
+      const earlier = picked.slice(0, k).map((e) => ({ p: e.p, label: e.skipAs ?? `plan ${e.i + 1}` }));
       const best = earlier.length ? earlier[closestPlan(r.pieces, p, earlier.map((x) => x.p))] : null;
       const diff = best ? planChanges(r.pieces, p, best.p, best.label, startPly, DEFAULT_PLAN_OPTIONS.planMoves) : [];
       let text = [
@@ -167,5 +185,29 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish): Promise<G
     });
     if (devBoards.length) cards.push({ name: devTitle, mode: 'plan', fastRevision: true, boards: devBoards });
   }
-  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves, cards, problems };
+  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves, cards, problems, ...(byName ? { byName: true } : {}) };
+}
+
+// Opening map's cards (Summary, Specific lines, Reaction cards, Reactions:
+// first move) plus Variations' plan boards from the same start as one card
+// "Key plans" right after the Summary; a plan whose position is already on a
+// map card gets no board (its text compares with that card instead).
+export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
+  const map = await runOpeningMap(tc, eng);
+  const skip = new Map<string, string>();
+  for (const c of map.cards)
+    for (const b of c.boards) {
+      const p = playLine(b.moves);
+      if (!p) continue;
+      const k = posKey(p.states[p.states.length - 1]);
+      if (!skip.has(k)) skip.set(k, c.mode === 'summary' ? 'the Summary' : `the card ${c.name}`);
+    }
+  const vars = await runVariations({ ...tc, names: undefined }, eng, skip);
+  const boards = vars.cards.flatMap((c) => c.boards);
+  const cards = [...map.cards];
+  if (boards.length) {
+    const at = cards.findIndex((c) => c.mode === 'summary') + 1;
+    cards.splice(at, 0, { name: 'Key plans', mode: 'plan', fastRevision: true, boards });
+  }
+  return { ...map, pipeline: tc.pipeline, cards, problems: [...map.problems, ...vars.problems] };
 }

@@ -33,6 +33,7 @@ export interface GenOpening {
   summary?: string;
   cards: GenCard[];
   problems: string[]; // what went wrong while generating
+  byName?: boolean; // Variations by name: covers its names only
 }
 
 // "e4 (d4 d5) e5 Nf3": a move tree as a Reactions "line" (children[0] = main line).

@@ -8,14 +8,17 @@ import { toFen } from '../../src/chess';
 import { fetchExplorer } from '../../src/lichessExplorer';
 import type { GenArrow, GenBoard, GenCard, GenOpening } from './spec';
 import { toImportJson } from './exporter';
+import { coverage } from './coverage';
+import { checkPgn, toLichessPgn } from './pgn';
 
 export const THRESHOLDS = {
-  a: { parse: 1, playable: 0.95, colourOrder: 0.9, duplicates: 1, sides: 1 },
+  a: { parse: 1, playable: 0.95, colourOrder: 0.9, duplicates: 1, sides: 1, pgn: 1 },
   b: 0.75,
   c: 1,
   d: 0.6,
   e: { cards: 10, boards: 24, arrowsSummary: 16, arrowsBoard: 10, boardsWithinArrows: 0.9 },
-  f: 1
+  f: 1,
+  g: 0.8
 };
 
 export interface Criterion {
@@ -34,6 +37,7 @@ export interface Scores {
   d: Criterion;
   e: Criterion;
   f: Criterion;
+  g: Criterion;
   total: number;
   allPass: boolean;
 }
@@ -175,17 +179,27 @@ function criterionA(o: GenOpening): Criterion {
       seen.add(key);
     }
   }
+  // a6 the Lichess PGN (pgn.ts) replays, variations included.
+  let pgnOk = 0;
+  try {
+    const chk = checkPgn(toLichessPgn(o));
+    pgnOk = chk.problems.length ? 0 : 1;
+    for (const p of chk.problems.slice(0, 4)) notes.push(`PGN: ${p}`);
+  } catch (e) {
+    notes.push(`PGN: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const parts = {
     parse: parsed.ok ? 1 : 0,
     playable: ratio(playOk, playAll) ?? 1,
     colourOrder: ratio(orderOk, orderAll) ?? 1,
     duplicates: firstBoards ? 1 - dupes / firstBoards : 1,
     // Hand-made openings use their own conventions: not measured.
-    sides: o.pipeline === 'gold' ? null : (ratio(sidesOk, sidesAll) ?? 1)
+    sides: o.pipeline === 'gold' ? null : (ratio(sidesOk, sidesAll) ?? 1),
+    pgn: pgnOk
   };
   const t = THRESHOLDS.a;
   const pass =
-    parts.parse >= t.parse && parts.playable >= t.playable && parts.colourOrder >= t.colourOrder && parts.duplicates >= t.duplicates && (parts.sides === null || parts.sides >= t.sides);
+    parts.parse >= t.parse && parts.playable >= t.playable && parts.colourOrder >= t.colourOrder && parts.duplicates >= t.duplicates && (parts.sides === null || parts.sides >= t.sides) && parts.pgn >= t.pgn;
   return { score: mean(Object.values(parts)), pass, parts, notes };
 }
 
@@ -429,7 +443,7 @@ function criterionD(o: GenOpening, gold: GenOpening | null): Criterion {
   const wrong = [...mine].filter((m) => !goldAll.has(m));
   if (wrong.length) notes.push(`plan moves not on Jonas's cards: ${wrong.join(' ')}`);
   let d3: number | null = null;
-  if (o.pipeline === 'openingMap') {
+  if (o.pipeline === 'openingMap' || o.pipeline === 'combo') {
     const slots: [string, RegExp][] = [
       ['Summary', /^Summary/],
       ['Specific line !b4', /Specific line.*b4/],
@@ -469,7 +483,10 @@ export async function scoreOpening(o: GenOpening, gold: GenOpening | null, repea
   const d = criterionD(o, gold);
   const e = criterionE(o);
   const f: Criterion = { score: repeatable === null ? null : repeatable ? 1 : 0, pass: repeatable, parts: {}, notes: [] };
-  const crit = [a, b, c, d, e, f];
+  // (g) covers the opponent's usual moves (scripts/eval/coverage.ts).
+  const cov = await coverage(o);
+  const g: Criterion = { score: cov.score, pass: cov.score === null ? null : cov.score >= THRESHOLDS.g, parts: {}, notes: [`${cov.nodes} positions with your move`, ...cov.notes] };
+  const crit = [a, b, c, d, e, f, g];
   const total = mean(crit.map((x) => x.score)) ?? 0;
-  return { id: o.id, title: o.title, a, b, c, d, e, f, total, allPass: crit.every((x) => x.pass !== false) };
+  return { id: o.id, title: o.title, a, b, c, d, e, f, g, total, allPass: crit.every((x) => x.pass !== false) };
 }
