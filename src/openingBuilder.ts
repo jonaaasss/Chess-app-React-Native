@@ -172,7 +172,7 @@ export async function buildOpening(args: {
       if (!gambits[i]) groupOwn.push(new Set([...playedBefore(split.at), ...ownKeysIn(line, yourColor)]));
     } else {
       onProgress?.(`Plan after ${label(opp)}: reading the explorer…`);
-      const gPlan = await generatePlan(g.main.state, yourColor, fetcher, { ...DEFAULT_PLAN_OPTIONS, depth: 4 }, (t) => onProgress?.(`Plan after ${label(opp)}: ${t}`), undefined, cancelled, engineEval);
+      const gPlan = await generatePlan(g.main.state, yourColor, fetcher, { ...DEFAULT_PLAN_OPTIONS, depth: 5 }, (t) => onProgress?.(`Plan after ${label(opp)}: ${t}`), undefined, cancelled, engineEval);
       const weight = g.main.weight;
       gPlan.reactions.forEach((r) => reactions.push({ ...r, share: r.share * weight, fullPath: [...g.main.path, ...r.path] }));
       const diff = gPlan.ownKeys.filter((k) => !rootPlan.ownKeys.includes(k) && k !== (reply ? keyOf(reply) : ''));

@@ -50,7 +50,7 @@ export const HELP_OPENING_MAP: HelpTopic = {
     'At each opponent decision the followed moves get a plan signature (your moves common in the next 3 of yours); similar ones are merged. A decision with two or more groups, each at least 15% of all games (a gambit\'s group 10%), is a split (at most two levels deep).',
     "Summary at the opening's start: Generate plan from there for the light plan (green, orange, red, blue in order, no colour skipped); for each group of the first split the opponent's move and your answer in one dark tint, linked to its card (a quiet group that splits again later gives way to the groups of that later split); single-move reactions as threats A, B, …",
     'Specific line (Reactions card) for a forcing group: two or more captures or checks in the first six moves, or a gambit (its line leaves the Summary\'s general plan alone); your moves and the opponent moves reached in at least 10% of all games, 4 of your moves deep.',
-    'Reaction: !X (Plan card) for a quiet group that changes 3 or more of your moves; otherwise only its dark pair on the Summary.',
+    'Reaction: !X (Plan card, its plan 5 of your moves deep) for a quiet group that changes 3 or more of your moves; otherwise only its dark pair on the Summary.',
     'Reactions: first move: one board per single-move reaction (at most 6). Rules of thumb come first: an opponent side move (under 40% where it comes) that threatens something and that you answer with the same move in at least 60% of the games, over its two most common positions, with at least 30 games in the position shown (If !Bg5 => h6). Then the plans\' own reactions.',
     'The opening summary tables: Start, Reply and Piece.'
   ]
