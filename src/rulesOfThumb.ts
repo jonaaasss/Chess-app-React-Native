@@ -15,7 +15,8 @@
 //    its heaviest occurrences get one explorer request each for your reply
 //    (at most `maxRequests` in all).
 // 3. The move is a rule when one reply (by SAN) is played in at least
-//    `minAnswerShare` of those games, in at least `minGames` games, and it
+//    `minAnswerShare` of those games, in at least `minGames` games in the
+//    position shown on the board, and it
 //    answers the move (takes back or takes the piece, moves the attacked
 //    piece, answers the check, chases the piece).
 import { toFen } from './chess';
@@ -113,7 +114,7 @@ export async function findRulesOfThumb(
   const rules: RuleOfThumb[] = [];
   for (const t of ranked) {
     if (cancelled?.() || requests >= opts.maxRequests || rules.length >= opts.max) break;
-    const replies = new Map<string, { weight: number; games: number; move: MapMove; occ: Occurrence }>();
+    const replies = new Map<string, { weight: number; games: number; move: MapMove; occ: Occurrence | null; best: number }>();
     let games = 0;
     let weight = 0;
     let positions = 0;
@@ -135,16 +136,22 @@ export async function findRulesOfThumb(
           continue;
         }
         const key = plainSan(san);
-        const r = replies.get(key) ?? { weight: 0, games: 0, move: { ...mv, san, ply: o.move.ply + 1 }, occ: o };
+        const r = replies.get(key) ?? { weight: 0, games: 0, move: { ...mv, san, ply: o.move.ply + 1 }, occ: null, best: 0 };
         r.weight += o.weight * (m.games / res.games);
         r.games += m.games;
+        // The board shows the heaviest occurrence where the answer itself has
+        // enough games (a rule needs a few dozen games in its own position).
+        if (m.games >= opts.minGames && o.weight > r.best) {
+          r.occ = o;
+          r.move = { ...mv, san, ply: o.move.ply + 1 };
+          r.best = o.weight;
+        }
         replies.set(key, r);
       }
     }
     if (positions === 0 || weight === 0) continue;
     const top = [...replies.values()].sort((a, b) => b.weight - a.weight)[0];
-    if (!top || top.weight / weight < opts.minAnswerShare || top.games < opts.minGames) continue;
-    // The answer at the heaviest occurrence where it is played.
+    if (!top || !top.occ || top.weight / weight < opts.minAnswerShare) continue;
     const o = top.occ;
     const prev: SeqLike = { occ: { ...o.move, key: `${o.move.from}${o.move.to}`, idx: 0 }, own: false, before: o.node.state, after: o.after };
     let next: GameState;
