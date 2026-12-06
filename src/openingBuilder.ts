@@ -191,7 +191,11 @@ export async function buildOpening(args: {
   // Your plan in light colours: the root plan's light moves that you also
   // play in every branch with its own card (Nxe4 in the Berlin is no
   // general move when 4.d3 gets its own plan; it becomes 4.O-O's answer).
-  const general = rootPlan.arrows.filter((a) => !a.color.startsWith('dark') && groupOwn.every((own) => own.has(keyOf(a))));
+  // In colours without a gap: what is left of the root plan's colours goes
+  // to green, orange, red, blue in order.
+  const generalRaw = rootPlan.arrows.filter((a) => !a.color.startsWith('dark') && groupOwn.every((own) => own.has(keyOf(a))));
+  const lightOrder = [...new Set(generalRaw.map((a) => a.color))].sort((x, y) => COLORS.indexOf(x) - COLORS.indexOf(y));
+  const general = generalRaw.map((a) => ({ ...a, color: COLORS[lightOrder.indexOf(a.color)] ?? a.color }));
   const generalKeys = new Set(general.map(keyOf));
   const keyMoves = general.map((a) => rootPlan.ownSan[keyOf(a)] ?? keyOf(a));
   if (merged.length > 0) replyRows.unshift(`${moveNumber(startPly + first.path.length)} ${merged.map((m) => `!${m.san}`).join(' / ')} | ${keyMoves.join(' ')} | `);

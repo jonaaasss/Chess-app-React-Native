@@ -47,10 +47,11 @@ export const HELP_OPENING_MAP: HelpTopic = {
   technical: [
     "Scan from the opening's start, 6 of your moves deep. Your move: the shared rule (or the one you pick under Your moves); opponent moves with at least 15% of the games.",
     'At each opponent decision the followed moves get a plan signature (your moves common in the next 3 of yours); similar ones are merged. A decision with two or more groups, each at least 15% of all games, is a split (at most two levels deep).',
-    "Summary at the opening's start: Generate plan from there for the light plan; for each group of the first split the opponent's move and your answer in one dark tint, linked to its card; single-move reactions as threats A, B, …",
+    "Summary at the opening's start: Generate plan from there for the light plan (green, orange, red, blue in order, no colour skipped); for each group of the first split the opponent's move and your answer in one dark tint, linked to its card; single-move reactions as threats A, B, …",
     'Specific line (Reactions card) for a forcing group: two or more captures or checks in the first six moves; your moves and the opponent moves reached in at least 10% of all games, 4 of your moves deep.',
     'Reaction: !X (Plan card) for a quiet group that changes 3 or more of your moves; otherwise only its dark pair on the Summary.',
-    'Reactions: first move: one board per single-move reaction (at most 6), and the opening summary tables (Start, Reply, Piece).'
+    'Reactions: first move: one board per single-move reaction (at most 6). Rules of thumb come first: an opponent side move (under 40% where it comes) that threatens something and that you answer with the same move in at least 60% of the games, over its two most common positions, with at least 30 games in the position shown (If !Bg5 => h6). Then the plans\' own reactions.',
+    'The opening summary tables: Start, Reply and Piece.'
   ]
 };
 

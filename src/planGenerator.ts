@@ -464,7 +464,8 @@ export async function generatePlan(
   const has = (l: Leaf, key: string, own: boolean) => l.seq.some((s) => s.own === own && s.occ.key === key);
   const ownStats = tally(true, leaves);
   const oppStats = tally(false, leaves);
-  const group = (s: Stat) => Math.min(COLORS.length, Math.max(1, Math.round(s.idxSum / s.weight))) - 1;
+  // The colour family of a move: by when it comes (1st move of yours green …).
+  const turnGroup = (s: Stat) => Math.min(COLORS.length, Math.max(1, Math.round(s.idxSum / s.weight))) - 1;
 
   // Lines where you have to answer an obvious threat (`obviousThreat`) are
   // busy: one without a move doesn't count against that move.
@@ -534,6 +535,15 @@ export async function generatePlan(
 
   // A plan move that is mostly an answer becomes dark; the rest stay light.
   const light = planOwn.filter((s) => (relWeight.get(s.move.key) ?? 0) / s.weight < 0.6);
+  // Light colours without a gap (docs/IMPORT_REGELS.md: "Don't skip a
+  // colour"): the turns that have a light move get green, orange, red, blue
+  // in order; another turn (a reaction only) keeps its own family.
+  const lightTurns = [...new Set(light.map(turnGroup))].sort((a, b) => a - b);
+  const group = (s: Stat) => {
+    const g = turnGroup(s);
+    const i = lightTurns.indexOf(g);
+    return i >= 0 ? i : g;
+  };
   const lightKeys = new Set(light.map((s) => s.move.key));
   // At most 4 opponent moves get a pair (one colour family each): the ones
   // reached most often.
