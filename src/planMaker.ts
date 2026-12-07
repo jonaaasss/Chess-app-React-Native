@@ -32,7 +32,7 @@ import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { evalText, lineCp, pickOwnMove, scoreFor, uciOf } from './ownMove';
 import { fetchCloudEval } from './lichessCloudEval';
 import { ideasLine, planIdeas } from './moveIdeas';
-import { threatReason } from './planGenerator';
+import { obviousAnswer, threatReason } from './planGenerator';
 import type { Arrow, ArrowColor, PromotionPiece } from './types';
 
 export interface MakePlanOptions {
@@ -399,6 +399,7 @@ export async function makePlan(
     reason: string;
     owner: string;
     color: ArrowColor;
+    obvious: string | null; // a recapture the shield shows, a free piece: never drawn
   };
   const pairs: Pair[] = [];
   for (const [n, at] of turnsAt) {
@@ -436,7 +437,8 @@ export async function makePlan(
         share: w / reach,
         reason: threatReason(top.prev, yourColor) ?? '',
         owner: plan.key,
-        color: DARK[plan.color]
+        color: DARK[plan.color],
+        obvious: obviousAnswer(top.prev, top.item, yourColor)
       });
     }
   }
@@ -450,6 +452,10 @@ export async function makePlan(
   const drawn = new Set<Pair>();
   const skipped = new Map<Pair, string>();
   for (const p of pairs) {
+    if (p.obvious) {
+      skipped.set(p, `not drawn: ${p.obvious}`);
+      continue;
+    }
     if (!p.trigPiece || start.pieces[p.trigger.from] !== p.trigPiece || !p.ansPiece || start.pieces[p.answer.from] !== p.ansPiece) {
       skipped.set(p, 'not drawn: a piece is not on its square on this board');
       continue;

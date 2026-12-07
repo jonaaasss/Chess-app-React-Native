@@ -41,6 +41,7 @@
 import { squareFromIndex, squareIndex, toFen } from './chess';
 import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
+import { findTensions } from './shields';
 import { engineEvalsFor, evalText, OWN_MOVE_RULE, pickOwnMove, PLAN_MARGIN, scoreFor, uciOf, type EngineEval } from './ownMove';
 import type { Arrow, ArrowColor, ArrowNotes, PromotionPiece } from './types';
 
@@ -254,6 +255,47 @@ export function answers(prev: SeqItem | undefined, cur: SeqItem, yourColor: 'w' 
   if (attacks(cur.before, prev.occ.to, cur.occ.from, opp)) return true; // moves an attacked piece
   if (attacks(cur.after, cur.occ.to, prev.occ.to, yourColor)) return true; // chases the piece that came
   return false;
+}
+
+const VALUE: Record<string, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+
+// A reaction too obvious to draw or to give a card (Jonas, Maróczy feedback),
+// with why, else null:
+// - a recapture the shield already shows: the opponent takes one of your
+//   pieces or pawns that has a shield just before (src/shields.ts: it is
+//   attacked and you can take back), and your answer is one of those
+//   recaptures ("If !Nxd4 => Bxd4");
+// - winning material outright: your answer takes a piece (not a pawn: a
+//   free pawn can be a gambit to decline) and wins at least two pawns'
+//   worth by a simple count: an undefended piece, or a piece taken by a
+//   pawn ("If !Ng4 => Qxg4").
+export function obviousAnswer(prev: SeqItem | undefined, cur: SeqItem, yourColor: 'w' | 'b'): string | null {
+  if (!prev || prev.own || !cur.own) return null;
+  const opp = yourColor === 'w' ? 'b' : 'w';
+  const sq = prev.occ.to;
+  const taken = prev.before.pieces[sq];
+  if (taken && taken[0] === yourColor && taken[1] !== 'K' && cur.occ.to === sq) {
+    const t = findTensions(prev.before, yourColor).find((x) => x.square === sq);
+    if (t && t.recaptures.some((r) => r.from === cur.occ.from)) return 'a recapture: the shield shows it';
+  }
+  const victim = cur.before.pieces[cur.occ.to];
+  const mover = cur.before.pieces[cur.occ.from];
+  if (victim && mover && victim[0] === opp && 'NBRQ'.includes(victim[1])) {
+    let defended = false;
+    for (const [from, p] of Object.entries(cur.after.pieces)) {
+      if (!p || p[0] !== opp) continue;
+      try {
+        if (legalMovesFrom(cur.after, from).includes(cur.occ.to)) {
+          defended = true;
+          break;
+        }
+      } catch {
+        // Not a legal move.
+      }
+    }
+    if (VALUE[victim[1]] - (defended ? VALUE[mover[1]] : 0) >= 2) return defended ? `wins material (${PIECE_NAME[mover[1]]} takes ${PIECE_NAME[victim[1]]})` : `takes a free ${PIECE_NAME[victim[1]]}`;
+  }
+  return null;
 }
 
 export async function generatePlan(
@@ -494,7 +536,8 @@ export async function generatePlan(
       const e = byT.get(l.seq[i - 1].occ.key) ?? { rel: 0, all: 0, san: l.seq[i].occ.san, reason: '' };
       e.all += l.weight;
       const why = threatReason(l.seq[i - 1], yourColor);
-      if (why && answers(l.seq[i - 1], l.seq[i], yourColor)) {
+      // An obvious answer (a recapture the shield shows, a free piece) is no pair.
+      if (why && answers(l.seq[i - 1], l.seq[i], yourColor) && !obviousAnswer(l.seq[i - 1], l.seq[i], yourColor)) {
         e.rel += l.weight;
         if (!e.reason) e.reason = why;
       }
@@ -639,6 +682,7 @@ export async function generatePlan(
     if (lightKeys.has(top.item.occ.key)) continue;
     if (pairSet.has(`${b.move.from}${b.move.to}>${top.item.occ.key}`)) continue;
     if (!threatens(top.prev, yourColor) || !answers(top.prev, top.item, yourColor)) continue;
+    if (obviousAnswer(top.prev, top.item, yourColor)) continue;
     if (reactions.some((r) => r.trigger.san === b.move.san && r.answer.san === top.item.occ.san)) continue;
     reactions.push({ trigger: b.move, answer: top.item.occ, path: b.path, after: b.after, share: w / total });
   }

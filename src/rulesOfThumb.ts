@@ -23,7 +23,7 @@ import { toFen } from './chess';
 import { makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import type { MapMove, MapNode } from './openingMap';
-import { answers, threatReason } from './planGenerator';
+import { answers, obviousAnswer, threatReason } from './planGenerator';
 
 type SeqLike = Parameters<typeof threatReason>[0] & {};
 
@@ -162,6 +162,8 @@ export async function findRulesOfThumb(
     }
     const cur: SeqLike = { occ: { ...top.move, key: `${top.move.from}${top.move.to}`, idx: 0 }, own: true, before: o.after, after: next };
     if (!answers(prev!, cur!, yourColor)) continue;
+    // Too obvious for a rule: a recapture the shield shows, a free piece.
+    if (obviousAnswer(prev!, cur!, yourColor)) continue;
     if (rules.some((r) => plainSan(r.answer.san) === plainSan(top.move.san) && r.answer.from === top.move.from)) continue;
     rules.push({
       trigger: o.move,

@@ -37,6 +37,7 @@ Read this before creating, importing or reviewing opening cards. The app checks 
 ## Card styles (as in "Anti Scandinavian")
 
 - **"Reactions: first move"** (`fastRevision`): one board per trigger, a red circle on the triggering piece, one green arrow, text "If !X => Y". Only for real threats: positions where one exact move is needed and anything else leaves Jonas clearly worse (e.g. a gambit pawn, a centre break, a pin). Quiet developing moves are not reactions. Always include: a move that attacks a piece (e.g. !d4 or !b4 against a bishop), a piece that lands on Jonas's half of the board (e.g. !Bg5), and a trade offer (e.g. !Be3).
+- **No obvious reactions** (Jonas, 2026-12-07), on any card, as a threat or as a hidden reaction pair: no answer that only takes back where a shield already shows who takes back (If !Nxd4 => Bxd4, If !Bxc3 => Qxc3), and no answer that takes a free piece or wins material outright (If !Ng4 => Qxg4). The generators skip them (`obviousAnswer` in `src/planGenerator.ts`).
 - A move Jonas plays against (almost) everything (e.g. ...Nf6 in the Italian) is already on the board of every Key position; the Key board starts after it.
 - **"Key: !..."** (`fastRevision`): board 1 holds the plan. The opponent's reactions are `responses` on the arrow.
 - **Arrow colors group moves that belong together** (e.g. a6 + Ba7 green, d6 + Be6 orange, h6 + O-O red, Re8 + d5 blue). Use a new color for each group, so a plan with several groups uses all 4 colors; green is the group to play first. Never put unrelated moves in one color.
