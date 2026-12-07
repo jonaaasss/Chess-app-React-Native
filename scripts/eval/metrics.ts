@@ -5,10 +5,10 @@ import { parseOpeningImport } from '../../src/importOpening';
 import { playLine } from '../../src/openingNames';
 import { legalMovesFrom, makeMove, type GameState } from '../../src/chessEngine';
 import { toFen } from '../../src/chess';
-import { fetchExplorer } from '../../src/lichessExplorer';
+import { fetchExplorer, moveForSan } from '../../src/lichessExplorer';
 import type { GenArrow, GenBoard, GenCard, GenOpening } from './spec';
 import { toImportJson } from './exporter';
-import { coverage } from './coverage';
+import { coverage, isObvious } from './coverage';
 import { checkPgn, toLichessPgn } from './pgn';
 
 export const THRESHOLDS = {
@@ -420,10 +420,37 @@ function pairsOf(o: GenOpening, firstMoveOnly: boolean): Set<string> {
   return out;
 }
 
+// The pairs on Jonas's "Reactions: first move" boards that are obvious by
+// today's rule: the board's last move is the trigger, the answer follows it.
+function obviousGoldPairs(gold: GenOpening): Set<string> {
+  const out = new Set<string>();
+  for (const c of gold.cards) {
+    if (!/^Reactions: first move/i.test(c.name)) continue;
+    for (const b of c.boards) {
+      const line = playLine(b.moves);
+      if (!line || line.states.length < 2) continue;
+      const before = line.states[line.states.length - 2];
+      const after = line.states[line.states.length - 1];
+      for (const m of b.text.matchAll(/!([^\s,=]+)\s*=>\s*([^\s,/]+)/g)) {
+        if (normSan(line.sans[line.sans.length - 1]) !== normSan(m[1])) continue;
+        const trig = moveForSan(before, line.sans[line.sans.length - 1]);
+        const ans = moveForSan(after, m[2]);
+        if (trig && ans && isObvious(before, trig, ans, gold.color)) out.add(`${normSan(m[1])}>${normSan(m[2])}`);
+      }
+    }
+  }
+  return out;
+}
+
 function criterionD(o: GenOpening, gold: GenOpening | null): Criterion {
   if (!gold) return { score: null, pass: null, parts: {}, notes: [] };
   const notes: string[] = [];
   const goldPairs = pairsOf(gold, true);
+  // Jonas's own obvious reactions (made before shields existed) are no longer
+  // asked for: a recapture the shield shows, a free piece (2026-12-07).
+  const dropped = obviousGoldPairs(gold);
+  for (const p of dropped) goldPairs.delete(p);
+  if (dropped.size) notes.push(`not asked any more (obvious): ${[...dropped].join(', ')}`);
   const ownPairs = pairsOf(o, false);
   const hit = [...goldPairs].filter((p) => ownPairs.has(p));
   const d1 = ratio(hit.length, goldPairs.size);

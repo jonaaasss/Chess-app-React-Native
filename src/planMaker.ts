@@ -451,6 +451,20 @@ export async function makePlan(
   // them up: dark arrow 1 of the opponent goes with your dark arrow 1.
   const drawn = new Set<Pair>();
   const skipped = new Map<Pair, string>();
+  // The pair as arrows on this board: the opponent's move is legal in the
+  // board position and your answer right after it (an arrow onto a piece of
+  // its own side, like !Bb7 with the pawn still on b7, is never drawn).
+  const opp = yourColor === 'w' ? 'b' : 'w';
+  const playableHere = (p: Pair): boolean => {
+    try {
+      const base: GameState = start.turn === opp ? start : { ...start, turn: opp, enPassant: null };
+      if (!legalMovesFrom(base, p.trigger.from).includes(p.trigger.to)) return false;
+      const after = makeMove(base, p.trigger.from, p.trigger.to, p.trigger.promotion).next;
+      return legalMovesFrom(after, p.answer.from).includes(p.answer.to);
+    } catch {
+      return false;
+    }
+  };
   for (const p of pairs) {
     if (p.obvious) {
       skipped.set(p, `not drawn: ${p.obvious}`);
@@ -458,6 +472,10 @@ export async function makePlan(
     }
     if (!p.trigPiece || start.pieces[p.trigger.from] !== p.trigPiece || !p.ansPiece || start.pieces[p.answer.from] !== p.ansPiece) {
       skipped.set(p, 'not drawn: a piece is not on its square on this board');
+      continue;
+    }
+    if (!playableHere(p)) {
+      skipped.set(p, 'not drawn: it cannot be played on this board yet');
       continue;
     }
     const same = [...drawn].find((q) => q.owner === p.owner && (q.trigger.key === p.trigger.key || q.answer.key === p.answer.key));

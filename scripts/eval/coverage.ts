@@ -10,6 +10,7 @@ import { playLine } from '../../src/openingNames';
 import { legalMovesFrom, makeMove, type GameState } from '../../src/chessEngine';
 import { toFen } from '../../src/chess';
 import { fetchExplorer, moveForSan } from '../../src/lichessExplorer';
+import { obviousAnswer } from '../../src/planGenerator';
 import type { GenArrow, GenBoard, GenOpening } from './spec';
 
 export const COVERAGE = { DEPTH: 6, MIN_NODE: 0.03, PLAYED: 0.15, MIN_GAMES: 30, MAX_REQUESTS: 220 };
@@ -24,6 +25,25 @@ const key = (st: GameState) =>
     .join('') + st.turn;
 const isThreat = (a: GenArrow) => typeof a.notes?.threat === 'string' || typeof a.notes?.myThreat === 'string';
 const legal = (st: GameState, m: Mv, you: 'w' | 'b') => st.pieces[m.from]?.[0] === you && legalMovesFrom({ ...st, turn: you }, m.from).includes(m.to);
+
+// Whether `answer` is an obvious reply to the opponent's `trigger` played in
+// `before` (Jonas, 2026-12-07: a recapture the shield shows, a free piece;
+// `obviousAnswer`): the opening needs no arrow or card for it.
+type Item = Parameters<typeof obviousAnswer>[1];
+const seqItem = (before: GameState, mv: Mv & { promotion?: 'Q' | 'R' | 'B' | 'N' }, own: boolean): Item | null => {
+  try {
+    const r = makeMove(before, mv.from, mv.to, mv.promotion);
+    return { occ: { from: mv.from, to: mv.to, san: r.san, key: mv.from + mv.to, idx: 0 }, own, before, after: r.next } as unknown as Item;
+  } catch {
+    return null;
+  }
+};
+export function isObvious(before: GameState, trigger: Mv & { promotion?: 'Q' | 'R' | 'B' | 'N' }, answer: Mv & { promotion?: 'Q' | 'R' | 'B' | 'N' }, you: 'w' | 'b'): boolean {
+  const prev = seqItem(before, trigger, false);
+  if (!prev) return false;
+  const cur = seqItem((prev as unknown as { after: GameState }).after, answer, true);
+  return !!cur && obviousAnswer(prev, cur, you) !== null;
+}
 
 interface PlanBoard {
   path: string[]; // SAN from the standard start
@@ -154,8 +174,9 @@ export async function coverage(o: GenOpening): Promise<Coverage> {
   let total = 0;
   let nodes = 0;
   const missed: { w: number; text: string }[] = [];
-  const queue: { st: GameState; path: string[]; w: number; mine: number; last: Mv | null }[] = [
-    { st: start.states[start.states.length - 1], path: start.sans, w: 1, mine: 0, last: null }
+  // `prev`: the position before the opponent's last move (for obvious answers).
+  const queue: { st: GameState; path: string[]; w: number; mine: number; last: Mv | null; prev: GameState | null }[] = [
+    { st: start.states[start.states.length - 1], path: start.sans, w: 1, mine: 0, last: null, prev: null }
   ];
   const seen = new Set<string>();
   while (queue.length && requests < COVERAGE.MAX_REQUESTS) {
@@ -179,7 +200,7 @@ export async function coverage(o: GenOpening): Promise<Coverage> {
         const mv = moveForSan(n.st, m.san);
         if (!mv) continue;
         const r = makeMove(n.st, mv.from, mv.to, mv.promotion);
-        queue.push({ st: r.next, path: [...n.path, r.san], w, mine: n.mine, last: mv });
+        queue.push({ st: r.next, path: [...n.path, r.san], w, mine: n.mine, last: mv, prev: n.st });
       }
       continue;
     }
@@ -189,7 +210,11 @@ export async function coverage(o: GenOpening): Promise<Coverage> {
       .map((m) => ({ m, mv: moveForSan(n.st, m.san) }))
       .filter((x): x is { m: (typeof res.moves)[number]; mv: NonNullable<ReturnType<typeof moveForSan>> } => !!x.mv);
     const advice = adviceAt(n.st, n.path, n.last, boards, lines, paths, you);
-    const hit = played.filter((p) => advice.some((a) => a.from === p.mv.from && a.to === p.mv.to));
+    const said = played.filter((p) => advice.some((a) => a.from === p.mv.from && a.to === p.mv.to));
+    // An obvious answer (taking back where the shield shows it, a free
+    // piece) needs no advice: the opening covers it by leaving it out.
+    const obvious = said.length || !n.last || !n.prev ? [] : played.filter((p) => isObvious(n.prev!, n.last!, p.mv, you));
+    const hit = said.length ? said : obvious;
     nodes += 1;
     total += n.w;
     if (hit.length) covered += n.w;
@@ -202,7 +227,7 @@ export async function coverage(o: GenOpening): Promise<Coverage> {
     const next = hit[0] ?? played[0];
     if (!next) continue;
     const r = makeMove(n.st, next.mv.from, next.mv.to, next.mv.promotion);
-    queue.push({ st: r.next, path: [...n.path, r.san], w: n.w, mine: n.mine + 1, last: null });
+    queue.push({ st: r.next, path: [...n.path, r.san], w: n.w, mine: n.mine + 1, last: null, prev: null });
   }
   missed.sort((a, b) => b.w - a.w);
   return { score: total ? covered / total : null, nodes, notes: missed.slice(0, 8).map((m) => `not covered: ${m.text}`) };

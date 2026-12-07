@@ -524,28 +524,31 @@ export async function generatePlan(
   // Answers: pairs (opponent move → your move). A move of yours can answer
   // different opponent moves in different lines (Bxb4 after b4, Bb4+ after
   // cxd4), so pairs are kept per opponent move.
-  type Pair = { t: string; m: string; san: string; w: number; reason: string };
+  // `obvious`: mostly a recapture the shield shows or a free piece
+  // (`obviousAnswer`): it still keeps the move out of the light plan, but it
+  // is never drawn.
+  type Pair = { t: string; m: string; san: string; w: number; reason: string; obvious: boolean };
   let pairs: Pair[] = [];
   const relWeight = new Map<string, number>(); // your move → weight where it is an answer
   for (const s of ownStats.values()) {
     if (s.weight / total < 0.1) continue;
-    const byT = new Map<string, { rel: number; all: number; san: string; reason: string }>();
+    const byT = new Map<string, { rel: number; obv: number; all: number; san: string; reason: string }>();
     for (const l of leaves) {
       const i = l.seq.findIndex((x) => x.own && x.occ.key === s.move.key);
       if (i < 1 || l.seq[i - 1].own) continue;
-      const e = byT.get(l.seq[i - 1].occ.key) ?? { rel: 0, all: 0, san: l.seq[i].occ.san, reason: '' };
+      const e = byT.get(l.seq[i - 1].occ.key) ?? { rel: 0, obv: 0, all: 0, san: l.seq[i].occ.san, reason: '' };
       e.all += l.weight;
       const why = threatReason(l.seq[i - 1], yourColor);
-      // An obvious answer (a recapture the shield shows, a free piece) is no pair.
-      if (why && answers(l.seq[i - 1], l.seq[i], yourColor) && !obviousAnswer(l.seq[i - 1], l.seq[i], yourColor)) {
+      if (why && answers(l.seq[i - 1], l.seq[i], yourColor)) {
         e.rel += l.weight;
+        if (obviousAnswer(l.seq[i - 1], l.seq[i], yourColor)) e.obv += l.weight;
         if (!e.reason) e.reason = why;
       }
       byT.set(l.seq[i - 1].occ.key, e);
     }
     for (const [t, e] of byT) {
       if (e.rel / total >= 0.1 && e.rel / e.all >= 0.6) {
-        pairs.push({ t, m: s.move.key, san: e.san, w: e.rel, reason: e.reason });
+        pairs.push({ t, m: s.move.key, san: e.san, w: e.rel, reason: e.reason, obvious: e.obv / e.rel >= 0.5 });
         relWeight.set(s.move.key, (relWeight.get(s.move.key) ?? 0) + e.rel);
       }
     }
@@ -605,7 +608,7 @@ export async function generatePlan(
   // At most 4 opponent moves get a pair (one colour family each): the ones
   // reached most often.
   const triggerWeight = new Map<string, number>();
-  for (const p of pairs) if (!lightKeys.has(p.m)) triggerWeight.set(p.t, Math.max(triggerWeight.get(p.t) ?? 0, p.w));
+  for (const p of pairs) if (!lightKeys.has(p.m) && !p.obvious) triggerWeight.set(p.t, Math.max(triggerWeight.get(p.t) ?? 0, p.w));
   // A chained one (!Bh4) only together with the move that brings the piece
   // there (!Bg5).
   const topTriggers = new Set<string>();
@@ -620,7 +623,7 @@ export async function generatePlan(
       break;
     }
   }
-  const shown = pairs.filter((p) => !lightKeys.has(p.m) && topTriggers.has(p.t));
+  const shown = pairs.filter((p) => !lightKeys.has(p.m) && !p.obvious && topTriggers.has(p.t));
   const answerKeys = [...new Set(shown.map((p) => p.m))];
 
   // Exceptions on light moves, once each; not for an opponent move that
