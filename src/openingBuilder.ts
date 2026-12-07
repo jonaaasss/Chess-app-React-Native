@@ -245,12 +245,13 @@ export async function buildOpening(args: {
   };
   const oppStartsRight = (m: Move) => at.state.pieces[m.from]?.[0] !== yourColor;
   const drawable = (answers: Move[]) => answers.filter((m, i) => yoursStartsRight(m, answers.slice(0, i)));
-  for (const p of rootPairs) {
-    if (!oppStartsRight(p.trigger)) continue;
-    [p.trigger, ...drawable(p.answers)].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
-  }
+  // A root pair only with an answer drawn here: an opponent arrow without
+  // one says nothing (the Maróczy's !Nxd4 kept only 9.Qd1 of the 8.Qxg4
+  // line once the recaptures the shield shows were left out).
+  const drawnRoot = rootPairs.filter((p) => oppStartsRight(p.trigger) && drawable(p.answers).length > 0);
+  for (const p of drawnRoot) [p.trigger, ...drawable(p.answers)].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
   // Each group's pair: the opponent's move and your answer in one dark tint.
-  const usedFamilies = new Set(rootPairs.map((p) => COLORS.findIndex((c) => DARK[c] === p.color)));
+  const usedFamilies = new Set(drawnRoot.map((p) => COLORS.findIndex((c) => DARK[c] === p.color)));
   const answersOf = (d: (typeof draws)[number]) => drawable([...(d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : []), ...d.extra]);
   for (const d of draws) {
     // A move you play anyway is already on the Summary in a light colour.
@@ -272,11 +273,7 @@ export async function buildOpening(args: {
   // A pair's answers are alternatives (each comes right after the opponent's
   // move, in different lines); the text names the ones drawn on the Summary
   // (Qd1 from an empty g4 in the Maróczy's 8.Qxg4 Nxd4 9.Qd1 is not one).
-  const pairAnswers = (p: (typeof rootPairs)[number]) => {
-    const shown = oppStartsRight(p.trigger) ? drawable(p.answers) : [];
-    return shown.length ? shown : p.answers;
-  };
-  const keyReactions = [...groupReactions, ...rootPairs.map((p) => `!${p.trigger.san} => ${pairAnswers(p).map((a) => a.san).join(' / ')}`), ...exceptions];
+  const keyReactions = [...groupReactions, ...drawnRoot.map((p) => `!${p.trigger.san} => ${drawable(p.answers).map((a) => a.san).join(' / ')}`), ...exceptions];
 
   // Single-move reactions → "Reactions: first move" and threats on the
   // Summary; not the ones already drawn as a pair.
