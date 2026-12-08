@@ -7,6 +7,7 @@
 - Antwoord in het Nederlands, maximaal 10 zinnen (code, tabellen, JSON en PGN tellen niet mee), in alinea's. Bij een oplossing: stappenplan.
 - Instructies voor Jonas zijn ultraspecifiek: een genummerd stappenplan met elke knop, elk menu, elk veld en elk vinkje dat hij moet aanklikken of invullen, met de exacte naam zoals op het scherm (een stappenplan telt niet mee voor het zinnenmaximum).
 - Maak geen aannames over setup of data: vraag bij onduidelijkheid.
+- Beslissingen over hoe de generatoren werken (drempels, regels, welke zetten of kaarten erin komen) neemt Claude zelf: niet als vraag aan Jonas voorleggen, wel in het antwoord melden wat er besloten is en waarom.
 - Zet alle vragen aan Jonas genummerd aan het einde van het antwoord, nooit midden in de tekst.
 - Stel wijzigingen eerst voor (oud/nieuw in een tabel) en wacht op akkoord, tenzij Jonas zegt dat het meteen mag.
 - Zeg na elke wijziging wat Jonas moet doen: alleen import = oude opening verwijderen en opnieuw importeren; DEV-app = `r` in Metro; permanente app = na de push enkele minuten wachten (GitHub publiceert een EAS Update), dan de app volledig sluiten en opnieuw openen, zo nodig twee keer; alleen bij een native wijziging (nieuwe native module, `assets/engine/`, plugins, app-icoon; dan ook `version` in `app.json` verhogen) `git pull`, `npm install` en `npm run android:permanent`. Nooit data wissen of de app verwijderen.
