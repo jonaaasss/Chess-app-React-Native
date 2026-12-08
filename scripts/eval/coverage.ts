@@ -50,7 +50,10 @@ interface PlanBoard {
   st: GameState;
   light: Mv[];
   pairs: { trigger: Mv; answers: Mv[] }[];
+  anyTime: { trigger: string; answer: string }[]; // "Any time: !a6 => a4" (SAN)
 }
+
+const bareSan = (san: string) => san.replace(/[+#!?]/g, '');
 
 function planBoards(o: GenOpening): PlanBoard[] {
   const out: PlanBoard[] = [];
@@ -73,7 +76,13 @@ function planBoards(o: GenOpening): PlanBoard[] {
         if (k[0] === 'r') for (let i = 0; i + 1 < s.length; i += 2) pairs.push({ trigger: s[i], answers: [s[i + 1]] });
         else if (s.length > 1) pairs.push({ trigger: s[0], answers: s.slice(1) });
       }
-      out.push({ path: p.sans, st, light, pairs });
+      const anyTime = b.text
+        .split('\n')
+        .filter((l) => l.startsWith('Any time:'))
+        .flatMap((l) => l.slice('Any time:'.length).split(','))
+        .map((x) => x.trim().match(/^!(\S+)\s*=>\s*(\S+)$/))
+        .flatMap((m) => (m ? [{ trigger: bareSan(m[1]), answer: m[2] }] : []));
+      out.push({ path: p.sans, st, light, pairs, anyTime });
     }
   }
   return out;
@@ -143,8 +152,15 @@ function adviceAt(st: GameState, path: string[], last: Mv | null, boards: PlanBo
   const ancestors = boards.filter((b) => isPrefix(b) && key(b.st) !== k);
   // Reactions to the opponent's last move, on any board on the way.
   if (last)
-    for (const b of [...here, ...ancestors])
+    for (const b of [...here, ...ancestors]) {
       for (const p of b.pairs) if (p.trigger.from === last.from && p.trigger.to === last.to) advice.push(...p.answers.filter((m) => legal(st, m, you)));
+      // "Any time" reactions: the opponent's last move by its SAN.
+      for (const r of b.anyTime) {
+        if (r.trigger !== bareSan(path[path.length - 1] ?? '')) continue;
+        const mv = moveForSan(st, r.answer);
+        if (mv && legal(st, mv, you)) advice.push(mv);
+      }
+    }
   // The plan of the deepest board on the way: its moves not played yet
   // (the piece still on the square it starts from).
   if (here.length === 0 && ancestors.length) {

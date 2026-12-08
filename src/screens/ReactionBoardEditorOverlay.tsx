@@ -1575,13 +1575,38 @@ function ReactionBoardEditorOverlay({
         const at = faceAnnotationsAt(prev[side], historyIndex);
         // Threat arrows stay; the plan arrows on this position are replaced.
         const kept = at.arrows.filter((a) => threatOfArrow(a));
-        const face = withFaceAnnotationsAt(prev[side], historyIndex, [...kept, ...res.arrows], at.circles);
+        // On a Summary an "any time" reaction becomes an opponent threat with
+        // the next free letter, unless a threat already starts with that
+        // opponent move.
+        const threats: Arrow[] = [];
+        if (mode === 'summary') {
+          const used = new Set(kept.map((a) => threatOfArrow(a)).filter((t) => t?.kind === 'opp').map((t) => t!.letter));
+          for (const r of res.anyTime ?? []) {
+            if (!r.drawable || kept.some((a) => a.notes?.threat && a.from === r.trigger.from && a.to === r.trigger.to)) continue;
+            const letter = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((l) => !used.has(l));
+            if (!letter) break;
+            used.add(letter);
+            threats.push(
+              { from: r.trigger.from, to: r.trigger.to, color: THREAT_COLOR.opp, notes: { threat: letter } },
+              { from: r.answer.from, to: r.answer.to, color: THREAT_COLOR.opp, notes: { threat: letter } }
+            );
+          }
+        }
+        const face = withFaceAnnotationsAt(prev[side], historyIndex, [...kept, ...threats, ...res.arrows], at.circles);
         // The Description gets "Key moves / Key reactions" (planMaker.ts).
         const text = withPlanDescription(face.text, res, planSource(DB_LABEL[choices.db], res));
         return { ...prev, [side]: { ...face, text } };
       });
       setRevealed(new Set());
-      showSnackbar({ message: `Plan drawn: ${res.arrows.filter((a) => !a.belongsTo).length} plan arrows from ${res.lines} lines`, actionLabel: 'Undo', onAction: () => setBoard(before), duration: 8000 });
+      const threatsBefore = faceAnnotationsAt(before[side], historyIndex).arrows.filter((a) => a.notes?.threat);
+      const anyTimeCount =
+        mode === 'summary' ? (res.anyTime ?? []).filter((r) => r.drawable && !threatsBefore.some((a) => a.from === r.trigger.from && a.to === r.trigger.to)).length : 0;
+      showSnackbar({
+        message: `Plan drawn: ${res.arrows.filter((a) => !a.belongsTo).length} plan arrows from ${res.lines} lines${anyTimeCount ? `, ${anyTimeCount} threat${anyTimeCount === 1 ? '' : 's'}` : ''}`,
+        actionLabel: 'Undo',
+        onAction: () => setBoard(before),
+        duration: 8000
+      });
     } catch (e) {
       await alertDialog(e instanceof Error ? e.message : String(e));
     } finally {

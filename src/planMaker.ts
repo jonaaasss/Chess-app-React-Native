@@ -21,11 +21,14 @@
 //    A light arrow in the turn's colour (1st green, 2nd orange, 3rd red,
 //    later blue).
 // 5. Reactions: an opponent move just before that turn that comes in at
-//    least 5% of the lines (captures too), after which you mostly play a move
+//    least 10% of the lines (captures too), after which you mostly play a move
 //    outside the plan. That opponent move and your move are drawn in the dark
 //    tint of the plan move's colour and belong to it (`Arrow.belongsTo`):
 //    they stay hidden until the plan arrow's badge is tapped (board editor
 //    and Study; in Study you never draw them yourself).
+// 6. "Any time": a reaction whose answer is about Stockfish's best wherever
+//    the opponent plays that move in the lines (two to four moments) gets no
+//    dark arrows; it is listed as "Any time: !X => Y" (a threat on a Summary).
 import { toFen } from './chess';
 import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
@@ -37,13 +40,14 @@ import type { Arrow, ArrowColor, PromotionPiece } from './types';
 
 export interface MakePlanOptions {
   depth: number; // how many of your moves deep
-  minShare: number; // opponent moves and reactions: share of the lines; your moves: share of the games
+  minShare: number; // opponent moves: share of the lines; your moves: share of the games
+  reactionShare: number; // reactions: share of the lines at that turn
   margin: number; // centipawns: an acceptable move is at most this much worse than Stockfish's best
   minGames: number; // positions with fewer games are not explored further
   maxRequests: number; // explorer positions per pass
 }
 
-export const MAKE_PLAN_OPTIONS: MakePlanOptions = { depth: 4, minShare: 0.05, margin: 10, minGames: 30, maxRequests: 220 };
+export const MAKE_PLAN_OPTIONS: MakePlanOptions = { depth: 4, minShare: 0.05, reactionShare: 0.1, margin: 10, minGames: 30, maxRequests: 220 };
 
 export interface EngineMove {
   from: string;
@@ -94,6 +98,20 @@ export interface MadePlanReaction {
   skip?: string;
 }
 
+// A reaction that is not tied to one plan move: your answer is about
+// Stockfish's best (at most `margin` worse) whenever the opponent plays its
+// move in the lines (checked at two to four of your move numbers). No dark
+// arrows; "Any time: !a6 => a4" in the Description, a threat on a Summary.
+export interface MadePlanAnyTime {
+  trigger: { from: string; to: string; promotion?: PromotionPiece; san: string };
+  answer: { from: string; to: string; promotion?: PromotionPiece; san: string };
+  share: number; // of the lines at the turn where it was found
+  reason: string;
+  moments: number; // how many of your move numbers it was checked at
+  line: string[]; // SAN from the plan's position up to and including the opponent's move (its most played position)
+  drawable: boolean; // both pieces on their squares on this board and the pair playable here
+}
+
 export interface MadePlanTurn {
   n: number;
   plan?: { key: string; san: string; share: number; accepted: number; color: ArrowColor };
@@ -121,6 +139,7 @@ export interface MadePlan {
   requests: number;
   keyMoves: string[];
   keyReactions: string[];
+  anyTime?: MadePlanAnyTime[];
   // What the plan moves are for ("Nf6 develops the knight"), `moveIdeas.ts`.
   ideas?: string[];
   problem?: string;
@@ -414,7 +433,7 @@ export async function makePlan(
     }
     for (const list of byTrigger.values()) {
       const w = sum(list);
-      if (w / reach < opts.minShare) continue;
+      if (w / reach < opts.reactionShare) continue;
       const inPlan = sum(list.filter((x) => isPlan(x.leaf.seq[x.i].occ.key)));
       if (inPlan / w >= 0.5) continue;
       const answers = new Map<string, { item: SeqItem; prev: SeqItem; w: number }>();
@@ -465,9 +484,76 @@ export async function makePlan(
       return false;
     }
   };
+  // ---------- Any time ----------
+  // Jonas: a reaction that holds whenever the opponent plays its move is not
+  // tied to one plan move. Your answer must be about Stockfish's best (at
+  // most `margin` worse) in the most played position of the moment it was
+  // found and of up to three other moments (your next move number) where the
+  // opponent plays that move in the lines; at least two moments.
+  async function aboutBest(st: GameState, ans: Move): Promise<boolean> {
+    if (!engine || st.turn !== yourColor || st.pieces[ans.from]?.[0] !== yourColor) return false;
+    if (!legalMovesFrom(st, ans.from).includes(ans.to)) return false;
+    const key = `${ans.from}${ans.to}`;
+    const top = await engineLinesFor(engine, st);
+    if (!top) return false;
+    const best = Math.max(...top.map((l) => forYou(l.cp)));
+    const hit = top.find((l) => `${l.from}${l.to}` === key);
+    if (hit) return forYou(hit.cp) >= best - opts.margin;
+    // Outside the top lines: only when the last of them is still close enough.
+    if (top.length < 3 || Math.min(...top.map((l) => forYou(l.cp))) < best - opts.margin) return false;
+    const one = await engineLinesFor(engine, st, [`${key}${ans.promotion ? ans.promotion.toLowerCase() : ''}`]);
+    const got = one?.find((l) => `${l.from}${l.to}` === key);
+    return !!got && forYou(got.cp) >= best - opts.margin;
+  }
+  type Moment = { st: GameState; w: number; line: string[] };
+  async function anyTimeCheck(p: Pair): Promise<{ moments: number; line: string[] } | null> {
+    const byMoment = new Map<number, Map<string, Moment>>();
+    for (const leaf of leaves) {
+      let own = 0;
+      leaf.seq.forEach((x, j) => {
+        if (x.own) {
+          own += 1;
+          return;
+        }
+        if (x.occ.key !== p.trigger.key || x.before.pieces[x.occ.from] !== p.trigPiece) return;
+        const at = byMoment.get(own + 1) ?? new Map<string, Moment>();
+        const fen = fenOf(x.after);
+        const e = at.get(fen) ?? { st: x.after, w: 0, line: leaf.seq.slice(0, j + 1).map((y) => y.occ.san) };
+        e.w += leaf.weight;
+        at.set(fen, e);
+        byMoment.set(own + 1, at);
+      });
+    }
+    const here = byMoment.get(p.n);
+    if (!here || byMoment.size < 2) return null;
+    const total = (m: Map<string, Moment>) => [...m.values()].reduce((s, e) => s + e.w, 0);
+    const heaviest = (m: Map<string, Moment>) => [...m.values()].sort((a, b) => b.w - a.w)[0];
+    const others = [...byMoment.entries()].filter(([k]) => k !== p.n).sort((a, b) => total(b[1]) - total(a[1])).slice(0, 3);
+    for (const m of [here, ...others.map(([, m]) => m)]) {
+      if (cancelled?.()) return null;
+      if (!(await aboutBest(heaviest(m).st, p.answer))) return null;
+    }
+    return { moments: others.length + 1, line: heaviest(here).line };
+  }
+  const anyTime = new Map<Pair, { moments: number; line: string[] }>();
+  if (engine && usedEngine) {
+    onProgress?.('Checking the reactions…');
+    for (const p of pairs) {
+      if (p.obvious || [...anyTime.keys()].some((q) => q.trigger.key === p.trigger.key)) continue;
+      const r = await anyTimeCheck(p);
+      if (cancelled?.()) return empty('Cancelled.');
+      if (r) anyTime.set(p, r);
+    }
+  }
+  const piecesHere = (p: Pair) => !!p.trigPiece && start.pieces[p.trigger.from] === p.trigPiece && !!p.ansPiece && start.pieces[p.answer.from] === p.ansPiece;
+
   for (const p of pairs) {
     if (p.obvious) {
       skipped.set(p, `not drawn: ${p.obvious}`);
+      continue;
+    }
+    if (anyTime.has(p)) {
+      skipped.set(p, `any time: about Stockfish's best whenever it comes (${anyTime.get(p)!.moments} moments checked)`);
       continue;
     }
     if (!p.trigPiece || start.pieces[p.trigger.from] !== p.trigPiece || !p.ansPiece || start.pieces[p.answer.from] !== p.ansPiece) {
@@ -553,6 +639,16 @@ export async function makePlan(
   }
 
   const keyReactions = pairs.filter((p) => drawn.has(p)).map((p) => `!${p.trigger.san} => ${p.answer.san}`);
+  const moveOf = (o: Occ) => ({ from: o.from, to: o.to, ...(o.promotion ? { promotion: o.promotion } : {}), san: o.san });
+  const anyTimeOut: MadePlanAnyTime[] = [...anyTime].map(([p, r]) => ({
+    trigger: moveOf(p.trigger),
+    answer: moveOf(p.answer),
+    share: p.share,
+    reason: p.reason,
+    moments: r.moments,
+    line: r.line,
+    drawable: piecesHere(p) && playableHere(p)
+  }));
   return {
     arrows,
     details: {
@@ -566,6 +662,7 @@ export async function makePlan(
     requests,
     keyMoves: [...planAt.values()].map((m) => m.san),
     keyReactions,
+    ...(anyTimeOut.length ? { anyTime: anyTimeOut } : {}),
     ideas: planIdeas(start, [...planAt.entries()].sort((a, b) => a[0] - b[0]).map(([, m]) => m), yourColor)
   };
 }
@@ -597,16 +694,16 @@ export function cloudThenPhone(analyze: () => AnalyzeOnce | null, onPhone?: () =
   };
 }
 
-// A board's Description with the plan's "Key moves / Key reactions / Ideas"
-// in Jonas's own form: the whole text when empty; otherwise the old "Key
-// moves:", "Key reactions:" and "Ideas:" lines are replaced (in their place), or the
+// A board's Description with the plan's "Key moves / Key reactions / Any
+// time / Ideas" in Jonas's own form: the whole text when empty; otherwise the
+// old "Key moves:", "Key reactions:", "Any time:" and "Ideas:" lines are replaced (in their place), or the
 // new ones added below (e.g. under "After 5.Nxc6 bxc6 6.e5" from Variations;
 // no second "Source" line).
 export function withPlanDescription(text: string, r: MadePlan, source: string): string {
   const gen = madePlanDescription(r, source);
   const own = text.trim();
   if (!own) return gen;
-  const isKey = (l: string) => /^(Key moves|Key reactions|Ideas):/.test(l.trim());
+  const isKey = (l: string) => /^(Key moves|Key reactions|Any time|Ideas):/.test(l.trim());
   const ownLines = own.split('\n');
   const keyAt = ownLines.findIndex(isKey);
   const keptLines = ownLines.filter((l) => !isKey(l));
@@ -624,6 +721,7 @@ export function madePlanDescription(r: MadePlan, source: string): string {
   return [
     r.keyMoves.length ? `Key moves: ${r.keyMoves.join(' ')}` : '',
     r.keyReactions.length ? `Key reactions: ${r.keyReactions.join(', ')}` : '',
+    r.anyTime?.length ? `Any time: ${r.anyTime.map((a) => `!${a.trigger.san} => ${a.answer.san}`).join(', ')}` : '',
     ideasLine(r.ideas ?? []),
     `Source: ${source}`
   ]

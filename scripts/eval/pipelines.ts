@@ -12,14 +12,14 @@ import { engineEvaluator } from '../../src/ownMove';
 import { DEFAULT_MAP_OPTIONS, scanOpening } from '../../src/openingMap';
 import { buildOpening, type CardSpec } from '../../src/openingBuilder';
 import { closestPlan, DEFAULT_PLAN_OPTIONS, planChanges, positionShare, scanPlans, type Plan, type VarMove } from '../../src/variationMap';
-import { cloudThenPhone, MAKE_PLAN_OPTIONS, makePlan, planSource, withPlanDescription } from '../../src/planMaker';
+import { cloudThenPhone, MAKE_PLAN_OPTIONS, makePlan, planSource, withPlanDescription, type MadePlanAnyTime } from '../../src/planMaker';
 import { findDeviations } from '../../src/nameDeviations';
 import { levelsOf, lineOf, movesText, shortNames, startFromSans, playLine, type NamedLine } from '../../src/openingNames';
 import { shareText } from '../../src/boardShare';
-import type { GameState } from '../../src/chessEngine';
+import { legalMovesFrom, makeMove, type GameState } from '../../src/chessEngine';
 import type { OpeningStartPosition } from '../../src/types';
 import type { NodeStockfish } from './engine';
-import { lineMovesText, type GenArrow, type GenCard, type GenOpening } from './spec';
+import { lineMovesText, type GenArrow, type GenBoard, type GenCard, type GenOpening } from './spec';
 import type { TestCase } from './testset';
 
 const DB = 'lichess' as const;
@@ -80,9 +80,16 @@ const posKey = (st: GameState) =>
     .sort()
     .join('') + st.turn;
 
+// An "any time" reaction found by Generate plan on a board (`moves`: the
+// board's moves from the standard start).
+export interface AnyTimeFound {
+  moves: string[];
+  a: MadePlanAnyTime;
+}
+
 // skip: positions already on other cards (the combined pipeline), with the
 // name to compare with instead ("the Summary"); no board is made there.
-export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map<string, string>): Promise<GenOpening> {
+export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map<string, string>): Promise<GenOpening & { anyTime?: AnyTimeFound[] }> {
   const referee = engineEvaluator((f, turn, o) => eng.analyzeOnce(f, turn, o));
   const engineLines = cloudThenPhone(() => eng.analyzeOnce);
   const problems: string[] = [];
@@ -99,6 +106,7 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
     : [{ line: null, start: startFromSans(tc.startSans)!, sans: playLine(tc.startSans)!.sans, label: 'Variations' }];
   const byName = names.length > 1;
   const cards: GenCard[] = [];
+  const anyTime: AnyTimeFound[] = [];
   for (const step of steps) {
     const start = step.start;
     const startState = stateOf(start);
@@ -150,6 +158,7 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
         if (!res.problem) {
           arrows = res.arrows;
           text = withPlanDescription(text, res, planSource(DB_LABEL[DB], res));
+          for (const a of res.anyTime ?? []) anyTime.push({ moves: [...step.sans, ...p.line.slice(0, p.end).map((m) => m.san)], a });
         } else {
           text = `${text}\nNo plan drawn: ${res.problem}`;
           problems.push(`${step.label} plan ${i + 1}: ${res.problem}`);
@@ -185,7 +194,7 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
     });
     if (devBoards.length) cards.push({ name: devTitle, mode: 'plan', fastRevision: true, boards: devBoards });
   }
-  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves, cards, problems, ...(byName ? { byName: true } : {}) };
+  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves, cards, problems, ...(byName ? { byName: true } : {}), ...(anyTime.length ? { anyTime } : {}) };
 }
 
 // Opening map's cards (Summary, Specific lines, Reaction cards, Reactions:
@@ -209,5 +218,70 @@ export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpe
     const at = cards.findIndex((c) => c.mode === 'summary') + 1;
     cards.splice(at, 0, { name: 'Key plans', mode: 'plan', fastRevision: true, boards });
   }
+  addAnyTime(cards, vars.anyTime ?? [], tc.color);
   return { ...map, pipeline: tc.pipeline, cards, problems: [...map.problems, ...vars.problems] };
+}
+
+// "Any time" reactions (Generate plan on the Key plans boards): a board on
+// "Reactions: first move" (red circle on the opponent's square, green arrow,
+// "If !X => Y"), and an opponent threat on the Summary, linked to that board,
+// when both moves can be played from the Summary's position (the opponent's
+// piece on its square, your answer legal right after it).
+const MAX_FIRST_MOVE_BOARDS = 8;
+function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b') {
+  if (found.length === 0) return;
+  let first = cards.find((c) => /^Reactions: first move/.test(c.name));
+  if (!first) {
+    first = { name: 'Reactions: first move', mode: 'plan', fastRevision: true, boards: [] };
+    cards.push(first);
+  }
+  const summary = cards.find((c) => c.mode === 'summary')?.boards[0];
+  const sumPlayed = summary ? playLine(summary.moves) : null;
+  const sumState = sumPlayed ? sumPlayed.states[sumPlayed.states.length - 1] : null;
+  const opp = you === 'w' ? 'b' : 'w';
+  const playableFrom = (st: GameState, a: MadePlanAnyTime): boolean => {
+    try {
+      if (st.pieces[a.trigger.from]?.[0] !== opp || st.pieces[a.answer.from]?.[0] !== you) return false;
+      const base: GameState = st.turn === opp ? st : { ...st, turn: opp, enPassant: null };
+      if (!legalMovesFrom(base, a.trigger.from).includes(a.trigger.to)) return false;
+      const after = makeMove(base, a.trigger.from, a.trigger.to, a.trigger.promotion).next;
+      return legalMovesFrom(after, a.answer.from).includes(a.answer.to);
+    } catch {
+      return false;
+    }
+  };
+  const sameMove = (x: { from: string; to: string }, y: { from: string; to: string }) => x.from === y.from && x.to === y.to;
+  const seen = new Set<string>();
+  for (const { moves, a } of found) {
+    const k = `${a.trigger.from}${a.trigger.to}>${a.answer.from}${a.answer.to}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    // Not next to another rule for the same opponent move (If !d4 => Bxd4
+    // already there: no "If !d4 => Ba7").
+    const title = `If !${a.trigger.san} => ${a.answer.san}`;
+    if (first.boards.some((b) => b.text.split('\n')[0].startsWith(`If !${a.trigger.san} =>`))) continue;
+    if (first.boards.length >= MAX_FIRST_MOVE_BOARDS) break;
+    const all = [...moves, ...a.line];
+    if (!playLine(all)) continue;
+    const board: GenBoard = {
+      moves: all,
+      text: [
+        title,
+        `${a.reason ? `!${a.trigger.san} ${a.reason}. ` : ''}${a.answer.san} is about Stockfish's best whenever !${a.trigger.san} comes (checked at ${a.moments} moments in the lines).`,
+        `Source: ${SOURCE} and Stockfish`
+      ].join('\n'),
+      arrows: [{ from: a.answer.from, to: a.answer.to, color: 'green' }],
+      circles: [{ square: a.trigger.to, color: 'red' }]
+    };
+    first.boards.push(board);
+    if (!summary || !sumState || !playableFrom(sumState, a)) continue;
+    const letters = new Set(summary.arrows.map((x) => x.notes?.threat).filter((x): x is string => typeof x === 'string'));
+    if (summary.arrows.some((x) => typeof x.notes?.threat === 'string' && sameMove(x, a.trigger))) continue;
+    const letter = 'ABCDEFGHIJ'.split('').find((l) => !letters.has(l));
+    if (!letter) continue;
+    summary.arrows.push(
+      { from: a.trigger.from, to: a.trigger.to, color: 'purple', notes: { threat: letter }, link: first.name, linkBoard: first.boards.length },
+      { from: a.answer.from, to: a.answer.to, color: 'purple', notes: { threat: letter } }
+    );
+  }
 }
