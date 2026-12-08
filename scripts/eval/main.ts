@@ -114,7 +114,7 @@ function jonasCards(openings: GenOpening[]): string {
     ];
   };
   const picked: { o: GenOpening; ci: number; kind: string }[] = [];
-  const kindOf = (name: string, mode: string) => (/^Reactions: first move|^No |^Leaves your/.test(name) ? 'first' : mode === 'reactions' ? 'line' : 'plan');
+  const kindOf = (name: string, mode: string) => (/^Reactions: first move|^Rules of thumb|^No |^Leaves your/.test(name) ? 'first' : mode === 'reactions' ? 'line' : 'plan');
   for (const want of ['plan', 'first', 'line'])
     for (const o of openings) {
       const ci = o.cards.findIndex((c) => kindOf(c.name, c.mode) === want && c.boards.length > 0);

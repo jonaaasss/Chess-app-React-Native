@@ -26,7 +26,7 @@ const DB = 'lichess' as const;
 const SOURCE = `Lichess explorer (${DB_LABEL[DB]})`;
 const fetcher = (fen: string) => fetchExplorer(fen, DB);
 const stateOf = (s: OpeningStartPosition): GameState => ({ pieces: s.pieces, turn: s.turn, castling: s.castling, enPassant: s.enPassant });
-const MODE: Record<CardSpec['kind'], GenCard['mode']> = { summary: 'summary', line: 'reactions', firstMove: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], GenCard['mode']> = { summary: 'summary', line: 'reactions', rules: 'plan', firstMove: 'plan', reaction: 'plan' };
 
 export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
   const start = startFromSans(tc.startSans);
@@ -36,7 +36,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
   const r = await scanOpening(stateOf(start), tc.color, fetcher, new Map(), DEFAULT_MAP_OPTIONS, undefined, () => false, referee);
   let n = 0;
   const setup = start.setupMoves.map((m, i) => ({ from: m.from, to: m.to, promotion: m.promotion, san: played.sans[i] }));
-  const built = await buildOpening({ result: r, yourColor: tc.color, setup, fetcher, source: SOURCE, newId: () => `id${++n}`, engineEval: referee });
+  const built = await buildOpening({ result: r, yourColor: tc.color, setup, fetcher, source: SOURCE, newId: () => `id${++n}`, engineEval: referee, engineLines: cloudThenPhone(() => eng.analyzeOnce) });
   const nameOf = new Map(built.cards.map((c) => [c.id, c]));
   const linkify = (a: GenArrow): GenArrow => {
     if (!a.notes?.linkCardId) return a;
@@ -117,8 +117,10 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
     const planState = (p: Plan): GameState => (p.end > 0 ? p.line[p.end - 1].after : startState);
     const picked: { p: Plan; i: number; skipAs: string | null }[] = [];
     let made = 0;
-    for (const p of plans) {
+    for (const [k, p] of plans.entries()) {
       if (made >= 8) break;
+      // Only the plans in at least 10% of the games, as the Variations screen ticks them (the most played one always).
+      if (k > 0 && positionShare(p) < 0.095) continue; // 0.095: shown as 10%
       const skipAs = skip?.get(posKey(planState(p))) ?? null;
       if (!skipAs) made += 1;
       picked.push({ p, i: skipAs ? -1 : made - 1, skipAs });
@@ -223,18 +225,20 @@ export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpe
 }
 
 // "Any time" reactions (Generate plan on the Key plans boards): a board on
-// "Reactions: first move" (red circle on the opponent's square, green arrow,
+// "Rules of thumb" (red circle on the opponent's square, green arrow,
 // "If !X => Y"), and an opponent threat on the Summary, linked to that board,
 // when both moves can be played from the Summary's position (the opponent's
 // piece on its square, your answer legal right after it).
-const MAX_FIRST_MOVE_BOARDS = 8;
+const MAX_RULE_BOARDS = 10;
 function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b') {
   if (found.length === 0) return;
-  let first = cards.find((c) => /^Reactions: first move/.test(c.name));
+  let first = cards.find((c) => /^Rules of thumb/.test(c.name));
   if (!first) {
-    first = { name: 'Reactions: first move', mode: 'plan', fastRevision: true, boards: [] };
-    cards.push(first);
+    first = { name: 'Rules of thumb', mode: 'plan', fastRevision: true, boards: [] };
+    const at = cards.findIndex((c) => /^Reactions: first move|^Reaction: /.test(c.name));
+    cards.splice(at < 0 ? cards.length : at, 0, first);
   }
+  const allBoards = cards.filter((c) => /^Rules of thumb|^Reactions: first move/.test(c.name)).flatMap((c) => c.boards);
   const summary = cards.find((c) => c.mode === 'summary')?.boards[0];
   const sumPlayed = summary ? playLine(summary.moves) : null;
   const sumState = sumPlayed ? sumPlayed.states[sumPlayed.states.length - 1] : null;
@@ -259,8 +263,8 @@ function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b') {
     // Not next to another rule for the same opponent move (If !d4 => Bxd4
     // already there: no "If !d4 => Ba7").
     const title = `If !${a.trigger.san} => ${a.answer.san}`;
-    if (first.boards.some((b) => b.text.split('\n')[0].startsWith(`If !${a.trigger.san} =>`))) continue;
-    if (first.boards.length >= MAX_FIRST_MOVE_BOARDS) break;
+    if (allBoards.some((b) => b.text.split('\n')[0].startsWith(`If !${a.trigger.san} =>`))) continue;
+    if (first.boards.length >= MAX_RULE_BOARDS) break;
     const all = [...moves, ...a.line];
     if (!playLine(all)) continue;
     const board: GenBoard = {

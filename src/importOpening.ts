@@ -27,7 +27,7 @@ import { MAX_BOARDS, startingPosition } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, Card, Circle, MoveNode, Opening, PromotionPiece, ReactionBoard } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, Card, Circle, MoveNode, Opening, OpeningStartPosition, PromotionPiece, ReactionBoard } from './types';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
 const MAX_CARDS = 60;
@@ -73,6 +73,9 @@ interface ParsedCard {
 }
 export interface ParsedImport {
   summary?: string;
+  // The opening's start position: "opening.start" when given, else the
+  // moves every board starts with (none: the standard position).
+  start?: OpeningStartPosition;
   cards: ParsedCard[];
 }
 export type ParseResult = { ok: true; value: ParsedImport; boardCount: number } | { ok: false; error: string };
@@ -337,9 +340,11 @@ export function parseOpeningImport(raw: string): ParseResult {
     if (!Array.isArray(data.cards) || data.cards.length === 0) return fail('The import text has no cards.');
     if (data.cards.length > MAX_CARDS) return fail(`At most ${MAX_CARDS} cards per import.`);
     let summary: string | undefined;
+    let startText: string | undefined;
     if (data.opening !== undefined) {
       if (!isRecord(data.opening)) return fail('"opening" must be an object.');
       summary = optStr(data.opening.summary, '"opening.summary"')?.trim() || undefined;
+      startText = optStr(data.opening.start, '"opening.start"')?.trim() || undefined;
     }
     let boardCount = 0;
     const cards = data.cards.map((c: unknown, ci: number): ParsedCard => {
@@ -376,11 +381,43 @@ export function parseOpeningImport(raw: string): ParseResult {
         })
       )
     );
-    return { ok: true, value: { summary, cards }, boardCount };
+    const start = openingStart(cards, startText);
+    return { ok: true, value: { summary, ...(start ? { start } : {}), cards }, boardCount };
   } catch (e) {
     if (isImportError(e)) return { ok: false, error: e.message };
     return { ok: false, error: 'Something went wrong while reading the import text.' };
   }
+}
+
+// The opening's start position (what "% of games" under a board counts from,
+// and where a new board starts): "opening.start" when given (every board must
+// start with those moves), else the moves all boards start with.
+function openingStart(cards: ParsedCard[], startText: string | undefined): OpeningStartPosition | undefined {
+  const histories = cards.flatMap((c) => c.boards.map((b) => b.history));
+  const same = (a: BoardMove, b: BoardMove) => a.from === b.from && a.to === b.to && a.promotion === b.promotion;
+  let moves: BoardMove[];
+  if (startText) {
+    moves = playMoves(startText, '"opening.start"').history;
+    histories.forEach((h, i) => {
+      if (h.length < moves.length || moves.some((m, k) => !same(m, h[k]))) fail(`"opening.start" must be where every board starts (board ${i + 1} of the import doesn't).`);
+    });
+  } else {
+    moves = histories[0] ?? [];
+    for (const h of histories.slice(1)) {
+      let k = 0;
+      while (k < moves.length && k < h.length && same(moves[k], h[k])) k++;
+      moves = moves.slice(0, k);
+    }
+  }
+  if (moves.length === 0) return undefined;
+  const last = moves[moves.length - 1];
+  return {
+    pieces: { ...last.piecesAfter },
+    turn: last.turnAfter,
+    castling: { ...last.castlingAfter },
+    enPassant: last.enPassantAfter,
+    setupMoves: moves.map((m) => ({ ...m, piecesAfter: { ...m.piecesAfter }, castlingAfter: { ...m.castlingAfter }, arrowsAfter: [], circlesAfter: [] }))
+  };
 }
 
 function cloneArrows(arrows: Arrow[]): Arrow[] {
@@ -501,7 +538,7 @@ function buildCard(openingId: string, order: number, pc: ParsedCard): Card {
 // Creates the opening and all its cards. If anything fails halfway the
 // half-made opening is removed again, so an import is all-or-nothing.
 export async function importOpening(repertoireId: string, name: string, spec: ParsedImport): Promise<Opening> {
-  const opening = await addOpening(repertoireId, name);
+  const opening = await addOpening(repertoireId, name, spec.start);
   try {
     if (spec.summary) await setOpeningSummary(opening.id, spec.summary);
     const built = spec.cards.map((pc, i) => buildCard(opening.id, i, pc));

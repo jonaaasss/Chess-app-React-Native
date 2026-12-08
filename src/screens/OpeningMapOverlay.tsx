@@ -2,7 +2,7 @@
 // from the opening's start position, lets you pick your own move where
 // several are popular, and proposes the cards in the style of your Italian
 // (`openingBuilder.ts`): a Summary, a Specific line per forcing try,
-// "Reactions: first move" and a "Reaction: !X" card where an opponent move
+// "Rules of thumb" (Stockfish), "Reactions: first move" and a "Reaction: !X" card where an opponent move
 // changes three or more of your moves. Nothing is saved until "Create";
 // Cancel leaves no opening behind.
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,6 +18,7 @@ import { buildOpening, type BuiltOpening, type CardSpec } from '../openingBuilde
 import type { Move } from '../planGenerator';
 import { useStockfishEngine } from '../engine/useStockfishEngine';
 import { engineEvaluator, type EngineEval } from '../ownMove';
+import { cloudThenPhone } from '../planMaker';
 import { HelpButton } from '../components/HelpButton';
 import { HELP_OPENING_MAP, HELP_YOUR_MOVE } from '../helpContent';
 import { makePlanBoard, makeReactionsBoard } from '../importOpening';
@@ -25,7 +26,7 @@ import { allowScreenOff, keepScreenOn } from '../keepAwake';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from '../storage';
 import type { Arrow, BoardMove, Card, CardMode, OpeningStartPosition } from '../types';
 
-const MODE: Record<CardSpec['kind'], CardMode> = { summary: 'summary', line: 'reactions', firstMove: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], CardMode> = { summary: 'summary', line: 'reactions', rules: 'plan', firstMove: 'plan', reaction: 'plan' };
 
 function OpeningMapOverlay({
   repertoireId,
@@ -109,7 +110,12 @@ function OpeningMapOverlay({
         newId: uid,
         onProgress: setStatus,
         cancelled: () => cancelled.current,
-        engineEval: referee
+        engineEval: referee,
+        // Rules of thumb: the Lichess cloud analysis first, else Stockfish on the phone.
+        engineLines: cloudThenPhone(
+          () => (engineRef.current.ready ? engineRef.current.analyzeOnce : null),
+          () => setStatus('Rules of thumb: Stockfish on your phone…')
+        )
       });
       if (cancelled.current) return;
       setBuilt(b);

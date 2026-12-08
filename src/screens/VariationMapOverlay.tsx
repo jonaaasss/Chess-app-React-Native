@@ -50,6 +50,8 @@ import type { BoardMove, OpeningStartPosition, ReactionBoard } from '../types';
 // A plan must come up in at least this share of the games; the list is
 // sorted from most to least played.
 const MIN_PLAN = 0.02;
+// Ticked at the start: the plans in at least 10% of the games (Jonas, 2026-12-08); the rarer ones are listed to tick yourself.
+const TICK_PLAN = 0.095; // shown as 10%
 
 type Mode = { kind: 'create'; repertoireId: string; name: string } | { kind: 'add'; existing: ReactionBoard[] };
 
@@ -215,7 +217,8 @@ function VariationMapOverlay({
       setChoices(r.choices);
       const own = mapBoards(sorted).own;
       const free = sorted.map((p, i) => (own.has(p) ? -1 : i)).filter((i) => i >= 0);
-      setSelected(new Set(free.slice(0, maxNew)));
+      const common = free.filter((i) => posShare(sorted[i]) >= TICK_PLAN);
+      setSelected(new Set((common.length ? common : free.slice(0, 1)).slice(0, maxNew)));
     } catch (e) {
       await alertDialog(e instanceof Error ? e.message : String(e));
       close(null);

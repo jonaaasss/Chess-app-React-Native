@@ -20,10 +20,11 @@
 //    answers the move (takes back or takes the piece, moves the attacked
 //    piece, answers the check, chases the piece).
 import { toFen } from './chess';
-import { makeMove, type GameState } from './chessEngine';
+import { isInCheck, legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import type { MapMove, MapNode } from './openingMap';
 import { answers, obviousAnswer, threatReason } from './planGenerator';
+import { engineLinesFor, type EngineLines } from './planMaker';
 
 type SeqLike = Parameters<typeof threatReason>[0] & {};
 
@@ -178,4 +179,284 @@ export async function findRulesOfThumb(
     });
   }
   return rules;
+}
+
+// ---------- Rules of thumb with Stockfish (Jonas, 2026-12-08) ----------
+// A rule of thumb is an opponent move after which one answer of yours is
+// about the best move (at most `margin` worse than Stockfish's best)
+// wherever that move comes in the opening, however often players find it
+// (after ...a5 the knight on d4 jumps to b5: Stockfish's best, played in
+// 11% of the games). For the "Rules of thumb" card.
+//
+// 1. Occurrences: at every opponent decision of the scanned tree, every move
+//    with at least `minGames` games and `minLocalShare` of the games there
+//    (main moves too), except taking back in an exchange you started; one
+//    trigger = the same piece from the same square to the same square.
+//    A trigger needs at least two different positions.
+// 2. Candidates: Stockfish's best moves (at most `margin` from its best) in
+//    the trigger's `perTrigger` most played positions, most played first.
+// 3. A candidate is the rule when it is about best in each of the trigger's
+//    `perTrigger` most played positions where it can be played (at least
+//    two; one exception allowed among four), is not obvious (a recapture the shield shows, a free piece), and
+//    is an answer to THIS move: NOT about best when the opponent passes
+//    instead (the position before the move with you to move again: then it
+//    is simply a good move of your plan, 5...Bg7 6.Be3) nor after the
+//    opponent's `siblings` most played other moves there. Positions where
+//    your piece is not on its square don't count; the rule then says so
+//    ("when your knight is on d4"). The board is the most played position
+//    where the answer holds.
+export interface StockfishRuleOptions {
+  minGames: number;
+  minLocalShare: number;
+  perTrigger: number;
+  siblings: number;
+  margin: number; // centipawns
+  maxTriggers: number;
+  max: number;
+}
+
+export const DEFAULT_STOCKFISH_RULE_OPTIONS: StockfishRuleOptions = { minGames: 30, minLocalShare: 0.02, perTrigger: 4, siblings: 2, margin: 10, maxTriggers: 24, max: 8 };
+
+export interface StockfishRule extends RuleOfThumb {
+  condition?: string; // "when your knight is on d4"
+  checked: number; // positions where Stockfish checked the answer
+  held: number; // of those, the positions where it is about best (all, or all but one of four)
+  notAfter?: string; // "Bd7": the answer is not about best after this other opponent move
+  played: number; // share of the games with the answer, over the positions checked
+}
+
+const PIECE_NAME: Record<string, string> = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
+
+interface SfOccurrence {
+  node: MapNode;
+  move: MapMove;
+  after: GameState;
+  weight: number;
+  others: { san: string; games: number }[]; // the opponent's other moves there, most played first
+}
+
+export async function findStockfishRules(
+  root: MapNode,
+  yourColor: 'w' | 'b',
+  fetcher: (fen: string) => Promise<ExplorerResult>,
+  engine: EngineLines,
+  opts: StockfishRuleOptions = DEFAULT_STOCKFISH_RULE_OPTIONS,
+  onProgress?: (text: string) => void,
+  cancelled?: () => boolean
+): Promise<StockfishRule[]> {
+  const forYou = (cp: number) => (yourColor === 'w' ? cp : -cp);
+  // A failed explorer request (network) skips that position, it doesn't end the search.
+  const read = async (fen: string): Promise<ExplorerResult | null> => {
+    try {
+      return await fetcher(fen);
+    } catch {
+      return null;
+    }
+  };
+  // 1. Occurrences.
+  const nodes: MapNode[] = [];
+  const walk = (n: MapNode) => {
+    if (!n.mine && n.games >= opts.minGames) nodes.push(n);
+    n.children.forEach((c) => walk(c.node));
+  };
+  walk(root);
+  const byTrigger = new Map<string, SfOccurrence[]>();
+  for (const node of nodes) {
+    if (cancelled?.()) return [];
+    const res = await read(fenOf(node.state));
+    if (!res) continue;
+    const last = node.path[node.path.length - 1];
+    const listed = res.moves.filter((m) => m.games >= opts.minGames && m.games / Math.max(1, res.games) >= opts.minLocalShare);
+    for (const m of listed) {
+      const mv = moveForSan(node.state, m.san);
+      if (!mv || (last && mv.to === last.to)) continue;
+      let r;
+      try {
+        r = makeMove(node.state, mv.from, mv.to, mv.promotion);
+      } catch {
+        continue;
+      }
+      const key = `${node.state.pieces[mv.from]}${mv.from}${mv.to}${mv.promotion ?? ''}`;
+      const list = byTrigger.get(key) ?? [];
+      const fen = fenOf(r.next);
+      const same = list.find((o) => fenOf(o.after) === fen);
+      const weight = node.weight * (m.games / Math.max(1, res.games));
+      if (same) {
+        same.weight += weight;
+        continue;
+      }
+      list.push({
+        node,
+        move: { ...mv, san: r.san, ply: node.path.length },
+        after: r.next,
+        weight,
+        others: listed.filter((x) => x.san !== m.san).map((x) => ({ san: x.san, games: x.games }))
+      });
+      byTrigger.set(key, list);
+    }
+  }
+  const triggers = [...byTrigger.values()]
+    .filter((occ) => occ.length >= 2)
+    .map((occ) => ({ occ: occ.sort((a, b) => b.weight - a.weight), weight: occ.reduce((s, o) => s + o.weight, 0) }))
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, opts.maxTriggers);
+
+  // Whether `key` ("from+to") is at most `margin` worse than Stockfish's best.
+  async function aboutBest(st: GameState, key: string, promotion?: string): Promise<boolean> {
+    const top = await engineLinesFor(engine, st);
+    if (!top) return false;
+    const best = Math.max(...top.map((l) => forYou(l.cp)));
+    const hit = top.find((l) => `${l.from}${l.to}` === key);
+    if (hit) return forYou(hit.cp) >= best - opts.margin;
+    if (top.length < 3 || Math.min(...top.map((l) => forYou(l.cp))) < best - opts.margin) return false;
+    const one = await engineLinesFor(engine, st, [`${key}${promotion ? promotion.toLowerCase() : ''}`]);
+    const got = one?.find((l) => `${l.from}${l.to}` === key);
+    return !!got && forYou(got.cp) >= best - opts.margin;
+  }
+  const canPlay = (st: GameState, from: string, to: string, piece: string | undefined) =>
+    !!piece && st.pieces[from] === piece && legalMovesFrom(st, from).includes(to);
+  const item = (move: { from: string; to: string; promotion?: MapMove['promotion']; san: string }, own: boolean, before: GameState, after: GameState): SeqLike =>
+    ({ occ: { ...move, key: `${move.from}${move.to}`, idx: 0 }, own, before, after }) as SeqLike;
+
+  // The position before `o`'s move with you to move again (the opponent
+  // passes); none when the opponent's king is in check there.
+  const passed = (o: SfOccurrence): GameState | null =>
+    isInCheck(o.node.state, o.node.state.turn) ? null : { ...o.node.state, turn: yourColor, enPassant: null };
+
+  // 2–3. Per trigger, the candidates in order.
+  const rules: StockfishRule[] = [];
+  for (const [ti, t] of triggers.entries()) {
+    if (cancelled?.() || rules.length >= opts.max) break;
+    onProgress?.(`checking !${t.occ[0].move.san} (${ti + 1} of ${triggers.length})…`);
+    // Candidates from the most played positions (your piece may stand
+    // elsewhere in the heaviest one: !a5 after an early ...Nxd4 Qxd4).
+    const cands = new Map<string, { from: string; to: string; promotion?: MapMove['promotion']; piece: string; key: string; games: number }>();
+    for (const o of t.occ.slice(0, opts.perTrigger)) {
+      const top = await engineLinesFor(engine, o.after);
+      if (!top) continue;
+      const best = Math.max(...top.map((l) => forYou(l.cp)));
+      const res = (await read(fenOf(o.after))) ?? { games: 0, moves: [] };
+      for (const l of top) {
+        if (forYou(l.cp) < best - opts.margin) continue;
+        const piece = o.after.pieces[l.from];
+        if (!piece) continue;
+        const key = `${l.from}${l.to}`;
+        const games = res.moves.find((m) => {
+          const mv = moveForSan(o.after, m.san);
+          return mv && `${mv.from}${mv.to}` === key;
+        })?.games ?? 0;
+        const id = `${piece}${key}${l.promotion ?? ''}`;
+        const had = cands.get(id);
+        if (had) had.games += games;
+        else cands.set(id, { from: l.from, to: l.to, ...(l.promotion ? { promotion: l.promotion } : {}), piece, key, games });
+      }
+    }
+    for (const c of [...cands.values()].sort((a, b) => b.games - a.games)) {
+      if (cancelled?.()) break;
+      // The most played positions where the answer can be played.
+      const where = t.occ.filter((o) => canPlay(o.after, c.from, c.to, c.piece)).slice(0, opts.perTrigger);
+      if (where.length < 2) continue;
+      // Obvious in the most played position (a recapture the shield shows, a free piece): no rule.
+      {
+        const o = where[0];
+        let r0;
+        try {
+          r0 = makeMove(o.after, c.from, c.to, c.promotion);
+        } catch {
+          continue;
+        }
+        const a0: MapMove = { from: c.from, to: c.to, ...(c.promotion ? { promotion: c.promotion } : {}), san: r0.san, ply: o.move.ply + 1 };
+        if (obviousAnswer(item(o.move, false, o.node.state, o.after), item(a0, true, o.after, r0.next), yourColor)) continue;
+      }
+      // About best wherever it can be played (at least two positions; one
+      // exception allowed among four, the rule then says so).
+      const allowed = where.length >= 4 ? 1 : 0;
+      const held: SfOccurrence[] = [];
+      let fails = 0;
+      for (const o of where) {
+        if (await aboutBest(o.after, c.key, c.promotion)) held.push(o);
+        else if (++fails > allowed) break;
+      }
+      if (fails > allowed || held.length < 2) continue;
+      // The board: the most played position where it holds.
+      const head = held[0];
+      let r;
+      try {
+        r = makeMove(head.after, c.from, c.to, c.promotion);
+      } catch {
+        continue;
+      }
+      const answer: MapMove = { from: c.from, to: c.to, ...(c.promotion ? { promotion: c.promotion } : {}), san: r.san, ply: head.move.ply + 1 };
+      const prev = item(head.move, false, head.node.state, head.after);
+      // An answer to THIS move: not about best when the opponent passes …
+      const pass = passed(head);
+      if (pass && canPlay(pass, c.from, c.to, c.piece) && (await aboutBest(pass, c.key, c.promotion))) continue;
+      // … nor after the opponent's other moves there.
+      let specific = true;
+      let notAfter: string | undefined;
+      for (const other of head.others.slice(0, opts.siblings)) {
+        const mv = moveForSan(head.node.state, other.san);
+        if (!mv) continue;
+        let st2: GameState;
+        try {
+          st2 = makeMove(head.node.state, mv.from, mv.to, mv.promotion).next;
+        } catch {
+          continue;
+        }
+        if (!canPlay(st2, c.from, c.to, c.piece)) continue;
+        if (await aboutBest(st2, c.key, c.promotion)) {
+          specific = false;
+          break;
+        }
+        notAfter ??= other.san;
+      }
+      if (!specific) continue;
+      const castles = c.piece[1] === 'K' && Math.abs(c.to.charCodeAt(0) - c.from.charCodeAt(0)) === 2;
+      const condition = t.occ.some((o) => o.after.pieces[c.from] !== c.piece)
+        ? castles
+          ? 'when you can still castle'
+          : `when your ${PIECE_NAME[c.piece[1]] ?? 'piece'} is on ${c.from}`
+        : undefined;
+      // How often players find it, over the positions checked.
+      let games = 0;
+      let total = 0;
+      for (const o of where) {
+        const res = await read(fenOf(o.after));
+        if (!res) continue;
+        total += res.games;
+        games += res.moves.find((m) => {
+          const mv = moveForSan(o.after, m.san);
+          return mv && `${mv.from}${mv.to}` === c.key;
+        })?.games ?? 0;
+      }
+      rules.push({
+        trigger: head.move,
+        answer,
+        path: [...head.node.path, head.move],
+        after: head.after,
+        reason: threatReason(prev, yourColor) ?? '',
+        weight: t.weight,
+        answerShare: games / Math.max(1, total),
+        games,
+        positions: where.length,
+        held: held.length,
+        ...(condition ? { condition } : {}),
+        checked: where.length,
+        ...(notAfter ? { notAfter } : {}),
+        played: games / Math.max(1, total)
+      });
+      break;
+    }
+  }
+  return rules;
+}
+
+// The board text of a rule found with Stockfish.
+export function stockfishRuleText(r: StockfishRule, source: string): string {
+  return [
+    `If !${r.trigger.san} => ${r.answer.san}${r.condition ? ` (${r.condition})` : ''}`,
+    `${r.answer.san} is about Stockfish's best ${r.held < r.checked ? `after !${r.trigger.san} in ${r.held} of the ${r.checked} positions checked` : `wherever !${r.trigger.san} comes (${r.checked} positions checked)`}${r.notAfter ? `, but not after !${r.notAfter} instead` : ''}.`,
+    r.played < 0.005 ? 'Hardly ever played there (under 1% of the games).' : `Played in ${Math.round(r.played * 100)}% of the games there.`,
+    `Source: ${source} and Stockfish`
+  ].join('\n');
 }

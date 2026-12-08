@@ -5,19 +5,23 @@
 // - Specific line (Reactions) for a forcing choice (captures and checks).
 // - Reaction: !X (Plan) for a quiet choice that changes three or more of
 //   your moves; smaller differences stay as the dark pair on the Summary.
-// - Reactions: first move (Plan, one board per reaction, at most 6): red
-//   circle on the opponent's piece, green arrow with your answer.
+// - Rules of thumb (Plan, one board per rule): an opponent move after which
+//   one answer is about Stockfish's best wherever it comes (rulesOfThumb.ts);
+//   red circle on the opponent's piece, green arrow with your answer.
+// - Reactions: first move (Plan, one board per reaction, at most 6): the
+//   plans' own reactions, drawn the same way.
 // - The opening summary tables (Start, Reply, Piece).
 // Plain data only (no storage), so it can be tested on its own; the Opening
 // map screen turns it into cards.
-import type { GameState } from './chessEngine';
+import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import type { ExplorerResult } from './lichessExplorer';
 import type { LineMove } from './importOpening';
 import { groupLine, isForcing, moveLabel, type MapGroup, type MapMove, type MapNode, type MapResult, type MapSplit } from './openingMap';
 import { DEFAULT_PLAN_OPTIONS, generatePlan, planDescription, type Move, type PlanReaction } from './planGenerator';
 import type { EngineEval } from './ownMove';
 import { ideasLine, lineIdeas, planArrowMoves, planIdeas } from './moveIdeas';
-import { DEFAULT_RULE_OPTIONS, findRulesOfThumb } from './rulesOfThumb';
+import { DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findRulesOfThumb, findStockfishRules, stockfishRuleText } from './rulesOfThumb';
+import type { EngineLines } from './planMaker';
 import type { Arrow, ArrowColor, Circle } from './types';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
@@ -29,7 +33,7 @@ export type BoardSpec =
   | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[] }
   | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[] };
 
-export type CardKind = 'summary' | 'line' | 'firstMove' | 'reaction';
+export type CardKind = 'summary' | 'line' | 'rules' | 'firstMove' | 'reaction';
 
 export interface CardSpec {
   id: string;
@@ -40,7 +44,7 @@ export interface CardSpec {
 }
 
 export interface BuiltOpening {
-  cards: CardSpec[]; // in their order: Summary, Specific lines, Reactions: first move, Reaction: !X
+  cards: CardSpec[]; // in their order: Summary, Specific lines, Rules of thumb, Reactions: first move, Reaction: !X
   openingSummary: string; // the opening's summary tables
 }
 
@@ -50,7 +54,7 @@ interface Reaction extends PlanReaction {
 }
 
 const keyOf = (m: { from: string; to: string }) => `${m.from}${m.to}`;
-const KIND_ORDER: Record<CardKind, number> = { summary: 0, line: 1, firstMove: 2, reaction: 3 };
+const KIND_ORDER: Record<CardKind, number> = { summary: 0, line: 1, rules: 2, firstMove: 3, reaction: 4 };
 
 export async function buildOpening(args: {
   result: MapResult;
@@ -62,8 +66,9 @@ export async function buildOpening(args: {
   onProgress?: (text: string) => void;
   cancelled?: () => boolean;
   engineEval?: EngineEval; // Stockfish as referee between your popular moves (ownMove.ts)
+  engineLines?: EngineLines; // Stockfish's best moves (Lichess cloud, else the phone) for the rules of thumb
 }): Promise<BuiltOpening> {
-  const { result, yourColor, setup, fetcher, source, newId, onProgress, cancelled, engineEval } = args;
+  const { result, yourColor, setup, fetcher, source, newId, onProgress, cancelled, engineEval, engineLines } = args;
   const startPly = setup.length;
   // The Summary is at the opening's start, so every branch is on it; the
   // groups are those of the first split in each branch (e.g. after 4.c3 Nf6
@@ -275,61 +280,108 @@ export async function buildOpening(args: {
   // (Qd1 from an empty g4 in the Maróczy's 8.Qxg4 Nxd4 9.Qd1 is not one).
   const keyReactions = [...groupReactions, ...drawnRoot.map((p) => `!${p.trigger.san} => ${drawable(p.answers).map((a) => a.san).join(' / ')}`), ...exceptions];
 
-  // Single-move reactions → "Reactions: first move" and threats on the
-  // Summary; not the ones already drawn as a pair.
+  // Rules of thumb → their own card, all of them: with Stockfish an answer
+  // about its best wherever the opponent's move comes; without it the answer
+  // most players choose wherever it comes (rulesOfThumb.ts).
+  interface RuleBoard extends Reaction {
+    text: string;
+  }
+  let ruleBoards: RuleBoard[] = [];
+  if (engineLines) {
+    onProgress?.('Rules of thumb: reading the explorer…');
+    const found = await findStockfishRules(result.root, yourColor, fetcher, engineLines, DEFAULT_STOCKFISH_RULE_OPTIONS, (t) => onProgress?.(`Rules of thumb: ${t}`), cancelled);
+    ruleBoards = found.map((r) => ({ trigger: r.trigger, answer: r.answer, path: r.path, after: r.after, share: r.weight, fullPath: r.path, text: stockfishRuleText(r, source) }));
+  } else {
+    onProgress?.('Rules of thumb: reading the explorer…');
+    const found = await findRulesOfThumb(result.root, yourColor, fetcher, DEFAULT_RULE_OPTIONS, cancelled);
+    ruleBoards = found.map((r) => ({
+      trigger: r.trigger,
+      answer: r.answer,
+      path: r.path,
+      after: r.after,
+      share: r.weight,
+      fullPath: r.path,
+      text: [
+        `If !${r.trigger.san} => ${r.answer.san}`,
+        `!${r.trigger.san} ${r.reason}. ${r.answer.san} is played in ${Math.round(r.answerShare * 100)}% of ${r.games} games (${r.positions} position${r.positions === 1 ? '' : 's'}).`,
+        `Source: ${source}`
+      ].join('\n')
+    }));
+  }
+  const boardOf = (r: Reaction, text: string): BoardSpec => ({
+    id: newId(),
+    kind: 'plan',
+    path: r.fullPath,
+    final: r.after,
+    text,
+    arrows: [{ from: r.answer.from, to: r.answer.to, color: 'green' }],
+    circles: [{ square: r.trigger.to, color: 'red' }]
+  });
+  const threatsFrom: { r: Reaction; cardId: string; boardId: string; rule?: boolean }[] = [];
+  if (ruleBoards.length > 0) {
+    const cardId = newId();
+    const boards = ruleBoards.map((r) => boardOf(r, r.text));
+    cards.push({ id: cardId, kind: 'rules', name: 'Rules of thumb', info: ruleBoards.map((r) => `!${r.trigger.san} => ${r.answer.san}`).join(', '), boards });
+    ruleBoards.forEach((r, k) => threatsFrom.push({ r, cardId, boardId: boards[k].id, rule: true }));
+  }
+
+  // The plans' own single-move reactions → "Reactions: first move"; not the
+  // ones already drawn as a pair, nor an opponent move a rule of thumb answers.
   const drawn = new Set([...onCards, ...rootPairs.flatMap((p) => p.answers.map((a) => `${keyOf(p.trigger)}>${keyOf(a)}`)), ...draws.flatMap((d) => d.moves.flatMap((m) => answersOf(d).map((a) => `${keyOf(m)}>${keyOf(a)}`)))]);
-  // Rules of thumb first (the same answer wherever the move comes), then the
-  // plans' own reactions.
-  onProgress?.('Reactions: reading the explorer…');
-  const rules = await findRulesOfThumb(result.root, yourColor, fetcher, DEFAULT_RULE_OPTIONS, cancelled);
-  const ruleReactions: Reaction[] = rules.map((r) => ({
-    trigger: r.trigger,
-    answer: r.answer,
-    path: r.path,
-    after: r.after,
-    share: r.weight,
-    fullPath: r.path,
-    why: `!${r.trigger.san} ${r.reason}. ${r.answer.san} is played in ${Math.round(r.answerShare * 100)}% of ${r.games} games (${r.positions} position${r.positions === 1 ? '' : 's'}).`
-  }));
   const pathKey = (path: Move[]) => path.map((m) => m.san).join(' ');
   const groupPaths = new Set([...outerPaths.map(pathKey), ...groups.flatMap(({ split, g }) => g.moves.map((m) => pathKey([...split.at.path, m.move])))]);
   const picked: Reaction[] = [];
-  for (const r of [...ruleReactions, ...[...reactions].sort((a, b) => b.share - a.share)]) {
+  for (const r of [...reactions].sort((a, b) => b.share - a.share)) {
     if (groupPaths.has(pathKey(r.fullPath))) continue; // a group of a split already (the same move in the same line)
     if (forcingGroupMoves.some((m) => r.fullPath[m.ply] && keyOf(r.fullPath[m.ply]) === keyOf(m))) continue; // inside a forcing line
     if (drawn.has(`${keyOf(r.trigger)}>${keyOf(r.answer)}`)) continue;
+    if (ruleBoards.some((x) => x.trigger.san === r.trigger.san)) continue;
     if (picked.some((p) => p.trigger.san === r.trigger.san || keyOf(p.answer) === keyOf(r.answer))) continue;
     picked.push(r);
     if (picked.length >= MAX_REACTIONS) break;
   }
-  const pieceRows: string[] = [];
   if (picked.length > 0) {
     const cardId = newId();
-    const boards: BoardSpec[] = picked.map((r) => ({
-      id: newId(),
-      kind: 'plan',
-      path: r.fullPath,
-      final: r.after,
-      text: [`If !${r.trigger.san} => ${r.answer.san}`, r.why ?? '', `Source: ${source}`].filter(Boolean).join('\n'),
-      arrows: [{ from: r.answer.from, to: r.answer.to, color: 'green' }],
-      circles: [{ square: r.trigger.to, color: 'red' }]
-    }));
-    cards.push({
-      id: cardId,
-      kind: 'firstMove',
-      name: 'Reactions: first move',
-      info: picked.map((r) => `!${r.trigger.san} => ${r.answer.san}`).join(', '),
-      boards
-    });
-    let letters = 0;
-    picked.forEach((r, k) => {
-      pieceRows.push(`${pieceName(r, setup)} | ?${r.answer.san} | !${r.trigger.san}`);
-      // On the Summary only when both arrows start right there (above).
-      if (!oppStartsRight(r.trigger) || !yoursStartsRight(r.answer, [])) return;
-      const letter = LETTERS[letters++];
-      summaryArrows.push({ from: r.trigger.from, to: r.trigger.to, color: 'purple', notes: { threat: letter, linkCardId: cardId, linkBoardId: boards[k].id } });
-      summaryArrows.push({ from: r.answer.from, to: r.answer.to, color: 'purple', notes: { threat: letter } });
-    });
+    const boards = picked.map((r) => boardOf(r, [`If !${r.trigger.san} => ${r.answer.san}`, r.why ?? '', `Source: ${source}`].filter(Boolean).join('\n')));
+    cards.push({ id: cardId, kind: 'firstMove', name: 'Reactions: first move', info: picked.map((r) => `!${r.trigger.san} => ${r.answer.san}`).join(', '), boards });
+    picked.forEach((r, k) => threatsFrom.push({ r, cardId, boardId: boards[k].id }));
+  }
+
+  // Threats on the Summary (rules first, at most MAX_REACTIONS), linked to
+  // their board; only when both arrows start right there (above) and the
+  // pair isn't drawn on the Summary already.
+  // A rule only when both moves can really be played from the Summary's
+  // position with the same pieces as on its board (the Maróczy's !Nd7 =>
+  // Bxg7 needs the bishop on d4, not the knight standing there).
+  const opp = yourColor === 'w' ? 'b' : 'w';
+  const playableHere = (r: Reaction): boolean => {
+    try {
+      const before = r.fullPath.length ? r.after : null;
+      const trigPiece = before?.pieces[r.trigger.to];
+      const ansPiece = before?.pieces[r.answer.from];
+      if (!trigPiece || !ansPiece || at.state.pieces[r.trigger.from] !== trigPiece) return false;
+      const base: GameState = at.state.turn === opp ? at.state : { ...at.state, turn: opp, enPassant: null };
+      if (!legalMovesFrom(base, r.trigger.from).includes(r.trigger.to)) return false;
+      const next = makeMove(base, r.trigger.from, r.trigger.to, r.trigger.promotion).next;
+      return next.pieces[r.answer.from] === ansPiece && legalMovesFrom(next, r.answer.from).includes(r.answer.to);
+    } catch {
+      return false;
+    }
+  };
+  const pieceRows: string[] = [];
+  const rowSeen = new Set<string>();
+  let letters = 0;
+  for (const { r, cardId, boardId, rule } of threatsFrom) {
+    const k = `${keyOf(r.trigger)}>${keyOf(r.answer)}`;
+    if (!rowSeen.has(k)) pieceRows.push(`${pieceName(r, setup)} | ?${r.answer.san} | !${r.trigger.san}`);
+    rowSeen.add(k);
+    if (letters >= MAX_REACTIONS || drawn.has(k)) continue;
+    if (!oppStartsRight(r.trigger) || !yoursStartsRight(r.answer, [])) continue;
+    if (rule && !playableHere(r)) continue;
+    if (summaryArrows.some((a) => typeof a.notes?.threat === 'string' && keyOf(a) === keyOf(r.trigger))) continue;
+    const letter = LETTERS[letters++];
+    summaryArrows.push({ from: r.trigger.from, to: r.trigger.to, color: 'purple', notes: { threat: letter, linkCardId: cardId, linkBoardId: boardId } });
+    summaryArrows.push({ from: r.answer.from, to: r.answer.to, color: 'purple', notes: { threat: letter } });
   }
 
   const summaryText = [
@@ -345,7 +397,7 @@ export async function buildOpening(args: {
     id: newId(),
     kind: 'summary',
     name: 'Summary',
-    info: ['Your plan', groups.length ? `${groups.length} opponent choices` : '', picked.length ? `${picked.length} threats` : ''].filter(Boolean).join(', '),
+    info: ['Your plan', groups.length ? `${groups.length} opponent choices` : '', letters ? `${letters} threats` : ''].filter(Boolean).join(', '),
     boards: [{ id: newId(), kind: 'plan', path: at.path, final: at.state, text: summaryText, arrows: summaryArrows, circles: [] }]
   });
   cards.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);

@@ -59,7 +59,7 @@ function stateOf(b: GenBoard): GameState | null {
 }
 
 // Cards by role (names as the generators and Jonas's Italian use them).
-const isFirstMoveStyle = (c: GenCard) => /^Reactions: first move/i.test(c.name) || /^No |^Leaves your variations/.test(c.name);
+const isFirstMoveStyle = (c: GenCard) => /^Reactions: first move|^Rules of thumb/i.test(c.name) || /^No |^Leaves your variations/.test(c.name);
 const isReactionCard = (c: GenCard) => /^Reaction: /i.test(c.name);
 const isKeyLike = (c: GenCard) => c.mode === 'plan' && !isFirstMoveStyle(c) && !isReactionCard(c);
 
@@ -165,10 +165,10 @@ function criterionA(o: GenOpening): Criterion {
       }
     }
   }
-  // No duplicate trigger plus answer on "Reactions: first move".
+  // No duplicate trigger plus answer on "Reactions: first move" or "Rules of thumb".
   let dupes = 0;
   let firstBoards = 0;
-  for (const c of o.cards.filter((x) => /^Reactions: first move/i.test(x.name))) {
+  for (const c of o.cards.filter((x) => /^Reactions: first move|^Rules of thumb/i.test(x.name))) {
     const seen = new Set<string>();
     for (const b of c.boards) {
       firstBoards += 1;
@@ -413,7 +413,7 @@ function criterionC(o: GenOpening): Criterion {
 function pairsOf(o: GenOpening, firstMoveOnly: boolean): Set<string> {
   const out = new Set<string>();
   for (const c of o.cards) {
-    if (firstMoveOnly && !/^Reactions: first move/i.test(c.name)) continue;
+    if (firstMoveOnly && !/^Reactions: first move|^Rules of thumb/i.test(c.name)) continue;
     for (const b of c.boards)
       for (const m of b.text.matchAll(/!([^\s,=]+)\s*=>\s*([^\s,/]+)/g)) out.add(`${normSan(m[1])}>${normSan(m[2])}`);
   }

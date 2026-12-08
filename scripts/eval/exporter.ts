@@ -36,7 +36,7 @@ export function toImportJson(o: GenOpening): string {
     {
       format: 'chess-playbook-import',
       version: 1,
-      opening: { name: o.title, ...(o.summary ? { summary: o.summary } : {}) },
+      opening: { name: o.title, ...(o.startMoves.length ? { start: o.startMoves.join(' ') } : {}), ...(o.summary ? { summary: o.summary } : {}) },
       cards: o.cards.map((c) => ({
         name: c.name,
         mode: c.mode,

@@ -153,7 +153,7 @@ export const turnColor = (n: number): ArrowColor => COLORS[Math.min(COLORS.lengt
 // doesn't ask again.
 const engineCache = new Map<string, EngineMove[]>();
 
-async function engineLinesFor(engine: EngineLines, state: GameState, searchMoves?: string[]): Promise<EngineMove[] | null> {
+export async function engineLinesFor(engine: EngineLines, state: GameState, searchMoves?: string[]): Promise<EngineMove[] | null> {
   const fen = toFen(state.pieces, state.turn, state.castling, state.enPassant);
   const key = `${fen}|${searchMoves ? [...searchMoves].sort().join(',') : '*'}`;
   const hit = engineCache.get(key);
