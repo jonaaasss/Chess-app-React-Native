@@ -78,10 +78,12 @@ function sanAt(st: GameState, from: string, to: string, color: 'w' | 'b'): strin
 // answers; Generate plan's hidden reactions: opponent, yours, opponent,
 // yours). The app decides whose move an arrow is from the piece on its start
 // square, so each must start where its piece stands: an opponent's arrow not
-// on one of your pieces (an empty square is fine: Jonas draws a later threat
-// that way), yours on one of your pieces, or at the end of one of your light
-// arrows or of an earlier arrow of the same story (a chain). Returns the
-// arrows that start wrong.
+// on one of your pieces (an empty square is fine for a threat: Jonas draws a
+// later threat that way, and the app reads a threat's side from its kind;
+// any other opponent arrow starts on an opponent piece or at the end of an
+// earlier arrow of its story), yours on one of your pieces, or at the end of
+// one of your light arrows or of an earlier arrow of the same story (a
+// chain). Returns the arrows that start wrong.
 function wrongSides(st: GameState, arrows: GenArrow[], you: 'w' | 'b'): GenArrow[] {
   const stories = new Map<string, GenArrow[]>();
   for (const a of arrows) {
@@ -100,7 +102,10 @@ function wrongSides(st: GameState, arrows: GenArrow[], you: 'w' | 'b'): GenArrow
       // there on the board even when an earlier answer moved it.
       const p = pieces[a.from];
       const o = st.pieces[a.from];
-      const ok = yours ? p?.[0] === you || o?.[0] === you || (!p && (lightEnds.has(a.from) || ends.has(a.from))) : !(p?.[0] === you && o?.[0] === you);
+      const threat = k.startsWith('threat');
+      const ok = yours
+        ? p?.[0] === you || o?.[0] === you || (!p && (lightEnds.has(a.from) || ends.has(a.from)))
+        : !(p?.[0] === you && o?.[0] === you) && (threat || !!p || ends.has(a.from));
       if (!ok) wrong.push(a);
       if (p) {
         pieces[a.to] = p;

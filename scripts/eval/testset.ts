@@ -15,6 +15,8 @@ export interface TestCase {
 
 const ITALIAN = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'];
 const SCOTCH = ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4', 'Nxd4'];
+// Jonas's own Scotch openings start after 4...Nf6 (his answer, as with the Berlin's 3...Nf6).
+const SCOTCH_NF6 = [...SCOTCH, 'Nf6'];
 const ACC_DRAGON_MAROCZY = ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'g6', 'c4'];
 
 export const TESTS: TestCase[] = [
@@ -24,6 +26,7 @@ export const TESTS: TestCase[] = [
   { id: 'scotch-var', title: 'Scotch (Black), Variations', color: 'b', pipeline: 'variations', startSans: SCOTCH },
   { id: 'italian-combo', title: 'Italian (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: ITALIAN, gold: 'italian' },
   { id: 'scotch-combo', title: 'Scotch (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: SCOTCH },
+  { id: 'scotch-nf6-combo', title: 'Scotch 4...Nf6 (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: SCOTCH_NF6 },
   { id: 'maroczy-combo', title: 'Maróczy (White), Map + plans', color: 'w', pipeline: 'combo', startSans: ACC_DRAGON_MAROCZY },
   { id: 'maroczy-map', title: 'Maróczy (White), Opening map', color: 'w', pipeline: 'openingMap', startSans: ACC_DRAGON_MAROCZY },
   {

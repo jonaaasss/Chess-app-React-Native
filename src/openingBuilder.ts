@@ -23,6 +23,7 @@ import { ideasLine, lineIdeas, planArrowMoves, planIdeas } from './moveIdeas';
 import { DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findRulesOfThumb, findStockfishRules, stockfishRuleText } from './rulesOfThumb';
 import type { EngineLines } from './planMaker';
 import type { Arrow, ArrowColor, Circle } from './types';
+import { toFen } from './chess';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
 const DARK: Record<string, ArrowColor> = { green: 'darkGreen', orange: 'darkOrange', red: 'darkRed', blue: 'darkBlue' };
@@ -240,15 +241,21 @@ export async function buildOpening(args: {
   // from the piece on its start square. So your answer starts on one of your
   // pieces, or at the end of one of your light arrows with the same piece
   // (Be3, then !Bxd4 => Bxd4), or of an earlier answer of its own pair; the
-  // opponent's move never starts on one of your pieces. Others are not drawn
-  // here (Nf6 from e4 after ...Nxe4 read as a White pawn's move).
+  // opponent's move starts on its own piece of that kind, or at the end of
+  // an earlier opponent move of its group. Others are not drawn here (Nf6
+  // from e4 after ...Nxe4 read as a White pawn's move; the Scotch's !exd6
+  // from an empty e5 while the pawn is still on e4 read as yours).
   const pieceOfSan = (san: string) => (/^O-O/.test(san) ? 'K' : /^[KQRBN]/.test(san) ? san[0] : 'P');
   const yoursStartsRight = (m: Move, before: Move[]) => {
     const p = at.state.pieces[m.from];
     if (p) return p[0] === yourColor;
     return general.some((a) => a.to === m.from && at.state.pieces[a.from]?.[1] === pieceOfSan(m.san)) || before.some((b) => b.to === m.from);
   };
-  const oppStartsRight = (m: Move) => at.state.pieces[m.from]?.[0] !== yourColor;
+  const oppStartsRight = (m: Move, before: Move[] = []) => {
+    const p = at.state.pieces[m.from];
+    if (p) return p[0] !== yourColor && p[1] === pieceOfSan(m.san);
+    return before.some((b) => b.to === m.from);
+  };
   const drawable = (answers: Move[]) => answers.filter((m, i) => yoursStartsRight(m, answers.slice(0, i)));
   // A root pair only with an answer drawn here: an opponent arrow without
   // one says nothing (the Maróczy's !Nxd4 kept only 9.Qd1 of the 8.Qxg4
@@ -265,16 +272,22 @@ export async function buildOpening(args: {
     for (let k = 0; k < COLORS.length && usedFamilies.has(fam); k++) fam = (fam + 1) % COLORS.length;
     usedFamilies.add(fam);
     const dark = DARK[COLORS[fam]];
-    d.moves.filter(oppStartsRight).forEach((m, j) => summaryArrows.push({ from: m.from, to: m.to, color: dark, ...(d.link && j === 0 ? { notes: { linkCardId: d.link } } : {}) }));
+    d.moves.filter((m, j) => oppStartsRight(m, d.moves.slice(0, j))).forEach((m, j) => summaryArrows.push({ from: m.from, to: m.to, color: dark, ...(d.link && j === 0 ? { notes: { linkCardId: d.link } } : {}) }));
     answersOf(d).forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: dark }));
   }
   // "Key reactions": the groups, the root pairs kept, and the exceptions of
-  // its light moves (not for an opponent move that is already named).
+  // the light moves drawn here (not for an opponent move that is already
+  // named). An exception of a plan move the Summary doesn't show reads
+  // wrong: the Scotch's "!Bd3 => cxd5" belonged to Bb4 or O-O, not to d5.
   const pairTriggers = new Set(rootPlan.pairs.map((p) => `!${p.trigger.san}`));
-  const exceptions = rootPlan.keyReactions.filter((r) => {
-    const t = r.split(' => ')[0];
-    return !pairTriggers.has(t) && !skipSans.has(t);
-  });
+  const exceptionTriggers = new Set<string>();
+  const exceptions = (rootPlan.details?.exceptions ?? [])
+    .filter((e) => {
+      if (!keyMoves.includes(e.move) || pairTriggers.has(e.trigger) || skipSans.has(e.trigger) || exceptionTriggers.has(e.trigger)) return false;
+      exceptionTriggers.add(e.trigger);
+      return true;
+    })
+    .map((e) => `${e.trigger} => ${e.text}`);
   // A pair's answers are alternatives (each comes right after the opponent's
   // move, in different lines); the text names the ones drawn on the Summary
   // (Qd1 from an empty g4 in the Maróczy's 8.Qxg4 Nxd4 9.Qd1 is not one).
@@ -289,7 +302,20 @@ export async function buildOpening(args: {
   let ruleBoards: RuleBoard[] = [];
   if (engineLines) {
     onProgress?.('Rules of thumb: reading the explorer…');
-    const found = await findStockfishRules(result.root, yourColor, fetcher, engineLines, DEFAULT_STOCKFISH_RULE_OPTIONS, (t) => onProgress?.(`Rules of thumb: ${t}`), cancelled);
+    // What the Specific lines answer, so that a rule never says otherwise.
+    const shownAnswers = new Map<string, string[]>();
+    const posKey = (s: GameState) => toFen(s.pieces, s.turn, s.castling, s.enPassant);
+    const addShown = (before: GameState, list: LineMove[]) => {
+      if (before.turn === yourColor && list.length > 0) {
+        const k = posKey(before);
+        const had = shownAnswers.get(k) ?? [];
+        list.forEach((n) => had.includes(keyOf(n)) || had.push(keyOf(n)));
+        shownAnswers.set(k, had);
+      }
+      list.forEach((n) => addShown(n.after, n.children));
+    };
+    groups.forEach(({ split }, i) => forcing[i] && addShown(split.at.state, lines[i]));
+    const found = await findStockfishRules(result.root, yourColor, fetcher, engineLines, DEFAULT_STOCKFISH_RULE_OPTIONS, (t) => onProgress?.(`Rules of thumb: ${t}`), cancelled, (fen) => shownAnswers.get(fen));
     ruleBoards = found.map((r) => ({ trigger: r.trigger, answer: r.answer, path: r.path, after: r.after, share: r.weight, fullPath: r.path, text: stockfishRuleText(r, source) }));
   } else {
     onProgress?.('Rules of thumb: reading the explorer…');

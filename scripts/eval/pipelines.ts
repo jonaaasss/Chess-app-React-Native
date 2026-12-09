@@ -7,7 +7,7 @@
 //   name, then the "No …" card (findDeviations).
 // The screens' own glue (board texts, the order of plans) is mirrored here;
 // keep it in step with VariationMapOverlay.tsx when either changes.
-import { DB_LABEL, fetchExplorer } from '../../src/lichessExplorer';
+import { DB_LABEL, fetchExplorer, moveForSan } from '../../src/lichessExplorer';
 import { engineEvaluator } from '../../src/ownMove';
 import { DEFAULT_MAP_OPTIONS, scanOpening } from '../../src/openingMap';
 import { buildOpening, type CardSpec } from '../../src/openingBuilder';
@@ -17,6 +17,9 @@ import { findDeviations } from '../../src/nameDeviations';
 import { levelsOf, lineOf, movesText, shortNames, startFromSans, playLine, type NamedLine } from '../../src/openingNames';
 import { shareText } from '../../src/boardShare';
 import { legalMovesFrom, makeMove, type GameState } from '../../src/chessEngine';
+import { toFen } from '../../src/chess';
+
+const toFenOf = (st: GameState) => toFen(st.pieces, st.turn, st.castling, st.enPassant);
 import type { OpeningStartPosition } from '../../src/types';
 import type { NodeStockfish } from './engine';
 import { lineMovesText, type GenArrow, type GenBoard, type GenCard, type GenOpening } from './spec';
@@ -89,7 +92,37 @@ export interface AnyTimeFound {
 
 // skip: positions already on other cards (the combined pipeline), with the
 // name to compare with instead ("the Summary"); no board is made there.
-export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map<string, string>): Promise<GenOpening & { anyTime?: AnyTimeFound[] }> {
+// A recorded line of a Specific line card, as every path from its start to a
+// leaf (SANs from the standard start), the main line first.
+export interface RecordedLine {
+  name: string;
+  paths: string[][];
+}
+
+export function linePaths(start: string[], text: string): string[][] {
+  const toks = text.replace(/\(/g, ' ( ').replace(/\)/g, ' ) ').split(/\s+/).filter(Boolean);
+  let i = 0;
+  const out: string[][] = [];
+  const walk = (prefix: string[]) => {
+    const seq = [...prefix];
+    while (i < toks.length) {
+      const t = toks[i++];
+      if (t === ')') break;
+      if (t === '(') walk(seq.slice(0, -1));
+      else seq.push(t);
+    }
+    out.push(seq);
+  };
+  walk([...start]);
+  return [out[out.length - 1], ...out.slice(0, -1)];
+}
+
+export async function runVariations(
+  tc: TestCase,
+  eng: NodeStockfish,
+  skip?: Map<string, string>,
+  lines: RecordedLine[] = []
+): Promise<GenOpening & { anyTime?: AnyTimeFound[] }> {
   const referee = engineEvaluator((f, turn, o) => eng.analyzeOnce(f, turn, o));
   const engineLines = cloudThenPhone(() => eng.analyzeOnce);
   const problems: string[] = [];
@@ -145,22 +178,61 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
       const earlier = picked.slice(0, k).map((e) => ({ p: e.p, label: e.skipAs ?? `plan ${e.i + 1}` }));
       const best = earlier.length ? earlier[closestPlan(r.pieces, p, earlier.map((x) => x.p))] : null;
       const diff = best ? planChanges(r.pieces, p, best.p, best.label, startPly, DEFAULT_PLAN_OPTIONS.planMoves) : [];
+      // Inside a Specific line (the line goes on with your move here): the
+      // board moves to the line's end (its last opponent move), so the plan
+      // continues the line.
+      const here = [...step.sans, ...p.line.slice(0, p.end).map((m) => m.san)];
+      let ext: string[] = [];
+      let extName = '';
+      for (const l of lines) {
+        const path = l.paths.find((x) => x.length > here.length + 1 && here.every((san, k) => x[k] === san));
+        if (!path) continue;
+        let more = path.slice(here.length);
+        // End on an opponent move: the board is at your move.
+        if (more.length % 2 === 1) more = more.slice(0, -1);
+        if (more.length === 0) continue;
+        ext = more;
+        extName = l.name;
+        break;
+      }
+      let boardState = planState(p);
+      let share = positionShare(p);
+      for (const san of ext) {
+        const mv = moveForSan(boardState, san);
+        if (!mv) throw new Error(`${tc.id}: ${san} is not legal after the plan's position`);
+        if (boardState.turn !== tc.color) {
+          const res = await fetcher(toFenOf(boardState));
+          const games = res.moves.find((m) => m.san === san)?.games ?? 0;
+          share *= games / Math.max(1, res.games);
+        }
+        boardState = makeMove(boardState, mv.from, mv.to, mv.promotion).next;
+      }
+      const extText = ext.length
+        ? ext
+            .map((san, k) => {
+              const ply = startPly + p.end + k;
+              const n = Math.floor(ply / 2) + 1;
+              // 8.c4 Ba6 9.b3: no second move number right after the plan's last move.
+              return ply % 2 === 0 ? `${n}.${san}` : k === 0 && p.end === 0 ? `${n}...${san}` : san;
+            })
+            .join(' ')
+        : '';
       let text = [
         title(p, i),
-        `${afterText(p)}.`,
+        ext.length ? `${afterText(p)} ${extText}: the end of the card ${extName}, the plan goes on from there.` : `${afterText(p)}.`,
         best && diff.length ? `Your plan here, different from ${best.label}:\n${diff.join('\n')}` : '',
         alsoText(p) ? `${alsoText(p)}.` : '',
-        `About ${shareText(positionShare(p))} of the games from ${byName ? "this name's position" : "the opening's start position"}. Source: Lichess explorer (${DB_LABEL[DB]})`
+        `About ${shareText(share)} of the games from ${byName ? "this name's position" : "the opening's start position"}. Source: Lichess explorer (${DB_LABEL[DB]})`
       ]
         .filter(Boolean)
         .join('\n');
       let arrows: GenArrow[] = [];
       try {
-        const res = await makePlan(planState(p), tc.color, fetcher, { ...MAKE_PLAN_OPTIONS, depth: 4 }, undefined, engineLines, () => false);
+        const res = await makePlan(boardState, tc.color, fetcher, { ...MAKE_PLAN_OPTIONS, depth: 4 }, undefined, engineLines, () => false);
         if (!res.problem) {
           arrows = res.arrows;
           text = withPlanDescription(text, res, planSource(DB_LABEL[DB], res));
-          for (const a of res.anyTime ?? []) anyTime.push({ moves: [...step.sans, ...p.line.slice(0, p.end).map((m) => m.san)], a });
+          for (const a of res.anyTime ?? []) anyTime.push({ moves: [...here, ...ext], a });
         } else {
           text = `${text}\nNo plan drawn: ${res.problem}`;
           problems.push(`${step.label} plan ${i + 1}: ${res.problem}`);
@@ -169,7 +241,7 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
         text = `${text}\nNo plan drawn: ${e instanceof Error ? e.message : String(e)}`;
         problems.push(`${step.label} plan ${i + 1}: ${String(e)}`);
       }
-      boards.push({ moves: [...step.sans, ...p.line.slice(0, p.end).map((m) => m.san)], text, arrows, circles: [] });
+      boards.push({ moves: [...here, ...ext], text, arrows, circles: [] });
     }
     if (boards.length) cards.push({ name: step.label, mode: 'plan', fastRevision: true, boards });
   }
@@ -206,14 +278,20 @@ export async function runVariations(tc: TestCase, eng: NodeStockfish, skip?: Map
 export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
   const map = await runOpeningMap(tc, eng);
   const skip = new Map<string, string>();
-  for (const c of map.cards)
+  // Plan-like cards only: a Rules of thumb or Reactions: first move board
+  // holds one answer, not a plan (the Scotch's Mieses plan after 8.c4 lost its
+  // board to "If !c4 => …").
+  for (const c of map.cards.filter((x) => !/^Rules of thumb|^Reactions: first move/.test(x.name)))
     for (const b of c.boards) {
       const p = playLine(b.moves);
       if (!p) continue;
       const k = posKey(p.states[p.states.length - 1]);
       if (!skip.has(k)) skip.set(k, c.mode === 'summary' ? 'the Summary' : `the card ${c.name}`);
     }
-  const vars = await runVariations({ ...tc, names: undefined }, eng, skip);
+  const lines: RecordedLine[] = map.cards
+    .filter((c) => c.mode === 'reactions')
+    .flatMap((c) => c.boards.filter((b) => b.line).map((b) => ({ name: c.name, paths: linePaths(b.moves, b.line!) })));
+  const vars = await runVariations({ ...tc, names: undefined }, eng, skip, lines);
   const boards = vars.cards.flatMap((c) => c.boards);
   const cards = [...map.cards];
   if (boards.length) {

@@ -204,7 +204,10 @@ export async function findRulesOfThumb(
 //    opponent's `siblings` most played other moves there. Positions where
 //    your piece is not on its square don't count; the rule then says so
 //    ("when your knight is on d4"). The board is the most played position
-//    where the answer holds.
+//    where the answer holds. A rule never contradicts a line on the
+//    opening's cards (`shown`: a Specific line): where that line answers the
+//    move, the rule is that answer, except in the one position the rule
+//    names as its exception. The scan's own answers are tried first.
 export interface StockfishRuleOptions {
   minGames: number;
   minLocalShare: number;
@@ -233,6 +236,7 @@ interface SfOccurrence {
   after: GameState;
   weight: number;
   others: { san: string; games: number }[]; // the opponent's other moves there, most played first
+  own: string[]; // your answers ("from+to") where the scanned tree follows this move (the opening's own line)
 }
 
 export async function findStockfishRules(
@@ -242,7 +246,10 @@ export async function findStockfishRules(
   engine: EngineLines,
   opts: StockfishRuleOptions = DEFAULT_STOCKFISH_RULE_OPTIONS,
   onProgress?: (text: string) => void,
-  cancelled?: () => boolean
+  cancelled?: () => boolean,
+  // Your answers ("from+to") a card shows in a position, by FEN without the
+  // move counters; undefined where no card shows one.
+  shown?: (fen: string) => string[] | undefined
 ): Promise<StockfishRule[]> {
   const forYou = (cp: number) => (yourColor === 'w' ? cp : -cp);
   // A failed explorer request (network) skips that position, it doesn't end the search.
@@ -281,8 +288,11 @@ export async function findStockfishRules(
       const fen = fenOf(r.next);
       const same = list.find((o) => fenOf(o.after) === fen);
       const weight = node.weight * (m.games / Math.max(1, res.games));
+      const followed = node.children.find((c) => c.move.from === mv.from && c.move.to === mv.to);
+      const own = (followed?.node.children ?? []).map((c) => `${c.move.from}${c.move.to}`);
       if (same) {
         same.weight += weight;
+        own.forEach((k) => same.own.includes(k) || same.own.push(k));
         continue;
       }
       list.push({
@@ -290,7 +300,8 @@ export async function findStockfishRules(
         move: { ...mv, san: r.san, ply: node.path.length },
         after: r.next,
         weight,
-        others: listed.filter((x) => x.san !== m.san).map((x) => ({ san: x.san, games: x.games }))
+        others: listed.filter((x) => x.san !== m.san).map((x) => ({ san: x.san, games: x.games })),
+        own
       });
       byTrigger.set(key, list);
     }
@@ -351,8 +362,26 @@ export async function findStockfishRules(
         else cands.set(id, { from: l.from, to: l.to, ...(l.promotion ? { promotion: l.promotion } : {}), piece, key, games });
       }
     }
-    for (const c of [...cands.values()].sort((a, b) => b.games - a.games)) {
+    // The opening's own answers are candidates too, and first.
+    const ownKeys = new Set(t.occ.flatMap((o) => o.own));
+    for (const o of t.occ) {
+      for (const key of o.own) {
+        const piece = o.after.pieces[key.slice(0, 2)];
+        if (!piece || [...cands.values()].some((c) => c.key === key && c.piece === piece)) continue;
+        cands.set(`${piece}${key}`, { from: key.slice(0, 2), to: key.slice(2, 4), piece, key, games: 0 });
+      }
+    }
+    const ordered = [...cands.values()].sort((a, b) => Number(ownKeys.has(b.key)) - Number(ownKeys.has(a.key)) || b.games - a.games);
+    for (const c of ordered) {
       if (cancelled?.()) break;
+      // Never against a line on the opening's cards: where it answers this
+      // move (and the answer can be played), it must be this answer, except
+      // in the one position the rule names as its exception (below).
+      const conflicts = t.occ.filter((o) => {
+        const ans = shown?.(fenOf(o.after));
+        return !!ans && ans.length > 0 && !ans.includes(c.key) && canPlay(o.after, c.from, c.to, c.piece);
+      });
+      if (conflicts.length > 1) continue;
       // The most played positions where the answer can be played.
       const where = t.occ.filter((o) => canPlay(o.after, c.from, c.to, c.piece)).slice(0, opts.perTrigger);
       if (where.length < 2) continue;
@@ -378,6 +407,9 @@ export async function findStockfishRules(
         else if (++fails > allowed) break;
       }
       if (fails > allowed || held.length < 2) continue;
+      // The Scotch's Specific line 5.Nxc6 plays 8.c4 Ba6, where Nb6 is also
+      // about best: no If !c4 => Nb6 next to it.
+      if (conflicts.length === 1 && (held.includes(conflicts[0]) || !where.includes(conflicts[0]))) continue;
       // The board: the most played position where it holds.
       const head = held[0];
       let r;
