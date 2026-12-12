@@ -142,7 +142,9 @@ function CardViewerOverlay({
       card.mode,
       yourColor,
       boardStyle,
-      isReactions ? studyCursorRef.current : undefined
+      isReactions ? studyCursorRef.current : undefined,
+      undefined,
+      card.openingId
     );
     setPaused(false);
     if (!updated) return;

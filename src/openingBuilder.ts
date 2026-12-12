@@ -1,13 +1,18 @@
 // Turns an Opening map scan into cards in the style of Jonas's Italian:
-// - Summary (at the first split): your general plan in light colours; per
-//   opponent choice at the split its move and your answer in one dark tint,
-//   linked to its card; single-move reactions as threats (!A, !B …).
+// - Summary (at the opening's start): your general plan in light colours,
+//   only as far as it is your next moves in every branch (green = your next
+//   move); per opponent choice its move and your answer in one dark tint,
+//   linked to its card, with the general plan's later moves numbered after
+//   the answer; single-move reactions that really threaten something as
+//   threats (!A, !B …).
 // - Specific line (Reactions) for a forcing choice (captures and checks).
 // - Reaction: !X (Plan) for a quiet choice that changes three or more of
 //   your moves; smaller differences stay as the dark pair on the Summary.
 // - Rules of thumb (Plan, one board per rule): an opponent move after which
-//   one answer is about Stockfish's best wherever it comes (rulesOfThumb.ts);
-//   red circle on the opponent's piece, green arrow with your answer.
+//   one answer is about Stockfish's best wherever it comes and is played
+//   after that move rather than any time (rulesOfThumb.ts); the board is the
+//   position before the opponent's move, with that move and your answer in
+//   one dark tint.
 // - Reactions: first move (Plan, one board per reaction, at most 6): the
 //   plans' own reactions, drawn the same way.
 // - The opening summary tables (Start, Reply, Piece).
@@ -19,7 +24,7 @@ import type { LineMove } from './importOpening';
 import { groupLine, isForcing, moveLabel, type MapGroup, type MapMove, type MapNode, type MapResult, type MapSplit } from './openingMap';
 import { DEFAULT_PLAN_OPTIONS, generatePlan, planDescription, type Move, type PlanReaction } from './planGenerator';
 import type { EngineEval } from './ownMove';
-import { ideasLine, lineIdeas, planArrowMoves, planIdeas } from './moveIdeas';
+import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas } from './moveIdeas';
 import { DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findRulesOfThumb, findStockfishRules, stockfishRuleText } from './rulesOfThumb';
 import type { EngineLines } from './planMaker';
 import type { Arrow, ArrowColor, Circle } from './types';
@@ -113,7 +118,9 @@ export async function buildOpening(args: {
   const replyRows: string[] = [];
   const reactions: Reaction[] = rootPlan.reactions.map((r) => ({ ...r, fullPath: [...at.path, ...r.path] }));
   const onCards = new Set<string>(); // "trigger>answer" pairs drawn on a group's own card
-  const draws: { moves: Move[]; reply?: Move; extra: Move[]; link?: string; family: number }[] = [];
+  // `own`: your moves in that group ("from+to"), for the general plan's later
+  // moves drawn after its answer (below).
+  const draws: { moves: Move[]; reply?: Move; extra: Move[]; link?: string; family: number; own: Set<string> }[] = [];
   // Per group with its own card: your moves on it ("from+to").
   const groupOwn: Set<string>[] = [];
   // Your moves already played on the way to a node.
@@ -141,6 +148,7 @@ export async function buildOpening(args: {
     let extra: Move[] = [];
     let rowMoves = reply?.san ?? '';
     let rowExcept: string[] = [];
+    let groupKeys = new Set<string>();
 
     const line = lines[i];
     if (forcing[i]) {
@@ -175,7 +183,8 @@ export async function buildOpening(args: {
       // A gambit is learnt as a line of its own and doesn't take moves out of
       // the general plan on the Summary (Jonas's Italian keeps ...d6 and
       // ...O-O next to the Evans line).
-      if (!gambits[i]) groupOwn.push(new Set([...playedBefore(split.at), ...ownKeysIn(line, yourColor)]));
+      groupKeys = new Set([...playedBefore(split.at), ...ownKeysIn(line, yourColor)]);
+      if (!gambits[i]) groupOwn.push(groupKeys);
     } else {
       onProgress?.(`Plan after ${label(opp)}: reading the explorer…`);
       const gPlan = await generatePlan(g.main.state, yourColor, fetcher, { ...DEFAULT_PLAN_OPTIONS, depth: 5 }, (t) => onProgress?.(`Plan after ${label(opp)}: ${t}`), undefined, cancelled, engineEval);
@@ -193,7 +202,8 @@ export async function buildOpening(args: {
           boards: [{ id: newId(), kind: 'plan', path: g.main.path, final: g.main.state, text: withIdeas(planDescription(gPlan, source), planIdeas(g.main.state, planArrowMoves(g.main.state, gPlan.arrows, yourColor), yourColor)), arrows: gPlan.arrows, circles: [] }]
         });
         gPlan.pairs.forEach((p) => p.answers.forEach((a) => onCards.add(`${keyOf(p.trigger)}>${keyOf(a)}`)));
-        groupOwn.push(new Set([...playedBefore(g.main), ...gPlan.ownKeys, ...(reply ? [keyOf(reply)] : [])]));
+        groupKeys = new Set([...playedBefore(g.main), ...gPlan.ownKeys, ...(reply ? [keyOf(reply)] : [])]);
+        groupOwn.push(groupKeys);
         rowMoves = gPlan.keyMoves.join(' ');
         rowExcept = gPlan.keyReactions.map(toExcept);
       } else {
@@ -201,9 +211,10 @@ export async function buildOpening(args: {
         extra = diff.slice(0, 2).map((k) => ({ from: k.slice(0, 2), to: k.slice(2, 4), san: gPlan.ownSan[k] ?? k }));
         rowMoves = [reply?.san, ...extra.map((m) => m.san)].filter(Boolean).join(' ');
         rowExcept = g.splits.flatMap((sp) => sp.groups.slice(1).map((sg) => `?${sg.main.children[0]?.move.san ?? '…'} after !${sg.moves[0].move.san}`));
+        groupKeys = new Set([...playedBefore(g.main), ...gPlan.ownKeys, ...(reply ? [keyOf(reply)] : [])]);
       }
     }
-    draws.push({ moves: g.moves.map((m) => m.move), reply, extra, link, family: i });
+    draws.push({ moves: g.moves.map((m) => m.move), reply, extra, link, family: i, own: groupKeys });
     groupReactions.push(`${names} => ${rowMoves || '…'}`);
     replyRows.push(`${moveNumber(startPly + opp.ply)} ${names} | ${rowMoves} | ${rowExcept.join('\\n')}`);
   }
@@ -224,9 +235,25 @@ export async function buildOpening(args: {
   // general move when 4.d3 gets its own plan; it becomes 4.O-O's answer).
   // In colours without a gap: what is left of the root plan's colours goes
   // to green, orange, red, blue in order.
+  // A light colour is a turn (green: your 1st move from here, orange: your
+  // 2nd …), so with opponent choices on the Summary only an unbroken run
+  // from green stays light. When your 1st move depends on the opponent's
+  // choice (the Scotch: ...bxc6 after 5.Nxc6, ...Bb4 after 5.Nc3) nothing is
+  // light, and a later general move is drawn after each group's answer in
+  // its dark tint, numbered (dark green: !Nxc6, bxc6 1, d5 2; Jonas: "only
+  // after bxc6 you want d5"). Without opponent choices the colours close up.
   const generalRaw = rootPlan.arrows.filter((a) => !a.color.startsWith('dark') && groupOwn.every((own) => own.has(keyOf(a))));
-  const lightOrder = [...new Set(generalRaw.map((a) => a.color))].sort((x, y) => COLORS.indexOf(x) - COLORS.indexOf(y));
-  const general = generalRaw.map((a) => ({ ...a, color: COLORS[lightOrder.indexOf(a.color)] ?? a.color }));
+  const generalColors = new Set(generalRaw.map((a) => a.color));
+  let run = 0;
+  while (run < COLORS.length && generalColors.has(COLORS[run])) run++;
+  const lightOrder = [...generalColors].sort((x, y) => COLORS.indexOf(x) - COLORS.indexOf(y));
+  const general =
+    draws.length === 0
+      ? generalRaw.map((a) => ({ ...a, color: COLORS[lightOrder.indexOf(a.color)] ?? a.color }))
+      : generalRaw.filter((a) => COLORS.indexOf(a.color) >= 0 && COLORS.indexOf(a.color) < run);
+  const laterGeneral: Move[] = (draws.length === 0 ? [] : generalRaw.filter((a) => !general.includes(a)))
+    .sort((x, y) => COLORS.indexOf(x.color) - COLORS.indexOf(y.color))
+    .map((a) => ({ from: a.from, to: a.to, san: rootPlan.ownSan[keyOf(a)] ?? keyOf(a) }));
   const generalKeys = new Set(general.map(keyOf));
   const keyMoves = general.map((a) => rootPlan.ownSan[keyOf(a)] ?? keyOf(a));
   if (merged.length > 0) replyRows.unshift(`${moveNumber(startPly + first.path.length)} ${merged.map((m) => `!${m.san}`).join(' / ')} | ${keyMoves.join(' ')} | `);
@@ -264,7 +291,11 @@ export async function buildOpening(args: {
   for (const p of drawnRoot) [p.trigger, ...drawable(p.answers)].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
   // Each group's pair: the opponent's move and your answer in one dark tint.
   const usedFamilies = new Set(drawnRoot.map((p) => COLORS.findIndex((c) => DARK[c] === p.color)));
-  const answersOf = (d: (typeof draws)[number]) => drawable([...(d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : []), ...d.extra]);
+  const answersOf = (d: (typeof draws)[number]) => {
+    const base = [...(d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : []), ...d.extra];
+    const later = laterGeneral.filter((m) => d.own.has(keyOf(m)) && !base.some((b) => keyOf(b) === keyOf(m)));
+    return drawable([...base, ...later]);
+  };
   for (const d of draws) {
     // A move you play anyway is already on the Summary in a light colour.
     if (!d.link && answersOf(d).length === 0) continue;
@@ -334,15 +365,37 @@ export async function buildOpening(args: {
       ].join('\n')
     }));
   }
-  const boardOf = (r: Reaction, text: string): BoardSpec => ({
-    id: newId(),
-    kind: 'plan',
-    path: r.fullPath,
-    final: r.after,
-    text,
-    arrows: [{ from: r.answer.from, to: r.answer.to, color: 'green' }],
-    circles: [{ square: r.trigger.to, color: 'red' }]
-  });
+  // A rule's board shows after which move it comes (Jonas, Scotch feedback:
+  // "c5, but after which move?"): the position before the opponent's move,
+  // with that move and your answer in one dark tint (in Study the
+  // opponent's arrow is drawn for you, then you draw the answer).
+  const rootLen = result.root.path.length;
+  const beforeOf = (fullPath: Move[]): GameState | null => {
+    let st = result.root.state;
+    try {
+      for (const m of fullPath.slice(rootLen, -1)) st = makeMove(st, m.from, m.to, m.promotion).next;
+    } catch {
+      return null;
+    }
+    return st;
+  };
+  const boardOf = (r: Reaction, text: string): BoardSpec => {
+    const before = r.fullPath.length > rootLen ? beforeOf(r.fullPath) : null;
+    if (!before || before.pieces[r.trigger.from]?.[0] === yourColor)
+      return { id: newId(), kind: 'plan', path: r.fullPath, final: r.after, text, arrows: [{ from: r.answer.from, to: r.answer.to, color: 'green' }], circles: [{ square: r.trigger.to, color: 'red' }] };
+    return {
+      id: newId(),
+      kind: 'plan',
+      path: r.fullPath.slice(0, -1),
+      final: before,
+      text,
+      arrows: [
+        { from: r.trigger.from, to: r.trigger.to, color: 'darkGreen' },
+        { from: r.answer.from, to: r.answer.to, color: 'darkGreen' }
+      ],
+      circles: []
+    };
+  };
   const threatsFrom: { r: Reaction; cardId: string; boardId: string; rule?: boolean }[] = [];
   if (ruleBoards.length > 0) {
     const cardId = newId();
@@ -394,6 +447,16 @@ export async function buildOpening(args: {
       return false;
     }
   };
+  // A threat only when the opponent's move threatens something where it
+  // comes (the position before it on its own board): it takes, gives check,
+  // pins, or attacks one of your pieces (a trade offer too) or an undefended
+  // pawn (Jonas: "why is Nd2 a threat?").
+  const threatHere = (r: Reaction): boolean => {
+    const st = (r.fullPath.length > rootLen ? beforeOf(r.fullPath) : null) ?? at.state;
+    const base: GameState = st.turn === opp ? st : { ...st, turn: opp, enPassant: null };
+    const idea = moveIdea(base, r.trigger, opp);
+    return !!idea && /takes|gives check|pins|attacks|offers a trade/.test(idea);
+  };
   const pieceRows: string[] = [];
   const rowSeen = new Set<string>();
   let letters = 0;
@@ -403,7 +466,7 @@ export async function buildOpening(args: {
     rowSeen.add(k);
     if (letters >= MAX_REACTIONS || drawn.has(k)) continue;
     if (!oppStartsRight(r.trigger) || !yoursStartsRight(r.answer, [])) continue;
-    if (rule && !playableHere(r)) continue;
+    if (!playableHere(r) || !threatHere(r)) continue;
     if (summaryArrows.some((a) => typeof a.notes?.threat === 'string' && keyOf(a) === keyOf(r.trigger))) continue;
     const letter = LETTERS[letters++];
     summaryArrows.push({ from: r.trigger.from, to: r.trigger.to, color: 'purple', notes: { threat: letter, linkCardId: cardId, linkBoardId: boardId } });

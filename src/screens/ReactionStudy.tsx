@@ -13,6 +13,7 @@ import { usePieceAnimation, PieceAnimationGhosts, PIECE_ANIM_DURATION_MS } from 
 import type { GuideTargets } from '../components/GuideCoach';
 import { CollapsibleDescription } from '../components/CollapsibleDescription';
 import { BoardShare } from '../components/BoardShare';
+import { MovesReplayButton } from '../components/MovesReplay';
 import type { CoachEvent } from '../guideContent';
 import { useAutoPlayMode } from '../components/ReactionModeSwitch';
 import { alertDialog, choiceDialog, showSnackbar, textDialog } from '../overlay';
@@ -808,7 +809,12 @@ export function ReactionStudy({
         {boards.length > 1 ? `Board ${boardIdx + 1} / ${boards.length} — ` : ''}
         {statusShown}
       </Text>
-      {!guideTargets && <BoardShare board={board} mode={localCard.mode} yourColor={yourColor} openingId={localCard.openingId} />}
+      {!guideTargets && (
+        <View style={styles.boardInfo}>
+          <BoardShare board={board} mode={localCard.mode} yourColor={yourColor} openingId={localCard.openingId} />
+          <MovesReplayButton board={board} mode={localCard.mode} openingId={localCard.openingId} flipped={flipped} boardStyle={boardStyle} />
+        </View>
+      )}
       {leaves.length > 1 && (
         // Tapping it opens the lines tree at the bottom and scrolls there.
         <Pressable
@@ -977,6 +983,7 @@ export function ReactionStudy({
 }
 
 const styles = StyleSheet.create({
+  boardInfo: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 12 },
   linePath: { color: colors.textDim, fontSize: 13, textAlign: 'center', paddingHorizontal: 16 },
   linePathMoves: { color: colors.text, fontWeight: '700' },
   linePathMore: { color: colors.textDim },

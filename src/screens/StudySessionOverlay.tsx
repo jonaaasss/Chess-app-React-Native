@@ -531,7 +531,8 @@ function StudySessionOverlay({
         yourColor,
         boardStyle,
         card.mode === 'reactions' ? currentCursorRef.current : undefined,
-        linkTargets
+        linkTargets,
+        card.openingId
       );
       if (!updated) return;
       const updatedCard = { ...card, boards: card.boards.map((b) => (b.id === updated.id ? updated : b)) };

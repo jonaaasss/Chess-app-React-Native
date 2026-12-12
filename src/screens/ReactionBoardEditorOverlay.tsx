@@ -29,6 +29,8 @@ import { BoardCoords, CirclesSvg, PieceGlyph, NumberedArrowsSvg, NumberedArrowBa
 import { usePieceAnimation, PieceAnimationGhosts } from '../components/PieceAnimation';
 import { alertDialog, confirmDialog, dismissSnackbar, showOverlay, showSnackbar, simpleMenu, SnackbarLayer, useOverlayBack } from '../overlay';
 import { hasArrowNotes } from '../arrowNotes';
+import { LinkIcon } from './SummaryBoard';
+import { MovesReplayButton } from '../components/MovesReplay';
 import { toEditorNumberedArrows } from '../arrowNumbering';
 import { sameThreat, THREAT_COLOR, threatFields, threatOfArrow, threatOfCircle, type ThreatKind, type ThreatRef } from '../threats';
 import { openArrowNotesDialog } from './ArrowNotesOverlay';
@@ -345,6 +347,9 @@ interface ArrowNoteTarget {
   from: string;
   to: string;
   hasDescription: boolean;
+  // A link to another card: the badge shows the link icon (Jonas: "I see a
+  // link in the notes but no link on the board").
+  hasLink: boolean;
   onPress: () => void;
 }
 
@@ -429,10 +434,11 @@ function ArrowNoteBadges({ arrows, size, flipped, centers: given }: { arrows: Ar
             style={[
               noteStyles.badge,
               { left: bx - NOTE_BADGE_RADIUS, top: by - NOTE_BADGE_RADIUS },
-              a.hasDescription ? noteStyles.badgeFilled : noteStyles.badgeEmpty
+              a.hasLink ? noteStyles.badgeLink : a.hasDescription ? noteStyles.badgeFilled : noteStyles.badgeEmpty
             ]}
+            accessibilityLabel={a.hasLink ? 'Notes and link' : 'Notes'}
           >
-            {a.hasDescription ? <View style={noteStyles.dot} /> : <PlusIcon size={12} color={colors.textDim} />}
+            {a.hasLink ? <LinkIcon size={13} color={colors.text} /> : a.hasDescription ? <View style={noteStyles.dot} /> : <PlusIcon size={12} color={colors.textDim} />}
           </Pressable>
         );
       })}
@@ -452,6 +458,7 @@ const noteStyles = StyleSheet.create({
   },
   badgeEmpty: { backgroundColor: colors.panel2, borderColor: colors.border },
   badgeFilled: { backgroundColor: colors.gold, borderColor: colors.gold },
+  badgeLink: { backgroundColor: colors.panel, borderColor: colors.text },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.onGold }
 });
 
@@ -464,6 +471,7 @@ function ReactionBoardEditorOverlay({
   boardStyle,
   initialCursorId,
   linkTargets,
+  openingId,
   close
 }: {
   initial: ReactionBoard;
@@ -477,6 +485,8 @@ function ReactionBoardEditorOverlay({
   // the card list, or Study wasn't reviewing a Reactions card) keeps the
   // old default.
   initialCursorId?: string | null;
+  // The board's opening, for "Moves from the start" (its start position).
+  openingId?: string;
   close: (result: ReactionBoard | null) => void;
 }) {
   const isReactions = mode === 'reactions';
@@ -2032,6 +2042,7 @@ function ReactionBoardEditorOverlay({
                   from: a.from,
                   to: a.to,
                   hasDescription: hasArrowNotes(a),
+                  hasLink: Boolean(a.notes?.linkCardId),
                   onPress: () => handleArrowNote(a)
                 }))}
                 size={BOARD_SIZE}
@@ -2061,6 +2072,9 @@ function ReactionBoardEditorOverlay({
         </View>
         {!hideEngine && <EngineEvalBar lines={panelLines} stale={engineStale} flipped={flipped} height={BOARD_SIZE} />}
         </View>
+
+        {/* How the saved position comes up from the opening's start (MovesReplay.tsx). */}
+        {!guided && <MovesReplayButton board={initial} mode={mode} openingId={openingId} flipped={flipped} boardStyle={boardStyle} />}
 
         {/* Lichess opening explorer for the position on the board; tap a move to play it. */}
         {!hideEngine && <ExplorerPanel state={engineState} onPlay={finishMove} />}
@@ -2531,7 +2545,8 @@ export function openReactionBoardEditor(
   yourColor: 'w' | 'b' = 'w',
   boardStyle = 0,
   initialCursorId?: string | null,
-  linkTargets?: LinkTarget[]
+  linkTargets?: LinkTarget[],
+  openingId?: string
 ): Promise<ReactionBoard | null> {
   return showOverlay<ReactionBoard | null>(
     (close) => (
@@ -2542,6 +2557,7 @@ export function openReactionBoardEditor(
         boardStyle={boardStyle}
         initialCursorId={initialCursorId}
         linkTargets={linkTargets}
+        openingId={openingId}
         close={close}
       />
     ),

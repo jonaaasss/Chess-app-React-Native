@@ -10,6 +10,7 @@ import type { GenArrow, GenBoard, GenCard, GenOpening } from './spec';
 import { toImportJson } from './exporter';
 import { coverage, isObvious } from './coverage';
 import { checkPgn, toLichessPgn } from './pgn';
+import { moveIdea } from '../../src/moveIdeas';
 
 export const THRESHOLDS = {
   a: { parse: 1, playable: 0.95, colourOrder: 0.9, duplicates: 1, sides: 1, pgn: 1 },
@@ -44,6 +45,7 @@ export interface Scores {
 
 const LIGHT = ['green', 'orange', 'red', 'blue'];
 const MIN_GAMES = 30;
+const GREEN_NEXT = 0.15;
 
 const mean = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x !== null && !Number.isNaN(x));
@@ -64,6 +66,56 @@ const isReactionCard = (c: GenCard) => /^Reaction: /i.test(c.name);
 const isKeyLike = (c: GenCard) => c.mode === 'plan' && !isFirstMoveStyle(c) && !isReactionCard(c);
 
 const own = (a: GenArrow, st: GameState, color: 'w' | 'b') => st.pieces[a.from]?.[0] === color;
+const isRuleCard = (c: GenCard) => /^Reactions: first move|^Rules of thumb/i.test(c.name);
+const fenOf = (st: GameState) => toFen(st.pieces, st.turn, st.castling, st.enPassant);
+
+// The opponent's move and your answer on a "Rules of thumb" / "Reactions:
+// first move" board. Since the Scotch feedback (2026-12-12) the board is the
+// position before the opponent's move, with that move and your answer as a
+// dark pair (`drawn`); Jonas's Italian and the "No …" boards show the
+// position after it with your answer only.
+interface RuleView {
+  before: GameState | null;
+  after: GameState;
+  trigger: string; // SAN
+  triggerKey: string; // from+to
+  answer: GenArrow | undefined;
+  answerSan: string | null;
+  drawn: boolean;
+}
+function ruleOf(b: GenBoard, color: 'w' | 'b'): RuleView | null {
+  const p = playLine(b.moves);
+  if (!p) return null;
+  const st = p.states[p.states.length - 1];
+  const opp = color === 'w' ? 'b' : 'w';
+  const trig = b.arrows.find((a) => !isThreat(a) && st.pieces[a.from]?.[0] === opp);
+  if (trig) {
+    let after: GameState;
+    let san: string;
+    try {
+      const r = makeMove({ ...st, turn: opp }, trig.from, trig.to);
+      after = r.next;
+      san = r.san;
+    } catch {
+      return null;
+    }
+    const answer = b.arrows.find((a) => a !== trig && !isThreat(a) && st.pieces[a.from]?.[0] === color);
+    return { before: st, after, trigger: san, triggerKey: `${trig.from}${trig.to}`, answer, answerSan: answer ? sanAt(after, answer.from, answer.to, color) : null, drawn: true };
+  }
+  const answer = b.arrows.find((a) => own(a, st, color));
+  const last = p.sans[p.sans.length - 1] ?? '';
+  const before = p.states.length >= 2 ? p.states[p.states.length - 2] : null;
+  const mv = before ? moveForSan(before, last) : null;
+  return { before, after: st, trigger: last, triggerKey: mv ? `${mv.from}${mv.to}` : '', answer, answerSan: answer ? sanAt(st, answer.from, answer.to, color) : null, drawn: false };
+}
+
+// The games of `key` ("from+to") in the explorer answer for `st`.
+function gamesOf(res: { moves: { san: string; games: number }[] }, st: GameState, key: string): number {
+  return res.moves.find((m) => {
+    const mv = moveForSan(st, m.san);
+    return mv && `${mv.from}${mv.to}` === key;
+  })?.games ?? 0;
+}
 
 function sanAt(st: GameState, from: string, to: string, color: 'w' | 'b'): string | null {
   try {
@@ -173,13 +225,12 @@ function criterionA(o: GenOpening): Criterion {
   // No duplicate trigger plus answer on "Reactions: first move" or "Rules of thumb".
   let dupes = 0;
   let firstBoards = 0;
-  for (const c of o.cards.filter((x) => /^Reactions: first move|^Rules of thumb/i.test(x.name))) {
+  for (const c of o.cards.filter(isRuleCard)) {
     const seen = new Set<string>();
     for (const b of c.boards) {
       firstBoards += 1;
-      const st = stateOf(b);
-      const ans = b.arrows.find((a) => st && own(a, st, o.color));
-      const key = `${b.moves[b.moves.length - 1]}>${ans ? `${ans.from}${ans.to}` : ''}`;
+      const r = ruleOf(b, o.color);
+      const key = `${r?.trigger ?? ''}>${r?.answer ? `${r.answer.from}${r.answer.to}` : ''}`;
       if (seen.has(key)) dupes += 1;
       seen.add(key);
     }
@@ -293,9 +344,8 @@ function answerChecks(o: GenOpening): { where: string; after: GameState; answer:
       const st = stateOf(b);
       if (!st) continue;
       if (isFirstMoveStyle(c)) {
-        const ans = b.arrows.find((a) => own(a, st, o.color));
-        const san = ans ? sanAt(st, ans.from, ans.to, o.color) : null;
-        if (san) out.push({ where: `${c.name} board ${bi + 1}`, after: st, answer: san });
+        const r = ruleOf(b, o.color);
+        if (r?.answerSan) out.push({ where: `${c.name} board ${bi + 1}`, after: r.after, answer: r.answerSan });
       }
     }
   return out;
@@ -397,9 +447,157 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
   const b7 = ratio(reactionBoards.filter((b) => depth(b.line ?? '') <= 2).length, reactionBoards.length);
   // b8 texts only contain moves you play: never "do not …".
   const b8 = ratio(allBoards.filter((b) => !/\b(do not|don't|never)\b/i.test(b.text)).length, allBoards.length);
-  const parts = { b1, b2: ratio(planOk, planAll), b3, b4, b5: ratio(keyOwn, keyAll), b6: ratio(supported, checks.length), b7, b8 };
+  const more = await rulesAndColours(o, notes);
+  const parts = { b1, b2: ratio(planOk, planAll), b3, b4, b5: ratio(keyOwn, keyAll), b6: ratio(supported, checks.length), b7, b8, ...more };
   const score = mean(Object.values(parts));
   return { score, pass: score === null ? null : score >= THRESHOLDS.b, parts, notes };
+}
+
+// b9–b12 (Jonas's Scotch feedback, 2026-12-12).
+// b9 green is your next move: on Summary and plan boards your green arrows
+//    are your next move in at least GREEN_NEXT of the games from the board's
+//    position (after the opponent's usual replies when it is the opponent's
+//    move): a popular next move (15%, as for "your move" in ownMove.ts), not
+//    necessarily the most played one (Jonas's own Bg4 on his Italian's
+//    Reaction: !Bg5 is played in 21%). The Scotch's light-green d5 came after
+//    ...bxc6 or ...Bb4 (0%). Not for the boards Generate plan draws (Key
+//    plans, Variations and the name cards): it picks your next move with
+//    Stockfish among the moves that fit most lines, also when few players
+//    choose it, and its panel says so ("Not the most played move").
+// b10 a rule board shows after which move it comes: the opponent's move as an
+//    arrow on the position before it, with your answer.
+// b11 a rule's answer comes after its move: at the board's position, of the
+//    games where the answer is played right after one of the opponent's
+//    usual moves, at least half come after this one, or it is played at
+//    least twice as often after this move as after the others (Jonas's own
+//    !Bg5 => h6); and in at least MIN_GAMES games after it (castling that
+//    comes after anything is no rule).
+// b12 a threat on the Summary threatens something where it comes: it takes,
+//    gives check, pins, or attacks a piece or an undefended pawn ("why is Nd2
+//    a threat?"). Checked in the position of the board it links to (before
+//    the move), else on the Summary when it can be played there; a later
+//    threat that can't be played on the Summary and links nowhere (Jonas
+//    draws !Bg5 with the pawn still on d2) is not counted.
+async function rulesAndColours(o: GenOpening, notes: string[]): Promise<Record<string, number | null>> {
+  const opp = o.color === 'w' ? 'b' : 'w';
+  const read = async (st: GameState) => {
+    try {
+      return await fetchExplorer(fenOf(st), 'lichess');
+    } catch {
+      return null;
+    }
+  };
+  // Of the games from `st`, the share where your next move is one of `keys`.
+  const nextShare = async (st: GameState, keys: Set<string>): Promise<number | null> => {
+    const res = await read(st);
+    if (!res) return null;
+    const total = (r: { moves: { games: number }[] }) => r.moves.reduce((x, m) => x + m.games, 0);
+    const hits = (r: { moves: { san: string; games: number }[] }, at: GameState) =>
+      r.moves.reduce((x, m) => {
+        const mv = moveForSan(at, m.san);
+        return x + (mv && keys.has(`${mv.from}${mv.to}`) ? m.games : 0);
+      }, 0);
+    if (st.turn === o.color) return total(res) ? hits(res, st) / total(res) : null;
+    let acc = 0;
+    let wsum = 0;
+    for (const m of res.moves.filter((x) => x.games >= MIN_GAMES).slice(0, 8)) {
+      const mv = moveForSan(st, m.san);
+      if (!mv) continue;
+      let next: GameState;
+      try {
+        next = makeMove(st, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        continue;
+      }
+      const r2 = await read(next);
+      if (!r2 || !total(r2)) continue;
+      acc += m.games * (hits(r2, next) / total(r2));
+      wsum += m.games;
+    }
+    return wsum ? acc / wsum : null;
+  };
+  let greenOk = 0;
+  let greenAll = 0;
+  const madeByGeneratePlan = (c: GenCard) => o.pipeline === 'variations' || /^Key plans$/.test(c.name);
+  for (const c of o.cards) {
+    if (c.mode === 'reactions' || isFirstMoveStyle(c) || madeByGeneratePlan(c)) continue;
+    for (const [bi, b] of c.boards.entries()) {
+      const st = stateOf(b);
+      if (!st) continue;
+      const greens = new Set(b.arrows.filter((a) => a.color === 'green' && !isThreat(a) && !a.belongsTo && own(a, st, o.color)).map((a) => `${a.from}${a.to}`));
+      if (greens.size === 0) continue;
+      const share = await nextShare(st, greens);
+      if (share === null) continue;
+      greenAll += 1;
+      if (share >= GREEN_NEXT) greenOk += 1;
+      else if (notes.length < 16) notes.push(`green not your next move: ${c.name} board ${bi + 1} (${Math.round(share * 100)}% of the games)`);
+    }
+  }
+  let shownOk = 0;
+  let shownAll = 0;
+  let afterOk = 0;
+  let afterAll = 0;
+  for (const c of o.cards.filter(isRuleCard))
+    for (const [bi, b] of c.boards.entries()) {
+      const r = ruleOf(b, o.color);
+      if (!r) continue;
+      shownAll += 1;
+      if (r.drawn && r.answer) shownOk += 1;
+      else if (notes.length < 16) notes.push(`rule board without its opponent move drawn: ${c.name} board ${bi + 1}`);
+      if (!r.before || !r.answer || !r.triggerKey) continue;
+      const ansKey = `${r.answer.from}${r.answer.to}`;
+      const piece = r.after.pieces[r.answer.from];
+      const resB = await read(r.before);
+      const resA = await read(r.after);
+      if (!resB || !resA) continue;
+      const here = gamesOf(resA, r.after, ansKey);
+      const sum = (x: { moves: { games: number }[] }) => x.moves.reduce((t, m) => t + m.games, 0);
+      const totalHere = sum(resA);
+      let totalOthers = 0;
+      let all = here;
+      const total = resB.moves.reduce((x, m) => x + m.games, 0);
+      for (const m of resB.moves.filter((x) => x.games >= MIN_GAMES && x.games >= 0.02 * total).slice(0, 6)) {
+        const mv = moveForSan(r.before, m.san);
+        if (!mv || `${mv.from}${mv.to}` === r.triggerKey) continue;
+        let next: GameState;
+        try {
+          next = makeMove(r.before, mv.from, mv.to, mv.promotion).next;
+        } catch {
+          continue;
+        }
+        if (next.pieces[r.answer.from] !== piece || !legalMovesFrom(next, r.answer.from).includes(r.answer.to)) continue;
+        const r2 = await read(next);
+        if (r2) {
+          all += gamesOf(r2, next, ansKey);
+          totalOthers += sum(r2);
+        }
+      }
+      const rateOthers = (all - here) / Math.max(1, totalOthers);
+      const lift = rateOthers > 0 ? here / Math.max(1, totalHere) / rateOthers : Infinity;
+      afterAll += 1;
+      if (here >= MIN_GAMES && (here >= 0.5 * all || lift >= 2)) afterOk += 1;
+      else if (notes.length < 16) notes.push(`not mostly after its move: ${c.name} board ${bi + 1} !${r.trigger} => ${r.answerSan} (${here} of ${all} games)`);
+    }
+  let threatOk = 0;
+  let threatAll = 0;
+  for (const c of o.cards.filter((x) => /^Summary/i.test(x.name)))
+    for (const b of c.boards) {
+      const st = stateOf(b);
+      if (!st) continue;
+      const firsts = new Map<string, GenArrow>();
+      for (const a of b.arrows) if (typeof a.notes?.threat === 'string' && !firsts.has(a.notes.threat)) firsts.set(a.notes.threat, a);
+      for (const [letter, a] of firsts) {
+        const linked = a.link ? o.cards.find((x) => x.name === a.link)?.boards[(a.linkBoard ?? 1) - 1] : undefined;
+        const where = (linked && ruleOf(linked, o.color)?.before) || st;
+        const base: GameState = where.turn === opp ? where : { ...where, turn: opp, enPassant: null };
+        if (where.pieces[a.from]?.[0] !== opp || !legalMovesFrom(base, a.from).includes(a.to)) continue;
+        threatAll += 1;
+        const idea = moveIdea(base, { from: a.from, to: a.to }, opp);
+        if (idea && /takes|gives check|pins|attacks|offers a trade/.test(idea)) threatOk += 1;
+        else if (notes.length < 16) notes.push(`threat ${letter} threatens nothing on the Summary: ${a.from}-${a.to}`);
+      }
+    }
+  return { b9: ratio(greenOk, greenAll), b10: ratio(shownOk, shownAll), b11: ratio(afterOk, afterAll), b12: ratio(threatOk, threatAll) };
 }
 
 // --- (c) faithful to the sources -----------------------------------------

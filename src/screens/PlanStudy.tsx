@@ -14,6 +14,7 @@ import { saveStudyBoard } from '../studyEdits';
 import { MoveText } from '../components/MoveText';
 import { CollapsibleDescription } from '../components/CollapsibleDescription';
 import { BoardShare } from '../components/BoardShare';
+import { MovesReplayButton } from '../components/MovesReplay';
 import type { Arrow, ArrowColor, Card, Circle, PieceCode, ReactionBoard } from '../types';
 import { ARROW_COLOR_NAMES, ARROW_COLOR_ORDER, arrowColors, BASE_ARROW_COLORS, boardStyles, DARK_TINT, colors, radius, touchTarget } from '../theme';
 import { ShieldBadges } from '../components/ShieldBadges';
@@ -856,7 +857,12 @@ export function PlanStudy({
         </Text>
       )}
 
-      {board && !guideTargets && <BoardShare board={board} mode={card.mode} yourColor={yourColor} openingId={card.openingId} />}
+      {board && !guideTargets && (
+        <View style={styles.boardInfo}>
+          <BoardShare board={board} mode={card.mode} yourColor={yourColor} openingId={card.openingId} />
+          <MovesReplayButton board={board} mode={card.mode} openingId={card.openingId} flipped={flipped} boardStyle={boardStyle} />
+        </View>
+      )}
 
       <View ref={guideTargets?.board} collapsable={false}>
         <View
@@ -1098,6 +1104,7 @@ function ArrowNoteIcon({ color, number, size }: { color: string; number?: number
 }
 
 const styles = StyleSheet.create({
+  boardInfo: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 12 },
   navRow: { flexDirection: 'row', gap: 10 },
   navBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
   navBtnDisabled: { opacity: 0.4 },

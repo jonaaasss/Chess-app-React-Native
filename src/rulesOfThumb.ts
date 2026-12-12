@@ -208,6 +208,16 @@ export async function findRulesOfThumb(
 //    opening's cards (`shown`: a Specific line): where that line answers the
 //    move, the rule is that answer, except in the one position the rule
 //    names as its exception. The scan's own answers are tried first.
+// 5. It comes after this one move (Jonas, Scotch feedback: "after which
+//    move? When there is no one move after which it mostly happens, it is
+//    no rule of thumb"): at the positions where it holds, compared with the
+//    opponent's `afterOthers` most played other moves there, either at
+//    least `minAfterShare` of the games where the answer is played right
+//    after one of those moves come after this one, or the answer is played
+//    at least `minLift` times as often after this move as after the others
+//    (Jonas's own !Bg5 => h6: ...h6 also comes early to keep the bishop
+//    out, but far more often right after !Bg5); and in at least `minGames`
+//    games after this move.
 export interface StockfishRuleOptions {
   minGames: number;
   minLocalShare: number;
@@ -216,9 +226,12 @@ export interface StockfishRuleOptions {
   margin: number; // centipawns
   maxTriggers: number;
   max: number;
+  afterOthers: number; // the opponent's other moves compared with (step 5)
+  minAfterShare: number;
+  minLift: number;
 }
 
-export const DEFAULT_STOCKFISH_RULE_OPTIONS: StockfishRuleOptions = { minGames: 30, minLocalShare: 0.02, perTrigger: 4, siblings: 2, margin: 10, maxTriggers: 24, max: 8 };
+export const DEFAULT_STOCKFISH_RULE_OPTIONS: StockfishRuleOptions = { minGames: 30, minLocalShare: 0.02, perTrigger: 4, siblings: 2, margin: 10, maxTriggers: 24, max: 8, afterOthers: 5, minAfterShare: 0.5, minLift: 2 };
 
 export interface StockfishRule extends RuleOfThumb {
   condition?: string; // "when your knight is on d4"
@@ -226,6 +239,8 @@ export interface StockfishRule extends RuleOfThumb {
   held: number; // of those, the positions where it is about best (all, or all but one of four)
   notAfter?: string; // "Bd7": the answer is not about best after this other opponent move
   played: number; // share of the games with the answer, over the positions checked
+  afterShare: number; // of the games with the answer right after an opponent move there, the share after this one
+  lift: number; // how many times as often the answer is played after this move as after the others (Infinity: never after them)
 }
 
 const PIECE_NAME: Record<string, string> = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
@@ -443,6 +458,36 @@ export async function findStockfishRules(
         notAfter ??= other.san;
       }
       if (!specific) continue;
+      // Mostly after this move (step 5).
+      let afterThis = 0;
+      let afterAny = 0;
+      let totalThis = 0;
+      let totalOthers = 0;
+      for (const o of held) {
+        const resThis = await read(fenOf(o.after));
+        const here = gamesWith(resThis, o.after, c.key);
+        totalThis += gamesIn(resThis);
+        afterThis += here;
+        afterAny += here;
+        for (const other of o.others.slice(0, opts.afterOthers)) {
+          const mv = moveForSan(o.node.state, other.san);
+          if (!mv) continue;
+          let st2: GameState;
+          try {
+            st2 = makeMove(o.node.state, mv.from, mv.to, mv.promotion).next;
+          } catch {
+            continue;
+          }
+          if (!canPlay(st2, c.from, c.to, c.piece)) continue;
+          const res2 = await read(fenOf(st2));
+          afterAny += gamesWith(res2, st2, c.key);
+          totalOthers += gamesIn(res2);
+        }
+      }
+      const rateThis = afterThis / Math.max(1, totalThis);
+      const rateOthers = (afterAny - afterThis) / Math.max(1, totalOthers);
+      const lift = rateOthers > 0 ? rateThis / rateOthers : totalOthers > 0 ? Infinity : 0;
+      if (afterThis < opts.minGames || (afterThis < opts.minAfterShare * afterAny && lift < opts.minLift)) continue;
       const castles = c.piece[1] === 'K' && Math.abs(c.to.charCodeAt(0) - c.from.charCodeAt(0)) === 2;
       const condition = t.occ.some((o) => o.after.pieces[c.from] !== c.piece)
         ? castles
@@ -456,10 +501,7 @@ export async function findStockfishRules(
         const res = await read(fenOf(o.after));
         if (!res) continue;
         total += res.games;
-        games += res.moves.find((m) => {
-          const mv = moveForSan(o.after, m.san);
-          return mv && `${mv.from}${mv.to}` === c.key;
-        })?.games ?? 0;
+        games += gamesWith(res, o.after, c.key);
       }
       rules.push({
         trigger: head.move,
@@ -475,7 +517,9 @@ export async function findStockfishRules(
         ...(condition ? { condition } : {}),
         checked: where.length,
         ...(notAfter ? { notAfter } : {}),
-        played: games / Math.max(1, total)
+        played: games / Math.max(1, total),
+        afterShare: afterThis / Math.max(1, afterAny),
+        lift
       });
       break;
     }
@@ -483,12 +527,31 @@ export async function findStockfishRules(
   return rules;
 }
 
+// All games in an explorer answer.
+function gamesIn(res: ExplorerResult | null): number {
+  return res?.moves.reduce((s, m) => s + m.games, 0) ?? 0;
+}
+
+// The games in which `key` ("from+to") is played in the explorer answer `res` for `st`.
+function gamesWith(res: ExplorerResult | null, st: GameState, key: string): number {
+  return (
+    res?.moves.find((m) => {
+      const mv = moveForSan(st, m.san);
+      return mv && `${mv.from}${mv.to}` === key;
+    })?.games ?? 0
+  );
+}
+
 // The board text of a rule found with Stockfish.
 export function stockfishRuleText(r: StockfishRule, source: string): string {
   return [
     `If !${r.trigger.san} => ${r.answer.san}${r.condition ? ` (${r.condition})` : ''}`,
     `${r.answer.san} is about Stockfish's best ${r.held < r.checked ? `after !${r.trigger.san} in ${r.held} of the ${r.checked} positions checked` : `wherever !${r.trigger.san} comes (${r.checked} positions checked)`}${r.notAfter ? `, but not after !${r.notAfter} instead` : ''}.`,
-    r.played < 0.005 ? 'Hardly ever played there (under 1% of the games).' : `Played in ${Math.round(r.played * 100)}% of the games there.`,
+    `Played in ${Math.max(1, Math.round(r.played * 100))}% of the games there; ${
+      r.afterShare >= 0.5 || !Number.isFinite(r.lift)
+        ? `where ${r.answer.san} comes at that point, it comes right after !${r.trigger.san} in ${Math.round(r.afterShare * 100)}% of the games.`
+        : `right after !${r.trigger.san} it is played ${Math.round(r.lift)} times as often as after the opponent's other moves there.`
+    }`,
     `Source: ${source} and Stockfish`
   ].join('\n');
 }

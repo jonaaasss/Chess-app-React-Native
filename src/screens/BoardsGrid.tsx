@@ -143,7 +143,7 @@ export function BoardsGrid({
     // means: land on the recording's own start, not the end of its main
     // line — irrelevant for Others/Plan, which have no recording at all.
     tutorial.event('openBoardEditor');
-    const updated = await openReactionBoardEditor(board, mode, yourColor, boardStyle, null, linkTargets);
+    const updated = await openReactionBoardEditor(board, mode, yourColor, boardStyle, null, linkTargets, openingId);
     if (!updated) return;
     onChange(currentBoards.map((b) => (b.id === board.id ? updated : b)));
   }

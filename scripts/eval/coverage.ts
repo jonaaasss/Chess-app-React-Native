@@ -163,9 +163,12 @@ function adviceAt(st: GameState, path: string[], last: Mv | null, boards: PlanBo
     }
   // The plan of the deepest board on the way: its moves not played yet
   // (the piece still on the square it starts from).
-  if (here.length === 0 && ancestors.length) {
-    const deepest = Math.max(...ancestors.map((b) => b.path.length));
-    for (const b of ancestors.filter((x) => x.path.length === deepest))
+  // A board without a plan (a rule board: the opponent's move and your
+  // answer) doesn't end the plan of the board before it.
+  const planned = ancestors.filter((b) => b.light.length > 0);
+  if (here.length === 0 && planned.length) {
+    const deepest = Math.max(...planned.map((b) => b.path.length));
+    for (const b of planned.filter((x) => x.path.length === deepest))
       advice.push(...b.light.filter((m) => b.st.pieces[m.from] && st.pieces[m.from] === b.st.pieces[m.from] && legal(st, m, you)));
   }
   return advice;
