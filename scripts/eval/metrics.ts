@@ -57,6 +57,7 @@ const GREEN_NEXT = 0.15;
 const FOLLOW_NEXT = 0.5; // b13
 const ALTERNATIVE = 0.15; // b13: an answer played right after the opponent's move this often is an alternative
 const MARGIN = 10; // b14: centipawns from Stockfish's best
+const CLOSE_SECOND = 0.5; // b15: an answer played at least this share of the most played move's games is a real choice
 const NEED = 30; // b14: the plan move a reaction replaces is at least this much worse; b15: a rule's answer beats the most played move by this much
 
 const mean = (xs: (number | null)[]) => {
@@ -502,8 +503,10 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
 //    Stockfish's best and the plan move it replaces is at least NEED worse
 //    (or can't be played). !Ba3 => f6 on the Mieses board hung the queen.
 // b15 a rule of thumb is THE move: on its board the answer is the most played
-//    move, or Stockfish rates it at least NEED better than the most played
-//    one (!Qf3 => Re8 was one of five equal moves, played in 3%).
+//    move, or played at least CLOSE_SECOND as often as it (the Italian's
+//    !Bg5 => h6 next to d6), or Stockfish rates it at least NEED better than
+//    the most played one (!Qf3 => Re8 was one of five equal moves, played in
+//    3%).
 async function followUpsAndSoundness(o: GenOpening, notes: string[]): Promise<Record<string, number | null>> {
   const you = o.color;
   const opp = you === 'w' ? 'b' : 'w';
@@ -653,7 +656,11 @@ async function followUpsAndSoundness(o: GenOpening, notes: string[]): Promise<Re
       if (!mv) continue;
       const ansKey = `${r.answer.from}${r.answer.to}`;
       const mostKey = `${mv.from}${mv.to}`;
-      if (mostKey === ansKey) {
+      const ansGames = res!.moves.find((m) => {
+        const am = moveForSan(r.after, m.san);
+        return am && `${am.from}${am.to}` === ansKey;
+      })?.games ?? 0;
+      if (mostKey === ansKey || ansGames >= CLOSE_SECOND * most!.games) {
         ruleAll += 1;
         ruleOk += 1;
         continue;

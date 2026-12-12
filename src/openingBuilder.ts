@@ -410,6 +410,15 @@ export async function buildOpening(args: {
     }
     return st;
   };
+  // A rule the Summary already shows (the same pair from the same position,
+  // linked to its card) is left out: !Nc3 => Bb4 in the Scotch.
+  const fenOfState = (s: GameState) => toFen(s.pieces, s.turn, s.castling, s.enPassant);
+  const rootFen = fenOfState(result.root.state);
+  ruleBoards = ruleBoards.filter((r) => {
+    const before = r.fullPath.length > rootLen ? beforeOf(r.fullPath) : null;
+    if (!before || fenOfState(before) !== rootFen) return true;
+    return !draws.some((d) => d.reply && keyOf(d.reply) === keyOf(r.answer) && d.moves.some((m) => keyOf(m) === keyOf(r.trigger)));
+  });
   const boardOf = (r: Reaction, text: string): BoardSpec => {
     const before = r.fullPath.length > rootLen ? beforeOf(r.fullPath) : null;
     if (!before || before.pieces[r.trigger.from]?.[0] === yourColor)
