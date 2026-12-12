@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, PanResponder, Switch, type PanResponderInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { allSquares, faceAnnotations, flipIndex, squareFromIndex, withFaceAnnotationsAt } from '../chess';
@@ -169,7 +169,8 @@ export function PlanStudy({
   guideTargets,
   onGuideEvent,
   onCardSaved,
-  viewer
+  viewer,
+  onLinkedCardDone
 }: {
   card: Card;
   yourColor: 'w' | 'b';
@@ -191,6 +192,8 @@ export function PlanStudy({
   onCardSaved?: (card: Card) => void;
   // Opened from a link (CardViewerOverlay): never scored.
   viewer?: boolean;
+  // A card opened from a link and gone through to its end, whole.
+  onLinkedCardDone?: (cardId: string) => void;
 }) {
   // Descriptions edited here, by board id, shown at once.
   const [textEdits, setTextEdits] = useState<Record<string, string>>({});
@@ -314,6 +317,9 @@ export function PlanStudy({
   }, [finalAnnotations, board, yourColor]);
   const activeThreat = threats.find((t) => t.key === threatMode);
   const noArrows = colorGroups.length === 0 && threats.length === 0;
+  // The first colour group's opponent arrows are the position you answer
+  // (a rule of thumb's !X): they are on the board from the start and stay.
+  const firstAuto = colorGroups[0]?.auto.length ? 0 : -1;
 
   // The pencil in a Notes panel: edit that arrow's notes and save them into
   // the card. The panel shows the new notes at once.
@@ -394,10 +400,13 @@ export function PlanStudy({
     return squareFromIndex(flipIndex(file, flipped), flipIndex(rank, flipped));
   }
 
-  // A new board resets the whole exercise.
-  useEffect(() => {
+  // A new board resets the whole exercise, before paint: otherwise the new
+  // board was drawn once with the previous board's state (its opponent arrows
+  // flashed, vanished and came back after OPPONENT_ARROW_DELAY_MS).
+  useLayoutEffect(() => {
     setFound([]);
-    setAutoShownGroup(-1);
+    setAutoShownGroup(firstAuto);
+    lastAutoShown.current = firstAuto;
     revealedRef.current = new Set();
     setWrongArrow(null);
     if (noteDelayRef.current) {
@@ -410,6 +419,8 @@ export function PlanStudy({
     setThreatMode(null);
     setThreatFound(0);
     setOpenReactions(new Set());
+    const startNote = firstAuto === 0 ? colorGroups[0].auto.find((a) => a.notes?.reason || a.notes?.next || a.notes?.responses?.length) : undefined;
+    if (startNote) popNoteFor(startNote, true);
     // Only when the board or its arrows change, not when its Description is
     // edited from here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -554,7 +565,7 @@ export function PlanStudy({
   // ‹ takes back the last arrow in order; « the current colour's arrows, or
   // if there are none yet, the whole previous colour. Also after the board
   // (or the whole card) is complete.
-  const canBack = !wrongArrow && (found.length > 0 || autoShownGroup >= 0);
+  const canBack = !wrongArrow && (found.length > 0 || autoShownGroup > firstAuto);
   function stepBack() {
     if (!canBack) return;
     closeNotes();
@@ -562,7 +573,7 @@ export function PlanStudy({
     const last = foundInOrder[foundInOrder.length - 1];
     const lastGroup = last ? colorGroups.findIndex((g) => g.own.some((o) => keyOf(o) === keyOf(last))) : -1;
     // Opponent arrows of a later colour than your last arrow go first.
-    if (autoShownGroup > lastGroup && autoShownGroup >= 0) {
+    if (autoShownGroup > lastGroup && autoShownGroup > firstAuto) {
       setAutoShownGroup(autoShownGroup - 1);
       return;
     }
@@ -579,7 +590,7 @@ export function PlanStudy({
     const targetIdx = hasProgress ? currentIdx : currentIdx - 1;
     const target = colorGroups[targetIdx];
     setFound((prev) => prev.filter((a) => !inGroup(a, target)));
-    setAutoShownGroup((g) => Math.min(g, targetIdx - 1));
+    setAutoShownGroup((g) => Math.max(firstAuto, Math.min(g, targetIdx - 1)));
   }
 
   function toggleThreat(key: string) {
@@ -910,7 +921,11 @@ export function PlanStudy({
             arrows={visibleArrows.map((a) => (a.notes?.linkCardId && !linkAlive(a) ? { ...a, notes: { ...a.notes, linkCardId: undefined, linkBoardId: undefined } } : a))}
             size={BOARD_SIZE}
             flipped={flipped}
-            onOpenLink={(cardId, boardId) => openCardViewer(cardId, yourColor, boardStyle, boardId)}
+            onOpenLink={(cardId, boardId) =>
+              openCardViewer(cardId, yourColor, boardStyle, boardId).then((whole) => {
+                if (whole) onLinkedCardDone?.(cardId);
+              })
+            }
             onShowNote={setSummaryNote}
             positions={linkNotePositions}
           />

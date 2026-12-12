@@ -57,7 +57,9 @@ function PencilIcon({ size, color }: { size: number; color: string }) {
 // card shows its Description above the board, the arrows numbered as in the
 // board editor, and ‹ › beside the board to switch boards. The pencil under
 // the board opens the Board editor (on a Reactions card at the move shown).
-// A link to one board shows only that board.
+// A link to one board shows only that board. Closes with true when the
+// whole card (every board, not a link to one board of a longer card) was gone
+// through to its end, so Study can leave it out of the rest of the session.
 function CardViewerOverlay({
   cardId,
   boardId,
@@ -70,7 +72,7 @@ function CardViewerOverlay({
   boardId?: string;
   yourColor: 'w' | 'b';
   boardStyle: number;
-  close: () => void;
+  close: (wholeCardDone: boolean) => void;
 }) {
   const [card, setCard] = useState<Card | null | undefined>(undefined);
   const [boardIdx, setBoardIdx] = useState(0);
@@ -89,7 +91,8 @@ function CardViewerOverlay({
   useEffect(() => {
     getCard(cardId).then((c) => setCard(c ?? null));
   }, [cardId]);
-  useOverlayBack(close);
+  const leave = () => close(false);
+  useOverlayBack(leave);
 
   const boards = useMemo(() => {
     if (!card) return [];
@@ -99,6 +102,9 @@ function CardViewerOverlay({
   }, [card, boardId]);
   const board = boards[boardIdx];
   const isReactions = card?.mode === 'reactions';
+  // The card's end (Continue on its last board): done for this session when
+  // every board of the card was shown.
+  const finish = () => close(!!card && boards.length === card.boards.length);
 
   function goToBoard(i: number) {
     setBoardIdx(i);
@@ -179,7 +185,7 @@ function CardViewerOverlay({
   return (
     <SafeAreaView style={styles.overlay}>
       <View style={styles.header}>
-        <Pressable onPress={close} style={styles.backBtn} accessibilityLabel="Back to the Summary">
+        <Pressable onPress={leave} style={styles.backBtn} accessibilityLabel="Back to the Summary">
           <Text style={styles.backText}>← Summary</Text>
         </Pressable>
         <MoveText text={card?.name || (card === null ? 'Card not found' : '')} style={styles.title} />
@@ -198,7 +204,7 @@ function CardViewerOverlay({
               card={{ ...card, boards }}
               yourColor={yourColor}
               boardStyle={boardStyle}
-              onResult={() => close()}
+              onResult={finish}
               boardRef={studyBoardRef}
               cursorRef={studyCursorRef}
               viewer
@@ -216,7 +222,7 @@ function CardViewerOverlay({
             card={{ ...card, boards }}
             yourColor={yourColor}
             boardStyle={boardStyle}
-            onResult={() => close()}
+            onResult={finish}
             boardRef={studyBoardRef}
             viewer
             onCardSaved={setCard}
@@ -229,7 +235,7 @@ function CardViewerOverlay({
         <View style={styles.bottomBar}>
           <EditCircleButton onPress={editBoard} />
           {isReactions && <ReactionModeSwitch />}
-          <Pressable onPress={close} style={styles.skipBtn} accessibilityLabel="Skip, back to the Summary">
+          <Pressable onPress={leave} style={styles.skipBtn} accessibilityLabel="Skip, back to the Summary">
             <View style={styles.skipRow}>
               <SkipIcon size={18} color={colors.textDim} />
               <Text style={styles.skipLabel}>Skip</Text>
@@ -243,9 +249,10 @@ function CardViewerOverlay({
   );
 }
 
-export function openCardViewer(cardId: string, yourColor: 'w' | 'b', boardStyle: number, boardId?: string): Promise<void> {
-  return showOverlay<void>((close) => (
-    <CardViewerOverlay cardId={cardId} boardId={boardId} yourColor={yourColor} boardStyle={boardStyle} close={() => close(undefined)} />
+// Resolves true when the whole card was gone through to its end.
+export function openCardViewer(cardId: string, yourColor: 'w' | 'b', boardStyle: number, boardId?: string): Promise<boolean> {
+  return showOverlay<boolean>((close) => (
+    <CardViewerOverlay cardId={cardId} boardId={boardId} yourColor={yourColor} boardStyle={boardStyle} close={(done) => close(done)} />
   ), { animation: 'none' });
 }
 

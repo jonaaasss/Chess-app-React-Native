@@ -34,6 +34,8 @@ const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
 const DARK: Record<string, ArrowColor> = { green: 'darkGreen', orange: 'darkOrange', red: 'darkRed', blue: 'darkBlue' };
 const LETTERS = 'ABCDEFGHIJ';
 const MAX_REACTIONS = 6;
+// A numbered follow-up on the Summary: your next move in at least this share.
+const NEXT_SHARE = 0.5;
 
 export type BoardSpec =
   | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[] }
@@ -120,7 +122,8 @@ export async function buildOpening(args: {
   const onCards = new Set<string>(); // "trigger>answer" pairs drawn on a group's own card
   // `own`: your moves in that group ("from+to"), for the general plan's later
   // moves drawn after its answer (below).
-  const draws: { moves: Move[]; reply?: Move; extra: Move[]; link?: string; family: number; own: Set<string> }[] = [];
+  // `after`: the scan's node after your answer, for the follow-ups (below).
+  const draws: { moves: Move[]; reply?: Move; extra: Move[]; link?: string; family: number; own: Set<string>; after?: MapNode }[] = [];
   // Per group with its own card: your moves on it ("from+to").
   const groupOwn: Set<string>[] = [];
   // Your moves already played on the way to a node.
@@ -214,7 +217,7 @@ export async function buildOpening(args: {
         groupKeys = new Set([...playedBefore(g.main), ...gPlan.ownKeys, ...(reply ? [keyOf(reply)] : [])]);
       }
     }
-    draws.push({ moves: g.moves.map((m) => m.move), reply, extra, link, family: i, own: groupKeys });
+    draws.push({ moves: g.moves.map((m) => m.move), reply, extra, link, family: i, own: groupKeys, after: reply ? g.main.children[0]?.node : undefined });
     groupReactions.push(`${names} => ${rowMoves || '…'}`);
     replyRows.push(`${moveNumber(startPly + opp.ply)} ${names} | ${rowMoves} | ${rowExcept.join('\\n')}`);
   }
@@ -240,8 +243,8 @@ export async function buildOpening(args: {
   // from green stays light. When your 1st move depends on the opponent's
   // choice (the Scotch: ...bxc6 after 5.Nxc6, ...Bb4 after 5.Nc3) nothing is
   // light, and a later general move is drawn after each group's answer in
-  // its dark tint, numbered (dark green: !Nxc6, bxc6 1, d5 2; Jonas: "only
-  // after bxc6 you want d5"). Without opponent choices the colours close up.
+  // its dark tint, numbered, but only where it really is your next move
+  // (`followUps` below). Without opponent choices the colours close up.
   const generalRaw = rootPlan.arrows.filter((a) => !a.color.startsWith('dark') && groupOwn.every((own) => own.has(keyOf(a))));
   const generalColors = new Set(generalRaw.map((a) => a.color));
   let run = 0;
@@ -291,10 +294,38 @@ export async function buildOpening(args: {
   for (const p of drawnRoot) [p.trigger, ...drawable(p.answers)].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
   // Each group's pair: the opponent's move and your answer in one dark tint.
   const usedFamilies = new Set(drawnRoot.map((p) => COLORS.findIndex((c) => DARK[c] === p.color)));
+  // A numbered move after a group's answer says "and then you play this":
+  // only where it is your next move in at least half of the games after the
+  // previous arrow, the opponent's replies in between weighted by their games
+  // (Jonas, 2026-12-12: d5 as dark orange 2 after ...Bb4 came only after
+  // 6.Nxc6 bxc6 7.Bd3; after 5.Nxc6 bxc6 only 6.Bd3, 28%, is met by d5,
+  // 6.e5, 59%, by ...Qe7). The first move that fails ends the follow-ups.
+  const followUps = (from: MapNode | undefined, moves: Move[]): Move[] => {
+    let nodes: MapNode[] = from ? [from] : [];
+    const out: Move[] = [];
+    for (const m of moves) {
+      const total = nodes.reduce((t, n) => t + n.weight, 0);
+      const next: MapNode[] = [];
+      let w = 0;
+      for (const n of nodes) {
+        for (const c of n.children) {
+          const mine = c.node.mine ? c.node.children[0] : undefined;
+          if (!mine || keyOf(mine.move) !== keyOf(m)) continue;
+          w += c.node.weight;
+          next.push(mine.node);
+        }
+      }
+      if (total <= 0 || w / total < NEXT_SHARE) break;
+      out.push(m);
+      nodes = next;
+    }
+    return out;
+  };
   const answersOf = (d: (typeof draws)[number]) => {
-    const base = [...(d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : []), ...d.extra];
-    const later = laterGeneral.filter((m) => d.own.has(keyOf(m)) && !base.some((b) => keyOf(b) === keyOf(m)));
-    return drawable([...base, ...later]);
+    const replyDrawn = d.reply && !generalKeys.has(keyOf(d.reply)) ? [d.reply] : [];
+    const taken = new Set([...(d.reply ? [keyOf(d.reply)] : []), ...d.extra.map(keyOf)]);
+    const later = laterGeneral.filter((m) => d.own.has(keyOf(m)) && !taken.has(keyOf(m)));
+    return drawable([...replyDrawn, ...followUps(d.after, [...d.extra, ...later])]);
   };
   for (const d of draws) {
     // A move you play anyway is already on the Summary in a light colour.

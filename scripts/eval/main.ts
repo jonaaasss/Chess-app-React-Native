@@ -12,7 +12,8 @@ import { NodeStockfish } from './engine';
 import { TESTS } from './testset';
 import { runCombo, runOpeningMap, runVariations } from './pipelines';
 import { goldOpening } from './gold';
-import { THRESHOLDS, scoreOpening, type Criterion, type Scores } from './metrics';
+import { THRESHOLDS, scoreOpening, setMetricsEngine, type Criterion, type Scores } from './metrics';
+import { cloudThenPhone } from '../../src/planMaker';
 import { toImportJson } from './exporter';
 import { checkPgn, toLichessPgn } from './pgn';
 import type { GenOpening } from './spec';
@@ -139,6 +140,9 @@ async function score() {
   const compare = arg('--compare');
   const snap = new Snapshot(SNAPSHOT);
   installFetch(snap, has('--strict'));
+  // Stockfish for b14/b15, the generators' source (cloud, else Node).
+  const scoreEngine = new NodeStockfish(snap, has('--strict'));
+  setMetricsEngine(cloudThenPhone(() => scoreEngine.analyzeOnce));
   const gold = fs.existsSync(GOLD) ? readJson<GenOpening>(GOLD) : null;
   const rows: Scores[] = [];
   const generatedOpenings: GenOpening[] = [];
@@ -159,6 +163,8 @@ async function score() {
     if (o.problems.length) s.a.notes.unshift(...o.problems.slice(0, 4).map((p) => `generator: ${p.split('\n')[0]}`));
     rows.push(s);
   }
+  scoreEngine.stop();
+  setMetricsEngine(null);
   snap.save();
   const engineN = Number(arg('--engine-check') ?? 0);
   let engineLine = '';

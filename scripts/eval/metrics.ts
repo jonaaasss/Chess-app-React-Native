@@ -11,6 +11,14 @@ import { toImportJson } from './exporter';
 import { coverage, isObvious } from './coverage';
 import { checkPgn, toLichessPgn } from './pgn';
 import { moveIdea } from '../../src/moveIdeas';
+import { engineLinesFor, type EngineLines } from '../../src/planMaker';
+
+// Stockfish for b14/b15 (the same source as the generators: Lichess cloud,
+// else Node Stockfish), set by main.ts before scoring.
+let engine: EngineLines | null = null;
+export function setMetricsEngine(e: EngineLines | null): void {
+  engine = e;
+}
 
 export const THRESHOLDS = {
   a: { parse: 1, playable: 0.95, colourOrder: 0.9, duplicates: 1, sides: 1, pgn: 1 },
@@ -46,6 +54,10 @@ export interface Scores {
 const LIGHT = ['green', 'orange', 'red', 'blue'];
 const MIN_GAMES = 30;
 const GREEN_NEXT = 0.15;
+const FOLLOW_NEXT = 0.5; // b13
+const ALTERNATIVE = 0.15; // b13: an answer played right after the opponent's move this often is an alternative
+const MARGIN = 10; // b14: centipawns from Stockfish's best
+const NEED = 30; // b14: the plan move a reaction replaces is at least this much worse; b15: a rule's answer beats the most played move by this much
 
 const mean = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x !== null && !Number.isNaN(x));
@@ -447,7 +459,7 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
   const b7 = ratio(reactionBoards.filter((b) => depth(b.line ?? '') <= 2).length, reactionBoards.length);
   // b8 texts only contain moves you play: never "do not …".
   const b8 = ratio(allBoards.filter((b) => !/\b(do not|don't|never)\b/i.test(b.text)).length, allBoards.length);
-  const more = await rulesAndColours(o, notes);
+  const more = { ...(await rulesAndColours(o, notes)), ...(await followUpsAndSoundness(o, notes)) };
   const parts = { b1, b2: ratio(planOk, planAll), b3, b4, b5: ratio(keyOwn, keyAll), b6: ratio(supported, checks.length), b7, b8, ...more };
   const score = mean(Object.values(parts));
   return { score, pass: score === null ? null : score >= THRESHOLDS.b, parts, notes };
@@ -478,6 +490,184 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
 //    the move), else on the Summary when it can be played there; a later
 //    threat that can't be played on the Summary and links nowhere (Jonas
 //    draws !Bg5 with the pawn still on d2) is not counted.
+// b13–b15 (Jonas's second Scotch feedback, 2026-12-12).
+// b13 a numbered dark arrow of yours on the Summary is "and then you play
+//    this": your next move after the previous one in at least FOLLOW_NEXT of
+//    the games (the opponent's replies in between weighted by their games),
+//    or an alternative answer played right after the opponent's move in at
+//    least ALTERNATIVE of the games. The Scotch's dark orange d5 after ...Bb4
+//    (0%) and dark green d5 after ...bxc6 (6.Bd3 only, 21%) failed.
+// b14 a hidden reaction (Arrow.belongsTo) is right on its board: with the
+//    opponent's move played there, your answer is at most MARGIN from
+//    Stockfish's best and the plan move it replaces is at least NEED worse
+//    (or can't be played). !Ba3 => f6 on the Mieses board hung the queen.
+// b15 a rule of thumb is THE move: on its board the answer is the most played
+//    move, or Stockfish rates it at least NEED better than the most played
+//    one (!Qf3 => Re8 was one of five equal moves, played in 3%).
+async function followUpsAndSoundness(o: GenOpening, notes: string[]): Promise<Record<string, number | null>> {
+  const you = o.color;
+  const opp = you === 'w' ? 'b' : 'w';
+  const forYou = (cp: number) => (you === 'w' ? cp : -cp);
+  const read = async (st: GameState) => {
+    try {
+      return await fetchExplorer(fenOf(st), 'lichess');
+    } catch {
+      return null;
+    }
+  };
+  const total = (r: { moves: { games: number }[] }) => r.moves.reduce((x, m) => x + m.games, 0);
+  const play = (st: GameState, from: string, to: string): GameState | null => {
+    try {
+      return makeMove(st, from, to).next;
+    } catch {
+      return null;
+    }
+  };
+  async function values(st: GameState, keys: string[]): Promise<{ best: number; v: (number | null)[] } | null> {
+    if (!engine) return null;
+    const top = await engineLinesFor(engine, st);
+    if (!top || top.length === 0) return null;
+    const best = Math.max(...top.map((l) => forYou(l.cp)));
+    const v: (number | null)[] = [];
+    for (const key of keys) {
+      const hit = top.find((l) => `${l.from}${l.to}` === key);
+      if (hit) {
+        v.push(forYou(hit.cp));
+        continue;
+      }
+      const one = await engineLinesFor(engine, st, [key]);
+      const got = one?.find((l) => `${l.from}${l.to}` === key);
+      v.push(got ? forYou(got.cp) : null);
+    }
+    return { best, v };
+  }
+
+  // b13
+  let followOk = 0;
+  let followAll = 0;
+  for (const c of o.cards.filter((x) => x.mode === 'summary' || /^Summary/i.test(x.name)))
+    for (const b of c.boards) {
+      const st = stateOf(b);
+      if (!st) continue;
+      const families = new Map<string, GenArrow[]>();
+      for (const a of b.arrows) {
+        if (isThreat(a) || a.belongsTo || !a.color.startsWith('dark')) continue;
+        families.set(a.color, [...(families.get(a.color) ?? []), a]);
+      }
+      for (const [color, arrows] of families) {
+        // Whose arrow: the piece on its square, else the side of an earlier arrow ending there.
+        const side = new Map<GenArrow, 'w' | 'b'>();
+        for (const a of arrows) {
+          const p = st.pieces[a.from];
+          const prev = [...side.entries()].reverse().find(([x]) => x.to === a.from);
+          const sd = p ? (p[0] as 'w' | 'b') : prev?.[1];
+          if (sd) side.set(a, sd);
+        }
+        const oppArrow = arrows.find((a) => side.get(a) === opp);
+        const owns = arrows.filter((a) => side.get(a) === you);
+        if (!oppArrow || owns.length < 2) continue;
+        const base: GameState = st.turn === opp ? st : { ...st, turn: opp, enPassant: null };
+        const afterOpp = play(base, oppArrow.from, oppArrow.to);
+        if (!afterOpp) continue;
+        const resOpp = await read(afterOpp);
+        let nodes: GameState[] = [];
+        const first = play(afterOpp, owns[0].from, owns[0].to);
+        if (first) nodes = [first];
+        for (const a of owns.slice(1)) {
+          const key = `${a.from}${a.to}`;
+          followAll += 1;
+          const direct = resOpp && total(resOpp) ? gamesOf(resOpp, afterOpp, key) / total(resOpp) : 0;
+          if (direct >= ALTERNATIVE) {
+            followOk += 1;
+            continue;
+          }
+          // Your next move after the previous arrow, over the opponent's replies.
+          let acc = 0;
+          let wsum = 0;
+          const next: GameState[] = [];
+          for (const n of nodes) {
+            const res = await read(n);
+            if (!res) continue;
+            for (const m of res.moves.filter((x) => x.games >= MIN_GAMES).slice(0, 6)) {
+              const mv = moveForSan(n, m.san);
+              const q = mv ? play(n, mv.from, mv.to) : null;
+              if (!q) continue;
+              const r2 = await read(q);
+              wsum += m.games;
+              if (!r2 || !total(r2)) continue;
+              const share = gamesOf(r2, q, key) / total(r2);
+              acc += m.games * share;
+              const after = share > 0 ? play(q, a.from, a.to) : null;
+              if (after) next.push(after);
+            }
+          }
+          const share = wsum ? acc / wsum : 0;
+          if (share >= FOLLOW_NEXT) {
+            followOk += 1;
+            nodes = next.slice(0, 3);
+          } else {
+            if (notes.length < 16) notes.push(`numbered dark ${a.from}-${a.to} (${color}) is not your next move: ${Math.round(share * 100)}% of the games`);
+            nodes = next.slice(0, 3);
+          }
+        }
+      }
+    }
+
+  // b14
+  let soundOk = 0;
+  let soundAll = 0;
+  for (const c of o.cards)
+    for (const [bi, b] of c.boards.entries()) {
+      const hidden = b.arrows.filter((a) => a.belongsTo);
+      if (hidden.length === 0 || !engine) continue;
+      const st = stateOf(b);
+      if (!st) continue;
+      const base: GameState = st.turn === opp ? st : { ...st, turn: opp, enPassant: null };
+      for (let i = 0; i + 1 < hidden.length; i += 2) {
+        const [trig, ans] = [hidden[i], hidden[i + 1]];
+        const after = play(base, trig.from, trig.to);
+        if (!after) continue;
+        const plan = trig.belongsTo!;
+        const planLegal = after.pieces[plan.slice(0, 2)]?.[0] === you && legalMovesFrom(after, plan.slice(0, 2)).includes(plan.slice(2, 4));
+        const vals = await values(after, [`${ans.from}${ans.to}`, ...(planLegal ? [plan] : [])]);
+        if (!vals) continue;
+        soundAll += 1;
+        const [va, vp] = vals.v;
+        const ok = va !== null && va >= vals.best - MARGIN && (!planLegal || vp === null || vp <= va - NEED);
+        if (ok) soundOk += 1;
+        else if (notes.length < 16)
+          notes.push(`hidden reaction not right on its board: ${c.name} board ${bi + 1} ${trig.from}-${trig.to} => ${ans.from}-${ans.to} (answer ${va === null ? '?' : ((vals.best - va) / 100).toFixed(1)} from best${planLegal && vp !== null && va !== null ? `, plan move ${((va - vp) / 100).toFixed(1)} worse` : ''})`);
+      }
+    }
+
+  // b15
+  let ruleOk = 0;
+  let ruleAll = 0;
+  for (const c of o.cards.filter((x) => /^Rules of thumb/i.test(x.name)))
+    for (const [bi, b] of c.boards.entries()) {
+      const r = ruleOf(b, you);
+      if (!r || !r.answer) continue;
+      const res = await read(r.after);
+      const most = res?.moves[0];
+      const mv = most ? moveForSan(r.after, most.san) : null;
+      if (!mv) continue;
+      const ansKey = `${r.answer.from}${r.answer.to}`;
+      const mostKey = `${mv.from}${mv.to}`;
+      if (mostKey === ansKey) {
+        ruleAll += 1;
+        ruleOk += 1;
+        continue;
+      }
+      const vals = await values(r.after, [ansKey, mostKey]);
+      if (!vals) continue;
+      ruleAll += 1;
+      const [va, vm] = vals.v;
+      if (va !== null && vm !== null && va >= vm + NEED) ruleOk += 1;
+      else if (notes.length < 16) notes.push(`rule is one of several moves: ${c.name} board ${bi + 1} !${r.trigger} => ${r.answerSan} (most played ${most!.san}${va !== null && vm !== null ? `, ${((va - vm) / 100).toFixed(1)} pawn` : ''})`);
+    }
+  return { b13: ratio(followOk, followAll), b14: ratio(soundOk, soundAll), b15: ratio(ruleOk, ruleAll) };
+}
+
 async function rulesAndColours(o: GenOpening, notes: string[]): Promise<Record<string, number | null>> {
   const opp = o.color === 'w' ? 'b' : 'w';
   const read = async (st: GameState) => {

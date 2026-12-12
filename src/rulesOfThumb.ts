@@ -218,6 +218,10 @@ export async function findRulesOfThumb(
 //    (Jonas's own !Bg5 => h6: ...h6 also comes early to keep the bishop
 //    out, but far more often right after !Bg5); and in at least `minGames`
 //    games after this move.
+// 6. It is THE move, not one of several (Jonas, Scotch feedback: "what does
+//    Re8 do against !Bxf6?" — h6, Re8, Be6 and Rb8 were all 0.00 there and
+//    players chose Be7, Bd6 or h6): on the board the answer is the most
+//    played move, or at least `distinct` better than it by Stockfish.
 export interface StockfishRuleOptions {
   minGames: number;
   minLocalShare: number;
@@ -229,9 +233,10 @@ export interface StockfishRuleOptions {
   afterOthers: number; // the opponent's other moves compared with (step 5)
   minAfterShare: number;
   minLift: number;
+  distinct: number; // centipawns (step 6)
 }
 
-export const DEFAULT_STOCKFISH_RULE_OPTIONS: StockfishRuleOptions = { minGames: 30, minLocalShare: 0.02, perTrigger: 4, siblings: 2, margin: 10, maxTriggers: 24, max: 8, afterOthers: 5, minAfterShare: 0.5, minLift: 2 };
+export const DEFAULT_STOCKFISH_RULE_OPTIONS: StockfishRuleOptions = { minGames: 30, minLocalShare: 0.02, perTrigger: 4, siblings: 2, margin: 10, maxTriggers: 24, max: 8, afterOthers: 5, minAfterShare: 0.5, minLift: 2, distinct: 30 };
 
 export interface StockfishRule extends RuleOfThumb {
   condition?: string; // "when your knight is on d4"
@@ -241,6 +246,7 @@ export interface StockfishRule extends RuleOfThumb {
   played: number; // share of the games with the answer, over the positions checked
   afterShare: number; // of the games with the answer right after an opponent move there, the share after this one
   lift: number; // how many times as often the answer is played after this move as after the others (Infinity: never after them)
+  mostPlayed?: { san: string; cp: number }; // on the board, when the answer is not the most played move: that move and how much better the answer is
 }
 
 const PIECE_NAME: Record<string, string> = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
@@ -338,6 +344,15 @@ export async function findStockfishRules(
     const one = await engineLinesFor(engine, st, [`${key}${promotion ? promotion.toLowerCase() : ''}`]);
     const got = one?.find((l) => `${l.from}${l.to}` === key);
     return !!got && forYou(got.cp) >= best - opts.margin;
+  }
+  // The value of a move for you, from the top lines or one search.
+  async function valueOf(st: GameState, key: string, promotion?: string): Promise<number | null> {
+    const top = await engineLinesFor(engine, st);
+    const hit = top?.find((l) => `${l.from}${l.to}` === key);
+    if (hit) return forYou(hit.cp);
+    const one = await engineLinesFor(engine, st, [`${key}${promotion ? promotion.toLowerCase() : ''}`]);
+    const got = one?.find((l) => `${l.from}${l.to}` === key);
+    return got ? forYou(got.cp) : null;
   }
   const canPlay = (st: GameState, from: string, to: string, piece: string | undefined) =>
     !!piece && st.pieces[from] === piece && legalMovesFrom(st, from).includes(to);
@@ -488,6 +503,16 @@ export async function findStockfishRules(
       const rateOthers = (afterAny - afterThis) / Math.max(1, totalOthers);
       const lift = rateOthers > 0 ? rateThis / rateOthers : totalOthers > 0 ? Infinity : 0;
       if (afterThis < opts.minGames || (afterThis < opts.minAfterShare * afterAny && lift < opts.minLift)) continue;
+      // The move to play, not one of several (step 6).
+      let mostPlayed: { san: string; cp: number } | undefined;
+      const resHead = await read(fenOf(head.after));
+      const mostMv = resHead?.moves[0] ? moveForSan(head.after, resHead.moves[0].san) : null;
+      if (mostMv && `${mostMv.from}${mostMv.to}` !== c.key) {
+        const vAns = await valueOf(head.after, c.key, c.promotion);
+        const vMost = await valueOf(head.after, `${mostMv.from}${mostMv.to}`, mostMv.promotion);
+        if (vAns === null || vMost === null || vAns < vMost + opts.distinct) continue;
+        mostPlayed = { san: resHead!.moves[0].san, cp: vAns - vMost };
+      }
       const castles = c.piece[1] === 'K' && Math.abs(c.to.charCodeAt(0) - c.from.charCodeAt(0)) === 2;
       const condition = t.occ.some((o) => o.after.pieces[c.from] !== c.piece)
         ? castles
@@ -519,7 +544,8 @@ export async function findStockfishRules(
         ...(notAfter ? { notAfter } : {}),
         played: games / Math.max(1, total),
         afterShare: afterThis / Math.max(1, afterAny),
-        lift
+        lift,
+        ...(mostPlayed ? { mostPlayed } : {})
       });
       break;
     }
@@ -552,6 +578,9 @@ export function stockfishRuleText(r: StockfishRule, source: string): string {
         ? `where ${r.answer.san} comes at that point, it comes right after !${r.trigger.san} in ${Math.round(r.afterShare * 100)}% of the games.`
         : `right after !${r.trigger.san} it is played ${Math.round(r.lift)} times as often as after the opponent's other moves there.`
     }`,
+    r.mostPlayed ? `Most players choose ${r.mostPlayed.san} here; Stockfish rates ${r.answer.san} ${(r.mostPlayed.cp / 100).toFixed(1)} pawn better.` : '',
     `Source: ${source} and Stockfish`
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }

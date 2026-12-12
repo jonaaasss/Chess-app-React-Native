@@ -503,6 +503,13 @@ function StudySessionOverlay({
     }
   }
 
+  // A card gone through to its end from a Summary link (the whole card, not
+  // a link to one of its boards) leaves the rest of this session: it was
+  // just studied (Jonas, 2026-12-12). It does not count as wrong.
+  function linkedCardDone(cardId: string) {
+    setQueue((q) => q.filter((it, i) => i <= index || it.cardId !== cardId));
+  }
+
   function handleRestart() {
     wrongThisRoundRef.current = [];
     firstRoundWrong.current = null;
@@ -832,6 +839,7 @@ function StudySessionOverlay({
               guideTargets={item?.guide ? guideTargets : undefined}
               onGuideEvent={item?.guide ? handleGuideEvent : undefined}
               onCardSaved={item?.guide ? undefined : setCard}
+              onLinkedCardDone={item?.guide ? undefined : linkedCardDone}
             />
           </View>
         ) : previewing ? (

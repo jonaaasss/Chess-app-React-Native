@@ -34,7 +34,7 @@ import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { evalText, lineCp, pickOwnMove, scoreFor, uciOf } from './ownMove';
 import { fetchCloudEval } from './lichessCloudEval';
-import { ideasLine, planIdeas } from './moveIdeas';
+import { ideasLine, moveIdea, planIdeas } from './moveIdeas';
 import { obviousAnswer, threatReason } from './planGenerator';
 import type { Arrow, ArrowColor, PromotionPiece } from './types';
 
@@ -46,6 +46,10 @@ export interface MakePlanOptions {
   minGames: number; // positions with fewer games are not explored further
   maxRequests: number; // explorer positions per pass
 }
+
+// A reaction replaces a plan move only when that plan move is at least this
+// much worse than the reaction after the opponent's move (centipawns).
+const REACTION_NEED = 30;
 
 export const MAKE_PLAN_OPTIONS: MakePlanOptions = { depth: 4, minShare: 0.05, reactionShare: 0.1, margin: 10, minGames: 30, maxRequests: 220 };
 
@@ -419,16 +423,25 @@ export async function makePlan(
     owner: string;
     color: ArrowColor;
     obvious: string | null; // a recapture the shield shows, a free piece: never drawn
+    found: GameState; // the heaviest position where it comes: after the opponent's move, you to move
+    why?: string; // what the opponent's move does on this board ("Ba3 attacks the queen on e7")
   };
   const pairs: Pair[] = [];
   for (const [n, at] of turnsAt) {
     const plan = planAt.get(n);
     if (!plan) continue;
     const reach = sum(at);
+    // A reaction is what you play instead of the plan move: only lines where
+    // the plan move can still be played count (Jonas, 2026-12-12: !Ba3 =>
+    // f6 came from games where ...d6, the plan move, was already played).
+    const planPlayable = (x: At) => {
+      const st = x.leaf.seq[x.i].before;
+      return st.pieces[plan.from]?.[0] === yourColor && legalMovesFrom(st, plan.from).includes(plan.to);
+    };
     const byTrigger = new Map<string, At[]>();
     for (const x of at) {
       const prev = x.i > 0 ? x.leaf.seq[x.i - 1] : undefined;
-      if (!prev || prev.own) continue;
+      if (!prev || prev.own || !planPlayable(x)) continue;
       byTrigger.set(prev.occ.key, [...(byTrigger.get(prev.occ.key) ?? []), x]);
     }
     for (const list of byTrigger.values()) {
@@ -436,12 +449,16 @@ export async function makePlan(
       if (w / reach < opts.reactionShare) continue;
       const inPlan = sum(list.filter((x) => isPlan(x.leaf.seq[x.i].occ.key)));
       if (inPlan / w >= 0.5) continue;
-      const answers = new Map<string, { item: SeqItem; prev: SeqItem; w: number }>();
+      const answers = new Map<string, { item: SeqItem; prev: SeqItem; w: number; found: GameState; foundW: number }>();
       for (const x of list) {
         const item = x.leaf.seq[x.i];
         if (isPlan(item.occ.key)) continue;
-        const e = answers.get(item.occ.key) ?? { item, prev: x.leaf.seq[x.i - 1], w: 0 };
+        const e = answers.get(item.occ.key) ?? { item, prev: x.leaf.seq[x.i - 1], w: 0, found: item.before, foundW: 0 };
         e.w += x.leaf.weight;
+        if (x.leaf.weight > e.foundW) {
+          e.found = item.before;
+          e.foundW = x.leaf.weight;
+        }
         answers.set(item.occ.key, e);
       }
       const top = [...answers.values()].sort((a, b) => b.w - a.w)[0];
@@ -457,7 +474,8 @@ export async function makePlan(
         reason: threatReason(top.prev, yourColor) ?? '',
         owner: plan.key,
         color: DARK[plan.color],
-        obvious: obviousAnswer(top.prev, top.item, yourColor)
+        obvious: obviousAnswer(top.prev, top.item, yourColor),
+        found: top.found
       });
     }
   }
@@ -545,6 +563,57 @@ export async function makePlan(
       if (r) anyTime.set(p, r);
     }
   }
+  // Jonas (2026-12-12, "!Ba3 => f6 hangs my queen"): a reaction is drawn
+  // only when Stockfish agrees, where it comes (its heaviest position) and on
+  // this board, whose move order can differ (f6 came from games with ...d6
+  // already played; on the board the queen on e7 was still open to Ba3).
+  // With the opponent's move played, your answer is at most `margin` from
+  // the best move, and the plan move it replaces is at least REACTION_NEED
+  // worse than the answer (or can't be played): otherwise the plan move does
+  // just as well and no reaction is needed (!Nc3 => Be6 instead of Rb8).
+  const sanOf = (st: GameState, m: { from: string; to: string; promotion?: PromotionPiece }) => {
+    try {
+      return makeMove(st, m.from, m.to, m.promotion).san;
+    } catch {
+      return `${m.from}${m.to}`;
+    }
+  };
+  async function valueOf(st: GameState, m: { from: string; to: string; promotion?: PromotionPiece }, top: EngineMove[]): Promise<number | null> {
+    const key = `${m.from}${m.to}`;
+    const hit = top.find((l) => `${l.from}${l.to}` === key);
+    if (hit) return forYou(hit.cp);
+    if (!engine) return null;
+    const one = await engineLinesFor(engine, st, [`${key}${m.promotion ? m.promotion.toLowerCase() : ''}`]);
+    const got = one?.find((l) => `${l.from}${l.to}` === key);
+    return got ? forYou(got.cp) : null;
+  }
+  async function reactionCheck(p: Pair): Promise<string | null> {
+    if (!engine || !usedEngine) return 'not drawn: needs Stockfish to check it';
+    const plan = planAt.get(p.n);
+    if (!plan) return 'not drawn: no plan move at that turn';
+    const base: GameState = start.turn === opp ? start : { ...start, turn: opp, enPassant: null };
+    let onBoard: GameState;
+    try {
+      onBoard = makeMove(base, p.trigger.from, p.trigger.to, p.trigger.promotion).next;
+    } catch {
+      return 'not drawn: it cannot be played on this board yet';
+    }
+    const places: [GameState, string][] = [[p.found, 'where it comes'], [onBoard, 'on this board']];
+    for (const [st, where] of places) {
+      if (cancelled?.()) return 'cancelled';
+      const top = await engineLinesFor(engine, st);
+      if (!top || top.length === 0) return 'not drawn: no answer from Stockfish';
+      const best = Math.max(...top.map((l) => forYou(l.cp)));
+      const ans = await valueOf(st, p.answer, top);
+      if (ans === null || ans < best - opts.margin) return `not drawn: Stockfish plays ${sanOf(st, top[0])} ${where}${ans === null ? '' : ` (${p.answer.san} ${((best - ans) / 100).toFixed(1)} pawn worse)`}`;
+      const planLegal = st.pieces[plan.from]?.[0] === yourColor && legalMovesFrom(st, plan.from).includes(plan.to);
+      if (!planLegal) continue;
+      const pv = await valueOf(st, plan, top);
+      if (pv !== null && pv > ans - REACTION_NEED) return `not drawn: ${plan.san} does about as well ${where}`;
+    }
+    p.why = moveIdea(base, p.trigger, opp) ?? undefined;
+    return null;
+  }
   const piecesHere = (p: Pair) => !!p.trigPiece && start.pieces[p.trigger.from] === p.trigPiece && !!p.ansPiece && start.pieces[p.answer.from] === p.ansPiece;
 
   for (const p of pairs) {
@@ -563,6 +632,15 @@ export async function makePlan(
     if (!playableHere(p)) {
       skipped.set(p, 'not drawn: it cannot be played on this board yet');
       continue;
+    }
+    const same0 = [...drawn].find((q) => q.owner === p.owner && (q.trigger.key === p.trigger.key || q.answer.key === p.answer.key));
+    if (!same0) {
+      const bad = await reactionCheck(p);
+      if (cancelled?.()) return empty('Cancelled.');
+      if (bad) {
+        skipped.set(p, bad);
+        continue;
+      }
     }
     const same = [...drawn].find((q) => q.owner === p.owner && (q.trigger.key === p.trigger.key || q.answer.key === p.answer.key));
     if (same) {
@@ -638,7 +716,7 @@ export async function makePlan(
     });
   }
 
-  const keyReactions = pairs.filter((p) => drawn.has(p)).map((p) => `!${p.trigger.san} => ${p.answer.san}`);
+  const keyReactions = pairs.filter((p) => drawn.has(p)).map((p) => `!${p.trigger.san} => ${p.answer.san}${p.why ? ` (${p.why})` : ''}`);
   const moveOf = (o: Occ) => ({ from: o.from, to: o.to, ...(o.promotion ? { promotion: o.promotion } : {}), san: o.san });
   const anyTimeOut: MadePlanAnyTime[] = [...anyTime].map(([p, r]) => ({
     trigger: moveOf(p.trigger),
