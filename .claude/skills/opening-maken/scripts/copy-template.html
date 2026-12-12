@@ -1,0 +1,139 @@
+<title>{{TITLE}}</title>
+<meta name="claude:search" content="A study handout for one chess opening: the Summary position drawn on a board with its plan arrows, the list of cards, and two panels with text to copy, a PGN for a Lichess study and an import text for a flashcard app. Looks like a scoresheet clipped next to a chessboard.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a study handout for one player
+   IDEA a scoresheet clipped to a board: the Summary position as the picture, the two texts to copy as the sheet
+   PICTURE the Summary board with its plan and reaction arrows, as in the app
+   COLOUR white ground, board greens, near-black ink, one green accent
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT laptop: board left, title, cards and threats right, copy panels below side by side; phone: title, board, panels stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1512);--ink:light-dark(#101814,#eef3ef);--dim:light-dark(#4b5a52,#9fb0a6);--panel:light-dark(#f1f5ef,#18221d);--line:light-dark(#d6dfd6,#2b3a32);--accent:light-dark(#15803d,#4ade80);--onacc:light-dark(#ffffff,#08130c);--sqL:#e9edcc;--sqD:#6a9455}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.top{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.top{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+h1{font:800 clamp(32px,5vw,48px)/1.05 "Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+h2{font:700 22px/1.2 "Red Hat Display",system-ui,sans-serif;margin:0}
+.lead{color:var(--dim);margin:0 0 20px;max-width:60ch}
+.board{aspect-ratio:1;width:100%;max-width:560px;border-radius:6px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
+.board svg{display:block;width:100%;height:100%}
+.cap{font-size:14px;color:var(--dim);margin:10px 0 0}
+.list{list-style:none;margin:0 0 20px;padding:0;border-top:1px solid var(--line)}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list b{font-weight:600}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:0;list-style:none}
+.chips li{border:1px solid var(--line);border-radius:18px;padding:6px 12px;font-size:15px;white-space:nowrap}
+.chips em{font-style:normal;font-weight:600;color:#7A3FC7}
+.k{font-size:14px;color:var(--dim);margin:0 0 8px}
+.panels{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.panels{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel p{margin:0;color:var(--dim);font-size:15px}
+pre{margin:0;max-height:300px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+button{font:600 16px/1 "Red Hat Text",system-ui,sans-serif;height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--accent);background:var(--accent);color:var(--onacc);cursor:pointer}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button.done{background:transparent;color:var(--accent)}
+.small{font-size:13px;color:var(--dim);margin:16px 0 0}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!--PIECES-->
+</defs></svg>
+<main>
+<section class="band"><div class="wrap top">
+  <div>
+    <div class="board" id="board" role="img" aria-label="{{ALT}}"></div>
+    <p class="cap">{{CAP}}</p>
+  </div>
+  <div>
+    <h1>{{H1}}</h1>
+    <p class="lead">Volledig met code gemaakt uit de Lichess-explorer (2200–2500) en Stockfish als scheidsrechter, zonder AI. Kopieer de PGN voor een Lichess-studie of de importtekst voor de app.</p>
+    <p class="k">Kaarten</p>
+    <ul class="list" id="cards"></ul>
+    <p class="k">Dreigingen op de Summary</p>
+    <ul class="chips" id="threats"></ul>
+  </div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap panels">
+  <div class="panel">
+    <div class="head"><h2>PGN voor Lichess</h2><button id="copyPgn" type="button">Kopieer PGN</button></div>
+    <p id="pgnInfo"></p>
+    <pre id="pgn"></pre>
+  </div>
+  <div class="panel">
+    <div class="head"><h2>Importtekst voor de app</h2><button id="copyJson" type="button">Kopieer importtekst</button></div>
+    <p>{{NOTE}}</p>
+    <pre id="json"></pre>
+  </div>
+</div>
+<p class="small wrap">Stukken: cburnett-set (Colin M.L. Burnett, CC BY-SA 3.0), dezelfde als in de app.</p>
+</section>
+</main>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const COLORS = {green:'#7CDB8A',darkGreen:'#2F9E44',orange:'#F5B266',darkOrange:'#D9730D',red:'#F27C7C',darkRed:'#C92A2A',blue:'#7EB8F2',darkBlue:'#1C64C8'};
+const S = 100;
+const sqOk = (s) => /^[a-h][1-8]$/.test(s);
+const F = !!D.flip;
+const xy = (sq) => { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return F ? [(7 - f) * S, r * S] : [f * S, (7 - r) * S]; };
+function arrow(a, off) {
+  let [x1, y1] = xy(a.from), [x2, y2] = xy(a.to);
+  x1 += S / 2; y1 += S / 2; x2 += S / 2; y2 += S / 2;
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy * off, ny = ux * off;
+  x1 += nx + ux * 22; y1 += ny + uy * 22; x2 += nx; y2 += ny;
+  const hx = x2 - ux * 34, hy = y2 - uy * 34, w = 22, col = COLORS[a.color] || '#7CDB8A';
+  const head = `${x2},${y2} ${hx - uy * w},${hy + ux * w} ${hx + uy * w},${hy - ux * w}`;
+  let o = '';
+  if (a.opp) o += `<line x1="${x1}" y1="${y1}" x2="${hx}" y2="${hy}" stroke="#fff" stroke-opacity=".7" stroke-width="20"/><polygon points="${head}" fill="#fff" fill-opacity=".7" stroke="#fff" stroke-opacity=".7" stroke-width="8" stroke-linejoin="round"/>`;
+  return o + `<line x1="${x1}" y1="${y1}" x2="${hx}" y2="${hy}" stroke="${col}" stroke-width="14" stroke-linecap="${a.opp ? 'butt' : 'round'}"${a.opp ? ' stroke-dasharray="26 14"' : ''} opacity=".92"/><polygon points="${head}" fill="${col}" opacity=".92"/>`;
+}
+let s = `<svg viewBox="0 0 ${8 * S} ${8 * S}">`;
+for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
+  const [x, y] = xy(String.fromCharCode(97 + f) + (r + 1));
+  s += `<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="${(f + r) % 2 ? 'var(--sqL)' : 'var(--sqD)'}"/>`;
+}
+for (let i = 0; i < 8; i++) {
+  s += `<text x="${i * S + S - 6}" y="${8 * S - 6}" font-size="16" text-anchor="end" fill="${i % 2 ? 'var(--sqD)' : 'var(--sqL)'}" font-weight="600">${String.fromCharCode(F ? 104 - i : 97 + i)}</text>`;
+  s += `<text x="5" y="${i * S + 18}" font-size="16" fill="${i % 2 ? 'var(--sqL)' : 'var(--sqD)'}" font-weight="600">${F ? i + 1 : 8 - i}</text>`;
+}
+for (const [sq, p] of Object.entries(D.pieces)) if (p && sqOk(sq) && /^[wb][KQRBNP]$/.test(p)) { const [x, y] = xy(sq); s += `<use href="#p${p}" x="${x}" y="${y}" width="${S}" height="${S}"/>`; }
+const same = {};
+D.arrows.filter((a) => sqOk(a.from) && sqOk(a.to)).forEach((a) => { const k = [a.from, a.to].sort().join(); (same[k] = same[k] || []).push(a); });
+for (const grp of Object.values(same)) grp.forEach((a, i) => { s += arrow(a, (i - (grp.length - 1) / 2) * 22); });
+document.getElementById('board').innerHTML = s + '</svg>';
+const li = (html) => { const e = document.createElement('li'); e.innerHTML = html; return e; };
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const cards = document.getElementById('cards');
+for (const c of D.cards) cards.append(li(`<b>${esc(c.name)}</b><span class="num">${c.boards} ${c.boards === 1 ? 'bord' : 'borden'}</span>`));
+const th = document.getElementById('threats');
+for (const t of D.threats) th.append(li(`<em>${esc(t.t)}</em> ${esc(t.rule.replace(' => ', ' → '))}`));
+document.getElementById('pgn').textContent = D.pgn;
+document.getElementById('json').textContent = D.json;
+document.getElementById('pgnInfo').textContent = `${D.games} hoofdstukken: per bord één, plus elke dreiging en de verborgen reacties apart. Lichess: Studie → nieuw hoofdstuk → PGN.`;
+function copy(id, text, label) {
+  const b = document.getElementById(id);
+  b.addEventListener('click', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      try { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { ok = false; }
+    }
+    b.textContent = ok ? 'Gekopieerd' : 'Selecteer de tekst hieronder';
+    b.classList.toggle('done', ok);
+    setTimeout(() => { b.textContent = label; b.classList.remove('done'); }, 2500);
+  });
+}
+copy('copyPgn', D.pgn, 'Kopieer PGN');
+copy('copyJson', D.json, 'Kopieer importtekst');
+}
+</script>
