@@ -3,7 +3,8 @@
 // everything empty removes the note; Cancel (and the back button) leave it
 // untouched, same rules the old single text dialog had.
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { cleanArrowNotes } from '../arrowNotes';
@@ -100,7 +101,7 @@ function ArrowNotesOverlay({
                 numberOfLines={1}
               />
               <Svg width={16} height={16} viewBox="0 0 24 24">
-                <Path d={linkOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} stroke={colors.textDim} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <Path d={linkOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} stroke={colors.textSecondary} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </Svg>
             </Pressable>
             {linkOpen && (
@@ -131,7 +132,7 @@ function ArrowNotesOverlay({
                     {linkedBoards.find((b) => b.id === boardId)?.label ?? 'Whole card'}
                   </Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24">
-                    <Path d={boardOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} stroke={colors.textDim} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                    <Path d={boardOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} stroke={colors.textSecondary} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                   </Svg>
                 </Pressable>
                 {boardOpen && (
@@ -167,7 +168,7 @@ function ArrowNotesOverlay({
           onChangeText={setReason}
           multiline
           placeholder="Why this move? Why not another? When not to play it?"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.textSecondary}
         />
 
         <Text style={styles.label}>Follow-up plan</Text>
@@ -177,7 +178,7 @@ function ArrowNotesOverlay({
           onChangeText={setNext}
           multiline
           placeholder="What's the follow-up plan?"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.textSecondary}
         />
 
         <Text style={styles.label}>If…</Text>
@@ -189,7 +190,7 @@ function ArrowNotesOverlay({
                 value={r.trigger}
                 onChangeText={(trigger) => updateResponse(i, { trigger })}
                 placeholder="Nf6, or a condition, e.g. bishop sees h3"
-                placeholderTextColor={colors.textDim}
+                placeholderTextColor={colors.textSecondary}
                 autoCapitalize="none"
               />
               <CloseCircleButton onPress={() => setResponses((prev) => prev.filter((_, idx) => idx !== i))} />
@@ -200,7 +201,7 @@ function ArrowNotesOverlay({
               onChangeText={(text) => updateResponse(i, { text })}
               multiline
               placeholder="What do you do?"
-              placeholderTextColor={colors.textDim}
+              placeholderTextColor={colors.textSecondary}
             />
             <View style={styles.kindToggle}>
               {(['reaction', 'exception'] as const).map((kind) => (
@@ -243,7 +244,7 @@ export function openArrowNotesDialog(
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.bg },
   subjectRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 4 },
-  subjectText: { color: colors.text, ...type.h2 },
+  subjectText: { color: colors.textPrimary, ...type.h2 },
   linkList: { gap: 6, marginTop: 6 },
   linkOption: {
     minHeight: 48,
@@ -252,13 +253,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2
+    backgroundColor: colors.control
   },
-  linkOptionActive: { borderColor: colors.primary, backgroundColor: colors.panel },
+  linkOptionActive: { borderColor: colors.primary, backgroundColor: colors.surface },
   linkOptionText: { color: colors.textSecondary, fontSize: 14 },
-  linkOptionTextActive: { color: colors.text, fontWeight: '700' },
+  linkOptionTextActive: { color: colors.textPrimary, fontWeight: '700' },
   threatRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, marginTop: 4 },
-  threatTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  threatTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   select: {
     minHeight: 48,
     flexDirection: 'row',
@@ -268,10 +269,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2
+    backgroundColor: colors.control
   },
-  selectText: { flex: 1, color: colors.text, fontSize: 15 },
-  threatHint: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+  selectText: { flex: 1, color: colors.textPrimary, fontSize: 15 },
+  threatHint: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -282,8 +283,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border
   },
   headerCancel: { minHeight: 48, minWidth: 64, justifyContent: 'center' },
-  headerCancelText: { color: colors.textDim, ...type.body },
-  title: { color: colors.text, ...type.h2 },
+  headerCancelText: { color: colors.textSecondary, ...type.body },
+  title: { color: colors.textPrimary, ...type.h2 },
   headerSave: {
     minHeight: 48,
     minWidth: 84,
@@ -295,13 +296,13 @@ const styles = StyleSheet.create({
   },
   headerSaveText: { color: colors.onPrimary, ...type.bodyStrong },
   content: { padding: 16, paddingBottom: 48, gap: 8 },
-  label: { color: colors.textDim, fontSize: 12.5, marginTop: 10 },
+  label: { color: colors.textSecondary, fontSize: 12.5, marginTop: 10 },
   input: {
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
-    color: colors.text,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
@@ -310,7 +311,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top'
   },
   responseCard: {
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -326,13 +327,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8
   },
   kindBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  kindBtnText: { color: colors.textDim, fontSize: 12.5, fontWeight: '600', textAlign: 'center' },
+  kindBtnText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '600', textAlign: 'center' },
   kindBtnTextActive: { color: colors.onPrimary },
   addBtn: {
     alignSelf: 'flex-start',
@@ -344,5 +345,5 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: colors.border
   },
-  addBtnText: { color: colors.textDim, fontSize: 14 }
+  addBtnText: { color: colors.textSecondary, fontSize: 14 }
 });

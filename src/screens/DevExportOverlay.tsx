@@ -2,7 +2,8 @@
 // pick a repertoire and shows its content as plain, selectable text so it
 // can be long-pressed and copied out of the app.
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, View, StyleSheet } from 'react-native';
+import { ScrollView, View, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { buildRepertoireExportText } from '../devExport';
 import { getRepertoires } from '../storage';
@@ -62,15 +63,15 @@ export function openDevExportDialog(): Promise<void> {
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.bg, padding: 16 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 14 },
-  title: { color: colors.text, ...type.h1 },
-  hint: { color: colors.textDim, ...type.caption, marginBottom: 10 },
+  title: { color: colors.textPrimary, ...type.h1 },
+  hint: { color: colors.textSecondary, ...type.caption, marginBottom: 10 },
   textBox: {
     flex: 1,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 12
   },
-  text: { color: colors.text, fontSize: 13, fontFamily: 'monospace', lineHeight: 19 }
+  text: { color: colors.textPrimary, fontSize: 13, fontFamily: 'monospace', lineHeight: 19 }
 });

@@ -5,7 +5,8 @@
 // (the badge turns light), another tap hides them again. Used in the board
 // editor and in Study; the reactions are never drawn by you.
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import { Text } from './AppText';
 import { flipIndex, squareIndex } from '../chess';
 import type { Arrow } from '../types';
 

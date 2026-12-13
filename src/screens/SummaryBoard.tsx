@@ -92,7 +92,7 @@ export function ArrowLinkNoteBadges({
                 accessibilityLabel="Open linked card"
                 style={[styles.badge, styles.linkBadge, { left: linkAt.x - BADGE / 2, top: linkAt.y - BADGE / 2 }]}
               >
-                <LinkIcon size={16} color={colors.text} />
+                <LinkIcon size={16} color={colors.textPrimary} />
               </Pressable>
             )}
             {note && (
@@ -150,6 +150,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1
   },
-  linkBadge: { backgroundColor: colors.panel, borderColor: colors.text },
+  linkBadge: { backgroundColor: colors.surface, borderColor: colors.textPrimary },
   noteBadge: { backgroundColor: colors.gold, borderColor: colors.gold }
 });

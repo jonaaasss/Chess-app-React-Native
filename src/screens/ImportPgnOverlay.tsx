@@ -5,7 +5,8 @@
 // arrow is valid; otherwise the problem is shown right under the field and
 // nothing is created. Cancel (and the back button) ask before throwing away text.
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmDialog, showOverlay, useOverlayBack } from '../overlay';
 import { parseOpeningImport, type ParsedImport } from '../importOpening';
@@ -64,7 +65,7 @@ function ImportPgnOverlay({ close }: { close: (result: ImportPgnResult | null) =
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="Paste here…"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.textSecondary}
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
@@ -89,8 +90,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border
   },
   headerCancel: { minHeight: 48, minWidth: 64, justifyContent: 'center' },
-  headerCancelText: { color: colors.textDim, ...type.body },
-  title: { color: colors.text, ...type.h2 },
+  headerCancelText: { color: colors.textSecondary, ...type.body },
+  title: { color: colors.textPrimary, ...type.h2 },
   headerSave: {
     minHeight: 48,
     minWidth: 84,
@@ -102,13 +103,13 @@ const styles = StyleSheet.create({
   },
   headerSaveText: { color: colors.onPrimary, ...type.bodyStrong },
   content: { padding: 16, paddingBottom: 48, gap: 12 },
-  hint: { color: colors.textDim, fontSize: 12.5, lineHeight: 18 },
+  hint: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
   input: {
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
-    color: colors.text,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 15,

@@ -2,7 +2,8 @@
 // the switch, the secret code to hand to Claude, and loading a version
 // Claude prepared.
 import React, { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, radius, touchTarget, type } from '../theme';
 import { ToggleRow } from '../components/ToggleRow';
 import { alertDialog, confirmDialog, showSnackbar } from '../overlay';
@@ -167,21 +168,21 @@ export function ClaudeShareSection() {
 }
 
 const styles = StyleSheet.create({
-  box: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, marginBottom: 16, gap: 10 },
+  box: { backgroundColor: colors.surfaceHigh, borderRadius: radius.md, padding: 14, marginTop: 4, marginBottom: 4, gap: 10 },
   caption: { color: colors.textSecondary, ...type.caption },
   code: {
-    color: colors.text,
+    color: colors.textPrimary,
     fontSize: 15,
     fontWeight: '700',
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 12
   },
   row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  btn: { minHeight: touchTarget, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: colors.panel2 },
-  btnText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  btn: { minHeight: touchTarget, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: colors.control },
+  btnText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   btnPrimary: { backgroundColor: colors.primary },
-  btnPrimaryText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
+  btnPrimaryText: { color: colors.onPrimary, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.4 }
 });

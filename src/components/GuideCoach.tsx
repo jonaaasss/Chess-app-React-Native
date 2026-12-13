@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Animated, Easing } from 'react-native';
+import { View, Pressable, StyleSheet, Animated, Easing } from 'react-native';
+import { Text } from './AppText';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { FILES, RANKS, flipIndex } from '../chess';
 import { NumberedArrowsSvg } from './ChessBoard';

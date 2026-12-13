@@ -23,7 +23,9 @@
 //   leaves the names and the move you play there. The opening starts at the
 //   moves the names share.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
+import { Icon } from '../components/Icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { showOverlay, useOverlayBack, alertDialog } from '../overlay';
 import { colors, radius, touchTarget, type } from '../theme';
@@ -522,7 +524,7 @@ function VariationMapOverlay({
         </View>
         {status && (
           <View style={styles.statusRow}>
-            <ActivityIndicator size="small" color={colors.textDim} />
+            <ActivityIndicator size="small" color={colors.textSecondary} />
             <Text style={styles.status}>{status}</Text>
           </View>
         )}
@@ -562,7 +564,7 @@ function VariationMapOverlay({
                 const st = planState(p);
                 return (
                   <Pressable key={i} onPress={() => toggle(i)} disabled={blocked} style={[styles.row, blocked && styles.disabled]} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: blocked }}>
-                    <View style={[styles.box, on && styles.boxOn]}>{on && <Text style={styles.check}>✓</Text>}</View>
+                    <View style={[styles.box, on && styles.boxOn]}>{on && <Icon name="check" size={18} color={colors.onPrimary} />}</View>
                     <View style={styles.rowBody}>
                       <Text style={styles.rowTitle}>{`${title(p, i)} · ${shareText(posShare(p))} of games`}</Text>
                       <View style={styles.rowSplit}>
@@ -627,33 +629,32 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
   headerBtn: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: 8 },
-  cancel: { color: colors.textDim, fontSize: 16 },
-  title: { flex: 1, color: colors.text, ...type.h2 },
+  cancel: { color: colors.textSecondary, fontSize: 16 },
+  title: { flex: 1, color: colors.textPrimary, ...type.h2 },
   content: { padding: 16, gap: 14 },
   intro: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  status: { flex: 1, color: colors.textDim, fontSize: 14 },
-  section: { backgroundColor: colors.panel2, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 6 },
-  sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '700', marginBottom: 4 },
-  hint: { color: colors.textDim, fontSize: 12.5, marginTop: 2 },
+  status: { flex: 1, color: colors.textSecondary, fontSize: 14 },
+  section: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 6 },
+  sectionTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  hint: { color: colors.textSecondary, fontSize: 12.5, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, minHeight: touchTarget, paddingVertical: 8 },
-  box: { width: 24, height: 24, marginTop: 2, borderRadius: 6, borderWidth: 2, borderColor: colors.textDim, alignItems: 'center', justifyContent: 'center' },
+  box: { width: 24, height: 24, marginTop: 2, borderRadius: radius.xs, borderWidth: 2, borderColor: colors.textSecondary, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  check: { color: colors.onPrimary, fontSize: 14, fontWeight: '800' },
   rowBody: { flex: 1, gap: 6 },
   rowSplit: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   rowText: { flex: 1, gap: 2 },
-  rowTitle: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  rowPieces: { color: colors.text, fontSize: 13, lineHeight: 19 },
-  rowInfo: { color: colors.textDim, fontSize: 13, lineHeight: 18 },
+  rowTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  rowPieces: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 },
+  rowInfo: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
   rowLine: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   choice: { gap: 6, marginBottom: 6 },
-  choiceText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  choiceText: { color: colors.textPrimary, fontSize: 14, lineHeight: 20 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: touchTarget - 8, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
-  chipOn: { backgroundColor: '#E2E8F0', borderColor: '#E2E8F0' },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  chipTextOn: { color: colors.bg, fontWeight: '700' },
+  chipOn: { backgroundColor: colors.cream, borderColor: colors.cream },
+  chipText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  chipTextOn: { color: colors.onCream, fontWeight: '700' },
   bottom: { padding: 12, borderTopWidth: 1, borderTopColor: colors.border },
   createBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   createText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },

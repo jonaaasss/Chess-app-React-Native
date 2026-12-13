@@ -4,7 +4,9 @@
 // A row with "›" opens its next level; "Choose" (one name) or the checkbox
 // (several names, Variations: one card per name) picks it.
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
+import { Icon } from '../components/Icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackCircleButton } from '../components/Common';
 import { showOverlay, useOverlayBack } from '../overlay';
@@ -55,7 +57,7 @@ function OpeningNamePicker({ multi, close }: { multi: boolean; close: (result: N
         value={query}
         onChangeText={setQuery}
         placeholder="Search a name, e.g. Maróczy"
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.textSecondary}
         style={styles.search}
         autoCorrect={false}
         autoCapitalize="none"
@@ -67,7 +69,7 @@ function OpeningNamePicker({ multi, close }: { multi: boolean; close: (result: N
           </Pressable>
           {path.map((p, i) => (
             <React.Fragment key={`${i}${p}`}>
-              <Text style={styles.crumbSep}>›</Text>
+              <Icon name="chevronRight" size={16} color={colors.textTertiary} />
               <Pressable onPress={() => setPath(path.slice(0, i + 1))} style={styles.crumb}>
                 <Text style={[styles.crumbText, i === path.length - 1 && styles.crumbOn]} numberOfLines={1}>
                   {p}
@@ -101,7 +103,7 @@ function OpeningNamePicker({ multi, close }: { multi: boolean; close: (result: N
                   accessibilityState={{ checked: on, disabled: !n.line }}
                   accessibilityLabel={`Tick ${nameOf(n.path)}`}
                 >
-                  <View style={[styles.box, on && styles.boxOn, !n.line && styles.disabled]}>{on && <Text style={styles.check}>✓</Text>}</View>
+                  <View style={[styles.box, on && styles.boxOn, !n.line && styles.disabled]}>{on && <Icon name="check" size={18} color={colors.onPrimary} />}</View>
                 </Pressable>
               )}
               <Pressable onPress={() => (n.hasChildren ? open(n) : multi ? toggle(n) : n.line && close([n.line]))} style={styles.rowBody}>
@@ -120,7 +122,7 @@ function OpeningNamePicker({ multi, close }: { multi: boolean; close: (result: N
               )}
               {n.hasChildren && (
                 <Pressable onPress={() => open(n)} style={styles.nextBtn} accessibilityLabel={`Open ${n.label}`}>
-                  <Text style={styles.nextText}>›</Text>
+                  <Icon name="chevronRight" size={24} color={colors.textPrimary} />
                 </Pressable>
               )}
             </View>
@@ -148,37 +150,36 @@ export function openOpeningNamePicker(multi: boolean): Promise<NamedLine[] | nul
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.bg, padding: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 10 },
-  title: { color: colors.text, ...type.h1, flex: 1, textAlign: 'center' },
+  title: { color: colors.textPrimary, ...type.h1, flex: 1, textAlign: 'center' },
   search: {
     minHeight: touchTarget,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2,
-    color: colors.text,
+    backgroundColor: colors.field,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     fontSize: 15
   },
   crumbs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 10 },
   crumb: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 4 },
-  crumbText: { color: colors.textDim, fontSize: 14, fontWeight: '600' },
-  crumbOn: { color: colors.text },
-  crumbSep: { color: colors.textDim, fontSize: 14 },
-  hint: { color: colors.textDim, fontSize: 12.5, lineHeight: 18, marginVertical: 8 },
-  empty: { color: colors.textDim, fontSize: 14, marginTop: 20, textAlign: 'center' },
+  crumbText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  crumbOn: { color: colors.textPrimary },
+  crumbSep: { color: colors.textSecondary, fontSize: 14 },
+  hint: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18, marginVertical: 8 },
+  empty: { color: colors.textSecondary, fontSize: 14, marginTop: 20, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border, minHeight: touchTarget + 8 },
   boxHit: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
-  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.textDim, alignItems: 'center', justifyContent: 'center' },
+  box: { width: 24, height: 24, borderRadius: radius.xs, borderWidth: 2, borderColor: colors.textSecondary, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  check: { color: colors.onPrimary, fontSize: 14, fontWeight: '800' },
   rowBody: { flex: 1, paddingVertical: 8, gap: 2 },
-  rowTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  rowTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   rowMoves: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
-  rowCount: { color: colors.textDim, fontSize: 12 },
+  rowCount: { color: colors.textSecondary, fontSize: 12 },
   chooseBtn: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primary, justifyContent: 'center' },
-  chooseText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  chooseText: { color: colors.primaryText, fontSize: 14, fontWeight: '700' },
   nextBtn: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
-  nextText: { color: colors.text, fontSize: 24, fontWeight: '600' },
+  nextText: { color: colors.textPrimary, fontSize: 24, fontWeight: '600' },
   useBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   useText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.4 }

@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { MoveText } from './MoveText';
 import { colors } from '../theme';
 
@@ -79,5 +80,5 @@ const styles = StyleSheet.create({
   },
   headerRow: { borderBottomColor: 'rgba(255,255,255,0.25)' },
   headerCell: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
-  cell: { color: colors.text, fontSize: 15, lineHeight: 21 }
+  cell: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 }
 });

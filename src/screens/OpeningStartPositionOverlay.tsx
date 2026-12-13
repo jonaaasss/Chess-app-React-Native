@@ -7,7 +7,10 @@
 // Variations several names can be ticked: the position is then the moves they
 // share, and Variations makes one card per name (`names`).
 import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
+import { Icon } from '../components/Icons';
+import { fullBoardSize } from '../boardSize';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { allSquares, flipIndex, squareFromIndex, startingPosition } from '../chess';
 import { createGameState, legalMovesFrom, makeMove, isPromotionMove, type GameState } from '../chessEngine';
@@ -25,7 +28,7 @@ export interface PickedStart {
   names: NamedLine[];
 }
 
-const BOARD_SIZE = 320;
+const BOARD_SIZE = fullBoardSize();
 const CELL = BOARD_SIZE / 8;
 const PROMOTION_PIECES: PromotionPiece[] = ['Q', 'R', 'B', 'N'];
 
@@ -163,7 +166,7 @@ function OpeningStartPositionOverlay({
         <Text style={styles.title} numberOfLines={1}>
           Starting position
         </Text>
-        <View style={{ width: 40 }} />
+        <View style={{ width: touchTarget }} />
       </View>
       <Text style={styles.hint}>
         Every new card you add to "{openingName}" will start from this position — play the opening's moves here first,
@@ -219,19 +222,22 @@ function OpeningStartPositionOverlay({
             disabled={history.length === 0}
             style={[styles.stepBtn, history.length === 0 && styles.stepBtnDisabled]}
           >
-            <Text style={styles.stepBtnText}>‹ Back</Text>
+            <Icon name="chevronLeft" size={22} color={colors.textPrimary} />
+            <Text style={styles.stepBtnText}>Back</Text>
           </Pressable>
           <Pressable
             onPress={handleReset}
             disabled={history.length === 0}
-            style={[styles.stepBtn, styles.resetBtn, history.length === 0 && styles.stepBtnDisabled]}
+            style={[styles.stepBtn, history.length === 0 && styles.stepBtnDisabled]}
           >
-            <Text style={[styles.stepBtnText, styles.resetBtnText]}>Reset</Text>
+            <Icon name="restore" size={20} color={colors.textPrimary} />
+            <Text style={styles.stepBtnText}>Start over</Text>
           </Pressable>
         </View>
       )}
 
       <Pressable onPress={() => void chooseByName()} style={styles.nameBtn} accessibilityLabel="Choose the opening by its name">
+        <Icon name="search" size={20} color={colors.textPrimary} />
         <Text style={styles.nameBtnText}>Choose by name</Text>
       </Pressable>
       {chosen.length === 1 && <Text style={styles.chosen}>{chosen[0].name}</Text>}
@@ -268,16 +274,16 @@ export function openOpeningStartPositionPicker(
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.bg, padding: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 10 },
-  title: { color: colors.text, ...type.h1, flex: 1, textAlign: 'center' },
-  hint: { color: colors.textDim, ...type.caption, marginBottom: 14, lineHeight: 18 },
-  board: { alignSelf: 'center', borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
-  selectedHighlight: { backgroundColor: 'rgba(21,128,61,0.35)' },
+  title: { color: colors.textPrimary, ...type.h1, flex: 1, textAlign: 'center' },
+  hint: { color: colors.textSecondary, ...type.caption, marginBottom: 14, lineHeight: 18 },
+  board: { alignSelf: 'center', borderRadius: radius.xs, overflow: 'hidden' },
+  selectedHighlight: { backgroundColor: 'rgba(19,131,73,0.35)' },
   moveDot: {
     position: 'absolute',
     width: CELL * 0.28,
     height: CELL * 0.28,
     borderRadius: (CELL * 0.28) / 2,
-    backgroundColor: 'rgba(21,128,61,0.55)'
+    backgroundColor: 'rgba(19,131,73,0.55)'
   },
   captureRing: {
     position: 'absolute',
@@ -288,12 +294,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(220,38,38,0.85)'
   },
   promoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, alignSelf: 'center' },
-  promoLabel: { color: colors.textDim, fontSize: 13, marginRight: 4 },
+  promoLabel: { color: colors.textSecondary, fontSize: 13, marginRight: 4 },
   promoBtn: {
     width: 44,
     height: 44,
     borderRadius: radius.md,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.control,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -301,38 +307,38 @@ const styles = StyleSheet.create({
   },
   controlRow: { flexDirection: 'row', gap: 10, marginTop: 14, alignSelf: 'center' },
   stepBtn: {
-    minWidth: 90,
+    minWidth: 110,
     minHeight: touchTarget,
+    flexDirection: 'row',
+    gap: 6,
     borderRadius: radius.pill,
-    backgroundColor: colors.panel2,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg
   },
-  stepBtnDisabled: { opacity: 0.4 },
-  resetBtn: { backgroundColor: colors.danger, borderColor: colors.danger },
-  resetBtnText: { color: '#fff' },
-  stepBtnText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  stepBtnDisabled: { opacity: 0.35 },
+  stepBtnText: { color: colors.textPrimary, ...type.label },
   nameBtn: {
     minHeight: touchTarget,
+    flexDirection: 'row',
+    gap: 8,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.panel2,
+    borderColor: colors.borderStrong,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 14,
     alignSelf: 'center',
     paddingHorizontal: spacing.lg
   },
-  nameBtnText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  nameBtnText: { color: colors.textPrimary, ...type.label },
   chosenBox: { marginTop: 10, gap: 2 },
   chosen: { color: colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 8, textAlign: 'center' },
-  chosenItem: { color: colors.text, fontSize: 13, lineHeight: 18 },
+  chosenItem: { color: colors.textPrimary, fontSize: 13, lineHeight: 18 },
   saveBtn: {
-    minHeight: touchTarget,
+    minHeight: 52,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -340,5 +346,5 @@ const styles = StyleSheet.create({
     marginTop: 14,
     marginBottom: 4
   },
-  saveBtnText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' }
+  saveBtnText: { color: colors.onPrimary, ...type.bodyStrong }
 });

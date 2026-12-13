@@ -1,5 +1,6 @@
 import React, { forwardRef } from 'react';
-import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from './AppText';
 import { cleanArrowNotes } from '../arrowNotes';
 import { colors } from '../theme';
 import { MoveText } from './MoveText';
@@ -47,9 +48,9 @@ export const ArrowNoteBody = forwardRef<View, { notes: ArrowNotes | undefined; a
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   part: { gap: 3, borderLeftWidth: 3, paddingLeft: 10 },
-  label: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  labelCompact: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  trigger: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
-  text: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  textCompact: { color: colors.text, fontSize: 13, lineHeight: 19 }
+  label: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
+  labelCompact: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  trigger: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  text: { color: colors.textPrimary, fontSize: 14, lineHeight: 20 },
+  textCompact: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 }
 });

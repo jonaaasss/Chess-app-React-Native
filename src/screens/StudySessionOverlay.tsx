@@ -1,6 +1,8 @@
 import { toLinkTarget } from '../linkTargets';
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Animated } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Animated } from 'react-native';
+import { Text } from '../components/AppText';
+import { Icon } from '../components/Icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { getBoardStyle, getCard, getCards, getOpening, getRepertoire, getSetting, restoreCard, saveCard } from '../storage';
@@ -11,7 +13,7 @@ import { colors, radius, touchTarget, type } from '../theme';
 import { ChessBoardView } from '../components/ChessBoard';
 import { MoveText } from '../components/MoveText';
 import { SummaryText } from '../components/SummaryText';
-import { BackCircleButton, EditCircleButton } from '../components/Common';
+import { BackCircleButton, BigButton, EditCircleButton } from '../components/Common';
 import {
   GUIDE_CARDS,
   GUIDE_COACH,
@@ -207,9 +209,9 @@ function CardsListScreen({
                   numberOfLines={2}
                 />
                 {isOpen ? (
-                  <DownIcon size={20} color={isCurrent ? colors.text : colors.textDim} />
+                  <DownIcon size={20} color={isCurrent ? colors.textPrimary : colors.textSecondary} />
                 ) : (
-                  <PlayIcon size={20} color={isCurrent ? colors.text : colors.textDim} />
+                  <PlayIcon size={20} color={isCurrent ? colors.textPrimary : colors.textSecondary} />
                 )}
               </Pressable>
               {isOpen ? (
@@ -253,7 +255,7 @@ interface QueueItem {
 // it moves on by itself.
 const OTHERS_PREVIEW_STEP_MS = 3000;
 
-const CONFETTI_COLORS = [colors.accent, colors.evalWrong, '#F5B266', '#7EB8F2', '#f2f4f6'];
+const CONFETTI_COLORS = [colors.primary, colors.evalWrong, '#F5B266', '#7EB8F2', '#f2f4f6'];
 const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
   x: (i * 37) % 100,
   y: 20 + ((i * 53) % 160),
@@ -615,7 +617,7 @@ function StudySessionOverlay({
             ))}
           </View>
           <View style={styles.doneCheck}>
-            <Text style={{ fontSize: 40, color: colors.onPrimary }}>✓</Text>
+            <Icon name="check" size={52} color={colors.onPrimary} />
           </View>
           <Text style={styles.doneTitle}>Done!</Text>
           {!queue[0]?.guide && (
@@ -629,12 +631,8 @@ function StudySessionOverlay({
             {queue[0]?.guide ? GUIDE_DONE_TEXT : 'Great job — you completed the session.'}
           </Text>
           <View style={styles.doneActions}>
-            <Pressable onPress={handleRestart} style={[styles.blockBtn, styles.primaryBtn]}>
-              <Text style={[styles.blockBtnText, { color: colors.onPrimary }]}>Restart</Text>
-            </Pressable>
-            <Pressable onPress={close} style={[styles.blockBtn, styles.secondaryBtn]}>
-              <Text style={[styles.blockBtnText, { color: colors.textPrimary }]}>Close</Text>
-            </Pressable>
+            <BigButton title="Close" onPress={close} />
+            <BigButton title="Study again" variant="secondary" icon="restore" onPress={handleRestart} />
           </View>
         </View>
       </SafeAreaView>
@@ -785,7 +783,7 @@ function StudySessionOverlay({
             <MoveText text={openingName} style={styles.openingLabel} numberOfLines={1} />
             <MoveText text={card?.name || 'Untitled card'} style={styles.title} numberOfLines={1} />
           </View>
-          <View style={{ width: 38 }} />
+          <View style={{ width: touchTarget }} />
         </View>
 
         <View style={styles.progressHeaderRow}>
@@ -803,9 +801,9 @@ function StudySessionOverlay({
         </View>
 
         {!cardReady ? (
-          <View style={styles.studyCard} />
+          <View style={[styles.studyBody, { minHeight: 260 }]} />
         ) : card.mode === 'reactions' ? (
-          <View style={styles.studyCard}>
+          <View style={styles.studyBody}>
             <ReactionStudy
               key={`${roundNumber}-${index}`}
               card={card}
@@ -824,7 +822,7 @@ function StudySessionOverlay({
             />
           </View>
         ) : isPlanLike(card.mode) ? (
-          <View style={styles.studyCard}>
+          <View style={styles.studyBody}>
             <PlanStudy
               key={`${roundNumber}-${index}`}
               card={card}
@@ -851,7 +849,7 @@ function StudySessionOverlay({
                 disabled={!previewShowBack}
                 style={[styles.navBtn, !previewShowBack && styles.navBtnDisabled]}
               >
-                <Text style={styles.navBtnText}>‹</Text>
+                <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
               </Pressable>
               <Pressable onPress={() => setPreviewPaused((p) => !p)} style={styles.navBtn}>
                 {previewPaused ? <PlayIcon size={18} color={colors.gold} /> : <PauseIcon size={18} color={colors.gold} />}
@@ -861,7 +859,7 @@ function StudySessionOverlay({
                 disabled={previewShowBack}
                 style={[styles.navBtn, previewShowBack && styles.navBtnDisabled]}
               >
-                <Text style={styles.navBtnText}>›</Text>
+                <Icon name="chevronRight" size={26} color={colors.textPrimary} />
               </Pressable>
             </View>
             {previewShowBack && (
@@ -890,23 +888,25 @@ function StudySessionOverlay({
               onPress={() => maybeShowOverview(() => advance(item))}
               style={[styles.evalBtn, { backgroundColor: colors.evalWrong, opacity: flipped ? 1 : 0.4 }]}
             >
-              <Text style={styles.evalBtnText}>✕ Wrong</Text>
+              <Icon name="close" size={20} color="#ffffff" />
+              <Text style={styles.evalBtnText}>Wrong</Text>
             </Pressable>
             <Pressable
               disabled={!flipped}
               onPress={() => maybeShowOverview(() => advance(null))}
               style={[styles.evalBtn, { backgroundColor: colors.evalRight, opacity: flipped ? 1 : 0.4 }]}
             >
-              <Text style={styles.evalBtnText}>✓ Right</Text>
+              <Icon name="check" size={20} color="#ffffff" />
+              <Text style={styles.evalBtnText}>Right</Text>
             </Pressable>
           </View>
         )}
         <View style={styles.footerRow}>
-          {item?.guide ? <View style={{ width: 38 }} /> : <EditCircleButton onPress={handleEditCard} />}
+          {item?.guide ? <View style={{ width: touchTarget }} /> : <EditCircleButton onPress={handleEditCard} />}
           {cardReady && card.mode === 'reactions' && !previewing && !item?.guide && <ReactionModeSwitch />}
           <Pressable onPress={handleSkip} style={styles.footerBtn}>
             <View style={styles.skipRow}>
-              <SkipIcon size={18} color={colors.textDim} />
+              <SkipIcon size={18} color={colors.textSecondary} />
               <Text style={styles.skipLabel}>Skip</Text>
             </View>
             <Text style={styles.skipNote}>{previewing ? 'to next card' : 'counts as a slip'}</Text>
@@ -937,26 +937,26 @@ const overviewStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border
   },
-  headerTitle: { color: colors.text, ...type.h2, textAlign: 'center' },
-  headerSub: { color: colors.textDim, fontSize: 12.5, textAlign: 'center', marginTop: 2 },
+  headerTitle: { color: colors.textPrimary, ...type.h2, textAlign: 'center' },
+  headerSub: { color: colors.textSecondary, ...type.caption, textAlign: 'center', marginTop: 2 },
   screenContent: { padding: 16, paddingBottom: 32, gap: 16 },
-  text: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  text: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
   footer: {
     padding: 16,
     borderTopWidth: 1,
     borderTopColor: colors.border
   },
   continueBtn: {
-    minHeight: touchTarget,
+    minHeight: 52,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: radius.pill,
     backgroundColor: colors.primary
   },
-  continueBtnText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
+  continueBtnText: { color: colors.onPrimary, ...type.bodyStrong },
   boardsGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   boardTile: { width: '50%', alignItems: 'center', gap: 6, marginBottom: 12 },
-  boardTileCaption: { color: colors.textDim, fontSize: 11, fontWeight: '600' }
+  boardTileCaption: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' }
 });
 
 const cardListStyles = StyleSheet.create({
@@ -964,10 +964,10 @@ const cardListStyles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.control,
     overflow: 'hidden'
   },
-  itemCurrent: { borderColor: colors.accent, backgroundColor: colors.accentSubtle },
+  itemCurrent: { borderColor: colors.primary, backgroundColor: colors.primarySubtle },
   row: {
     minHeight: touchTarget,
     flexDirection: 'row',
@@ -977,10 +977,10 @@ const cardListStyles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8
   },
-  name: { flex: 1, color: colors.textDim, fontSize: 15, fontWeight: '600' },
-  nameCurrent: { color: colors.text, fontWeight: '700' },
+  name: { flex: 1, color: colors.textSecondary, ...type.bodyStrong },
+  nameCurrent: { color: colors.textPrimary, fontWeight: '700' },
   body: { paddingHorizontal: 14, paddingBottom: 14, gap: 12 },
-  empty: { color: colors.textDim, fontSize: 13 }
+  empty: { color: colors.textSecondary, fontSize: 13 }
 });
 
 // The home screen's "Study Your First Opening": the bundled Italian Game
@@ -1059,23 +1059,23 @@ export async function startStudySession(
 
 const styles = StyleSheet.create({
   navRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  navBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
+  navBtn: { width: 64, height: touchTarget, borderRadius: radius.md, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   navBtnDisabled: { opacity: 0.4 },
-  navBtnText: { color: colors.text, fontSize: 18 },
+  navBtnText: { color: colors.textPrimary, fontSize: 18 },
   continueBtn: { marginTop: 12, minHeight: touchTarget, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.primary },
-  continueText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
+  continueText: { color: colors.onPrimary, ...type.bodyStrong },
   overlay: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 32, flexGrow: 1 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  topBarBtn: { color: colors.textDim, fontSize: 18 },
+  topBarBtn: { color: colors.textSecondary, fontSize: 18 },
   titleGroup: { flex: 1, alignItems: 'center' },
-  openingLabel: { color: colors.textDim, fontSize: 12.5, fontWeight: '600' },
-  title: { color: colors.text, ...type.h2, textAlign: 'center' },
+  openingLabel: { color: colors.textSecondary, ...type.caption },
+  title: { color: colors.textPrimary, ...type.h2, textAlign: 'center' },
   progressHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  roundBadge: { paddingVertical: 3, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.panel2 },
+  roundBadge: { paddingVertical: 3, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.control },
   roundBadgeRetry: { backgroundColor: colors.gold },
   roundBadgePreview: { backgroundColor: colors.primary },
-  roundLabel: { color: colors.textDim, fontSize: 13, fontWeight: '700' },
+  roundLabel: { color: colors.textSecondary, ...type.label, fontSize: 13 },
   roundLabelRetry: { color: colors.onGold },
   roundLabelPreview: { color: colors.onPrimary },
   roundBanner: {
@@ -1090,11 +1090,11 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   roundBannerText: { color: colors.onGold, fontSize: 14, fontWeight: '700' },
-  progressCount: { color: colors.textDim, fontSize: 13 },
-  progressTrack: { height: 6, backgroundColor: colors.panel2, borderRadius: 3, overflow: 'hidden', marginBottom: 16 },
-  progressFill: { height: '100%', backgroundColor: colors.accent },
+  progressCount: { color: colors.textSecondary, ...type.caption },
+  progressTrack: { height: 6, backgroundColor: colors.control, borderRadius: 3, overflow: 'hidden', marginBottom: 16 },
+  progressFill: { height: '100%', backgroundColor: colors.primary },
   studyCard: {
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
@@ -1103,10 +1103,13 @@ const styles = StyleSheet.create({
     gap: 14,
     alignItems: 'center'
   },
-  studyCardText: { color: colors.text, fontSize: 16, lineHeight: 24, alignSelf: 'stretch' },
-  hint: { color: colors.textDim, fontSize: 12, textAlign: 'center', marginTop: 6 },
+  // Plan and Reactions cards: no frame around them, so the board can use the
+  // whole width of the screen.
+  studyBody: { gap: 14, alignItems: 'center' },
+  studyCardText: { color: colors.textPrimary, fontSize: 16, lineHeight: 24, alignSelf: 'stretch' },
+  hint: { color: colors.textSecondary, fontSize: 12, textAlign: 'center', marginTop: 6 },
   evalRow: { flexDirection: 'row', gap: 12, marginBottom: 6 },
-  evalBtn: { flex: 1, borderRadius: radius.pill, paddingVertical: 14, alignItems: 'center' },
+  evalBtn: { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center', borderRadius: radius.pill, minHeight: 52, alignItems: 'center' },
   evalBtnText: { color: 'white', fontSize: 15, fontWeight: '700' },
   footerRow: {
     flexDirection: 'row',
@@ -1126,24 +1129,20 @@ const styles = StyleSheet.create({
   },
   footerBtn: { minHeight: 48, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 4 },
   skipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  skipLabel: { color: colors.textDim, fontSize: 14, fontWeight: '600' },
-  skipNote: { color: colors.textDim, fontSize: 11, opacity: 0.8 },
+  skipLabel: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  skipNote: { color: colors.textSecondary, fontSize: 11, opacity: 0.8 },
   doneScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20 },
   doneCheck: {
     width: 90,
     height: 90,
     borderRadius: 45,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10
   },
-  doneTitle: { color: colors.text, ...type.display },
-  doneSummary: { color: colors.text, fontSize: 16, fontWeight: '600', textAlign: 'center' },
-  doneSub: { color: colors.textDim, marginBottom: 20, textAlign: 'center' },
-  doneActions: { gap: 10, width: '100%', maxWidth: 280 },
-  blockBtn: { borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center' },
-  primaryBtn: { backgroundColor: colors.accent },
-  secondaryBtn: { backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.border },
-  blockBtnText: { color: 'white', fontSize: 15, fontWeight: '600' }
+  doneTitle: { color: colors.textPrimary, ...type.display },
+  doneSummary: { color: colors.textPrimary, ...type.bodyStrong, fontSize: 16, textAlign: 'center' },
+  doneSub: { color: colors.textSecondary, ...type.body, marginBottom: 12, textAlign: 'center' },
+  doneActions: { width: '100%', maxWidth: 320 }
 });

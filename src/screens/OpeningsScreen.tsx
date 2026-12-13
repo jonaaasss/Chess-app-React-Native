@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, useWindowDimensions } from 'react-native';
+import { View, TextInput, Pressable, useWindowDimensions } from 'react-native';
+import { Text } from '../components/AppText';
 import {
   addOpening,
   deleteOpening,
@@ -27,6 +28,8 @@ import { getLichessToken } from '../lichessExplorer';
 import { openImportPgnDialog } from './ImportPgnOverlay';
 import { openAiImportDialog } from './AiImportOverlay';
 import { importOpening } from '../importOpening';
+import { movesText } from '../openingNames';
+import { sansForBoardMoves } from '../chessEngine';
 
 // Used only on this screen: the opening row's "⋮" opens a small plain-text
 // popover pinned right under the button (no card/backdrop) instead of the
@@ -89,7 +92,7 @@ function OpeningRow({
     <View ref={rowRef} collapsable={false} style={rowStyles.row}>
       {editing ? (
         <View style={rowStyles.main}>
-          <PieceBadge code={piece} size={52} />
+          <PieceBadge code={piece} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <TextInput
               ref={inputRef}
@@ -106,8 +109,8 @@ function OpeningRow({
           </View>
         </View>
       ) : (
-        <Pressable onPress={onPress} style={({ pressed }) => [rowStyles.main, pressed && { opacity: 0.7 }]}>
-          <PieceBadge code={piece} size={52} />
+        <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [rowStyles.main, pressed && { opacity: 0.75 }]}>
+          <PieceBadge code={piece} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <MoveText text={shownTitle} style={rowStyles.title} numberOfLines={1} />
             <Text style={rowStyles.subtitle} numberOfLines={1}>
@@ -121,7 +124,17 @@ function OpeningRow({
   );
 }
 
-const rowTitleInputStyle = { padding: 0, borderBottomWidth: 1, borderBottomColor: colors.accent };
+const rowTitleInputStyle = { padding: 0, borderBottomWidth: 2, borderBottomColor: colors.primary };
+
+// "3 cards · 1.e4 c5 2.Nf3 Nc6": how many cards, then where the opening
+// starts when it has its own start position (a long line is cut off at the end).
+function openingSubtitle(opening: Opening, cards: number): string {
+  const count = `${cards} card${cards === 1 ? '' : 's'}`;
+  const moves = opening.startPosition?.setupMoves ?? [];
+  if (moves.length === 0) return count;
+  const line = movesText(sansForBoardMoves(moves));
+  return `${count} · ${line}`;
+}
 
 interface OpeningRowData {
   opening: Opening;
@@ -145,7 +158,7 @@ export function OpeningsScreen({
   const [rows, setRows] = useState<OpeningRowData[]>([]);
   const tutorial = useTutorial();
   const { width } = useWindowDimensions();
-  const emptyPieceSize = Math.min(width * 0.55, 240);
+  const emptyPieceSize = Math.min(width * 0.3, 112);
 
   const load = useCallback(async () => {
     const r = await getRepertoire(repertoireId);
@@ -288,7 +301,7 @@ export function OpeningsScreen({
       />
       <TopBar title={rep.name} onBack={onBack} onRename={handleRenameRepertoire} />
 
-      <BigButton title="+ Add opening" onPress={handleAddOpening} targetId="openings.add" />
+      <BigButton title="+ Add opening" onPress={handleAddOpening} targetId="openings.add" variant="secondary" />
       <View style={{ height: spacing.lg }} />
 
       {rows.length === 0 ? (
@@ -298,7 +311,8 @@ export function OpeningsScreen({
         // repertoire belongs to.
         <View style={emptyStyles.wrap}>
           <PieceBadge code={rep.group === 'white' ? 'wR' : 'bR'} size={emptyPieceSize} />
-          <Text style={emptyStyles.text}>No openings yet. Add one to get started.</Text>
+          <Text style={emptyStyles.title}>No openings yet</Text>
+          <Text style={emptyStyles.text}>Tap Add opening: build it yourself, let Lichess map it, or import a PGN.</Text>
         </View>
       ) : (
         <>
@@ -314,7 +328,7 @@ export function OpeningsScreen({
             renderItem={({ opening, cards }, _idx, guard) => (
               <OpeningRow
                 title={opening.name}
-                subtitle={`${cards} card${cards === 1 ? '' : 's'}`}
+                subtitle={openingSubtitle(opening, cards)}
                 piece={openingPiece}
                 targetId={opening.id === tutorial.memory.openingId ? 'openings.new' : undefined}
                 onPress={guard(() => {
@@ -337,13 +351,14 @@ export function OpeningsScreen({
       )}
 
       {rows.some((r) => r.cards > 0) && (
-        <BigButton title="▶ Study this repertoire" onPress={handleStudy} variant="gold" />
+        <BigButton title="▶ Study this repertoire" onPress={handleStudy} />
       )}
     </Screen>
   );
 }
 
 const emptyStyles = {
-  wrap: { flex: 1, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: spacing.xxl },
-  text: { color: colors.textSecondary, ...type.body, textAlign: 'center' as const, marginTop: spacing.lg }
+  wrap: { flex: 1, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
+  title: { color: colors.textPrimary, ...type.h2, textAlign: 'center' as const, marginTop: spacing.lg },
+  text: { color: colors.textSecondary, ...type.body, textAlign: 'center' as const, marginTop: spacing.xs }
 };

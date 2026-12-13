@@ -1,12 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions
-} from 'react-native';
+import { View, TextInput, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { Text } from '../components/AppText';
 import {
   deleteCard,
   getCards,
@@ -20,8 +14,9 @@ import {
 } from '../storage';
 import { promptDialog, showSnackbar } from '../overlay';
 import type { Card, GroupId, Opening, PieceCode, Repertoire } from '../types';
-import { Screen, TopBar, Breadcrumb, BigButton, PieceBadge, RowMenu, type RowAction } from '../components/Common';
-import { colors, radius, spacing, type } from '../theme';
+import { Screen, TopBar, Breadcrumb, BigButton, IconTile, PieceBadge, RowMenu, type RowAction } from '../components/Common';
+import { Icon, type IconName } from '../components/Icons';
+import { colors, modeColors, radius, spacing, touchTarget, type } from '../theme';
 import { openCardEditor, openNewCardEditor } from './CardEditorOverlay';
 import { openOpeningSummaryDialog } from './OpeningSummaryOverlay';
 import { MoveText } from '../components/MoveText';
@@ -41,6 +36,13 @@ function cardPreviewText(card: Card): string {
   return '(board only)';
 }
 
+const MODE_ICONS: Record<Card['mode'], IconName> = {
+  summary: 'summary',
+  reactions: 'reactions',
+  plan: 'plan',
+  others: 'copy'
+};
+
 const MODE_LABELS: Record<Card['mode'], string> = {
   summary: 'Summary',
   reactions: 'Reactions',
@@ -58,7 +60,6 @@ function cardSubtitle(card: Card): string {
 function CardRow({
   card,
   prefix,
-  piece,
   onOpen,
   onRename,
   onDelete
@@ -66,7 +67,6 @@ function CardRow({
   card: Card;
   // Shown before the name: the card's number, or "Summary" for the summary.
   prefix: string;
-  piece: PieceCode;
   onOpen: () => void;
   onRename: (newName: string) => void;
   onDelete: () => void;
@@ -80,6 +80,10 @@ function CardRow({
   useEffect(() => setPendingName(null), [card.name]);
   const shownName = pendingName ?? card.name;
   const label = shownName || cardPreviewText(card);
+  // "Summary · Summary" says it twice: a Summary card named Summary is just "Summary".
+  const title = prefix === 'Summary ·' && (!shownName || shownName.trim().toLowerCase() === 'summary') ? 'Summary' : `${prefix} ${label}`;
+  const mode = modeColors[card.mode] ?? modeColors.others;
+  const modeIcon = <IconTile name={MODE_ICONS[card.mode]} color={mode.fg} background={mode.bg} size={44} />;
 
   useEffect(() => {
     if (!editing) return;
@@ -110,7 +114,7 @@ function CardRow({
     <View style={styles.row}>
       {editing ? (
         <View style={styles.main}>
-          <PieceBadge code={piece} size={52} />
+          {modeIcon}
           <View style={styles.mainCol}>
             <TextInput
               ref={inputRef}
@@ -127,10 +131,10 @@ function CardRow({
           </View>
         </View>
       ) : (
-        <Pressable onPress={onOpen} style={styles.main}>
-          <PieceBadge code={piece} size={52} />
+        <Pressable onPress={onOpen} style={({ pressed }) => [styles.main, pressed && { opacity: 0.75 }]} accessibilityRole="button">
+          {modeIcon}
           <View style={styles.mainCol}>
-            <MoveText text={`${prefix} ${label}`} style={styles.mainText} numberOfLines={1} />
+            <MoveText text={title} style={styles.mainText} numberOfLines={1} />
             <Text style={styles.subtitle} numberOfLines={1}>
               {cardSubtitle(card)}
             </Text>
@@ -160,7 +164,7 @@ export function CardsScreen({
   const [cards, setCards] = useState<Card[]>([]);
   const tutorial = useTutorial();
   const { width } = useWindowDimensions();
-  const emptyPieceSize = Math.min(width * 0.55, 240);
+  const emptyPieceSize = Math.min(width * 0.3, 112);
 
   const load = useCallback(async () => {
     const o = await getOpening(openingId);
@@ -269,23 +273,28 @@ export function CardsScreen({
       <TopBar title={opening.name} onBack={onBack} onRename={handleRenameOpening} backTargetId="cards.back" />
 
       {opening.summary ? (
-        <Pressable onPress={handleEditSummary} style={styles.summaryBox}>
-          <Text style={styles.summaryLabel}>Summary</Text>
+        <Pressable onPress={handleEditSummary} style={({ pressed }) => [styles.summaryBox, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button">
+          <View style={styles.summaryHead}>
+            <Text style={styles.summaryLabel}>Opening summary</Text>
+            <Icon name="edit" size={16} color={colors.textTertiary} />
+          </View>
           <MoveText markers text={summaryPreviewText(opening.summary)} style={styles.summaryText} numberOfLines={3} />
         </Pressable>
       ) : (
-        <Pressable onPress={handleEditSummary} style={styles.summaryAdd}>
-          <Text style={styles.summaryAddText}>+ Add summary (optional)</Text>
+        <Pressable onPress={handleEditSummary} style={({ pressed }) => [styles.summaryAdd, pressed && { backgroundColor: colors.surface }]} accessibilityRole="button">
+          <Icon name="add" size={18} color={colors.textSecondary} />
+          <Text style={styles.summaryAddText}>Add an opening summary (optional)</Text>
         </Pressable>
       )}
 
-      <BigButton title="+ Add card" onPress={handleAddCard} targetId="cards.add" />
+      <BigButton title="+ Add card" onPress={handleAddCard} targetId="cards.add" variant="secondary" />
       <View style={{ height: spacing.lg }} />
 
       {cards.length === 0 ? (
         <View style={emptyStyles.wrap}>
           <PieceBadge code={cardPiece} size={emptyPieceSize} />
-          <Text style={emptyStyles.text}>No cards yet. Add one to get started.</Text>
+          <Text style={emptyStyles.title}>No cards yet</Text>
+          <Text style={emptyStyles.text}>Tap Add card to make the first one: a Plan, a Reactions line or a Summary.</Text>
         </View>
       ) : (
         <>
@@ -294,7 +303,6 @@ export function CardsScreen({
             <CardRow
               card={summaryCard}
               prefix="Summary ·"
-              piece={cardPiece}
               onOpen={() => handleOpenCard(summaryCard)}
               onRename={(name) => handleRenameCard(summaryCard, name)}
               onDelete={() => handleDeleteCard(summaryCard)}
@@ -314,7 +322,6 @@ export function CardsScreen({
               <CardRow
                 card={card}
                 prefix={`${idx + 1}.`}
-                piece={cardPiece}
                 onOpen={guard(() => handleOpenCard(card))}
                 onRename={(name) => handleRenameCard(card, name)}
                 onDelete={() => handleDeleteCard(card)}
@@ -328,52 +335,57 @@ export function CardsScreen({
         </>
       )}
 
-      {cards.length > 0 && <BigButton title="▶ Study this opening" onPress={handleStudy} variant="gold" targetId="cards.study" />}
+      {cards.length > 0 && <BigButton title="▶ Study this opening" onPress={handleStudy} targetId="cards.study" />}
     </Screen>
   );
 }
 
 const emptyStyles = {
-  wrap: { flex: 1, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: spacing.xxl },
-  text: { color: colors.textSecondary, ...type.body, textAlign: 'center' as const, marginTop: spacing.lg }
+  wrap: { flex: 1, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
+  title: { color: colors.textPrimary, ...type.h2, textAlign: 'center' as const, marginTop: spacing.lg },
+  text: { color: colors.textSecondary, ...type.body, textAlign: 'center' as const, marginTop: spacing.xs }
 };
 
 const styles = StyleSheet.create({
   row: {
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 10,
+    marginBottom: spacing.sm,
     flexDirection: 'row',
-    alignItems: 'center'
+    alignItems: 'center',
+    paddingRight: spacing.xs
   },
-  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingLeft: spacing.lg, minHeight: 44 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingLeft: spacing.md, minHeight: 68 },
   mainCol: { flex: 1, minWidth: 0 },
-  mainText: { color: colors.text, fontSize: 15, fontWeight: '500' },
+  mainText: { color: colors.textPrimary, ...type.bodyStrong },
   subtitle: { color: colors.textSecondary, ...type.caption, marginTop: 3 },
-  mainInput: { padding: 0, borderBottomWidth: 1, borderBottomColor: colors.accent },
+  mainInput: { padding: 0, borderBottomWidth: 1, borderBottomColor: colors.primary },
   menuBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   summaryBox: {
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
-    gap: 4,
-    marginBottom: 10
+    gap: 6,
+    marginBottom: spacing.xs
   },
-  summaryLabel: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  summaryText: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  summaryHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  summaryLabel: { color: colors.textTertiary, ...type.micro },
+  summaryText: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
   summaryAdd: {
-    minHeight: 48,
+    minHeight: touchTarget,
+    flexDirection: 'row',
+    gap: spacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: radius.lg,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: colors.border,
-    marginBottom: 10
+    borderColor: colors.borderStrong,
+    marginBottom: spacing.xs
   },
-  summaryAddText: { color: colors.textSecondary, fontSize: 14 }
+  summaryAddText: { color: colors.textSecondary, ...type.label }
 });

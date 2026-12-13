@@ -5,9 +5,11 @@
 // which moves you play, and where you don't play the most played move.
 // Open/closed and the depth are remembered; the database is the shared setting.
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { arrowColors, colors, radius, touchTarget } from '../theme';
+import { arrowColors, colors, radius, touchTarget, type } from '../theme';
+import { Icon } from './Icons';
 import { DB_LABEL, getExplorerDb, onExplorerDbChange, setExplorerDb, type ExplorerDb } from '../lichessExplorer';
 import type { MadePlanDetails } from '../planMaker';
 import { HelpButton } from './HelpButton';
@@ -104,9 +106,12 @@ export function PlanPanel({
   return (
     <View style={styles.panel}>
       <View style={styles.headRow}>
-        <Pressable onPress={toggleOpen} style={styles.head} accessibilityLabel={open ? 'Hide the plan panel' : 'Show the plan panel'}>
-          <Text style={styles.title}>{`Plan ${open ? '▴' : '▾'}`}</Text>
-          {!open && details && <Text style={styles.dim}>{`${details.lines} lines`}</Text>}
+        <Pressable onPress={toggleOpen} style={styles.head} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? 'Hide the plan panel' : 'Show the plan panel'}>
+          <Text style={styles.title}>Plan</Text>
+          <View style={styles.headRight}>
+            {!open && details && <Text style={styles.dim}>{`${details.lines} lines`}</Text>}
+            <Icon name={open ? 'chevronUp' : 'chevronDown'} size={22} color={colors.textSecondary} />
+          </View>
         </Pressable>
         <HelpButton topics={[HELP_GENERATE_PLAN]} />
       </View>
@@ -141,7 +146,7 @@ export function PlanPanel({
 
           {busy ? (
             <View style={styles.statusRow}>
-              <ActivityIndicator size="small" color={colors.textDim} />
+              <ActivityIndicator size="small" color={colors.textSecondary} />
               <Text style={styles.status}>{status}</Text>
               <Pressable onPress={onCancel} style={styles.cancelBtn}>
                 <Text style={styles.cancelText}>Cancel</Text>
@@ -197,7 +202,8 @@ export function PlanPanel({
               ))}
 
               <Pressable onPress={() => setShowSteps((v) => !v)} style={styles.toggle} accessibilityLabel={showSteps ? 'Hide move by move' : 'Show move by move'}>
-                <Text style={styles.section}>{`Move by move ${showSteps ? '▴' : '▾'}`}</Text>
+                <Text style={styles.section}>Move by move</Text>
+                <Icon name={showSteps ? 'chevronUp' : 'chevronDown'} size={20} color={colors.textSecondary} />
               </Pressable>
               {showSteps && (
                 <>
@@ -232,40 +238,41 @@ export function PlanPanel({
 }
 
 const styles = StyleSheet.create({
-  panel: { marginTop: 4, marginBottom: 10, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden' },
+  panel: { marginTop: 4, marginBottom: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden' },
   headRow: { flexDirection: 'row', alignItems: 'center' },
-  head: { flex: 1, minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12, paddingRight: 4 },
-  title: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  head: { flex: 1, minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 14, paddingRight: 4 },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { color: colors.textSecondary, ...type.micro },
   body: { paddingHorizontal: 12, paddingBottom: 12, gap: 6 },
-  label: { color: colors.textDim, fontSize: 13, fontWeight: '600', marginTop: 4 },
+  label: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 4 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  stepBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: colors.text, fontSize: 22, fontWeight: '600' },
-  stepValue: { color: colors.text, fontSize: 18, fontWeight: '700', minWidth: 20, textAlign: 'center' },
+  stepBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  stepText: { color: colors.textPrimary, fontSize: 22, fontWeight: '600' },
+  stepValue: { color: colors.textPrimary, fontSize: 18, fontWeight: '700', minWidth: 20, textAlign: 'center' },
   chips: { flexDirection: 'row', gap: 6 },
   chip: { flex: 1, minHeight: 40, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: '#E2E8F0', borderColor: '#E2E8F0' },
-  chipText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
-  chipTextOn: { color: colors.bg, fontWeight: '700' },
-  hint: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
+  chipOn: { backgroundColor: colors.cream, borderColor: colors.cream },
+  chipText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  chipTextOn: { color: colors.onCream, fontWeight: '700' },
+  hint: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
   genBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   genText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: touchTarget, marginTop: 6 },
-  status: { flex: 1, color: colors.textDim, fontSize: 13 },
+  status: { flex: 1, color: colors.textSecondary, fontSize: 13 },
   cancelBtn: { minHeight: touchTarget, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
-  cancelText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  cancelText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   results: { marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 },
-  dim: { color: colors.textDim, fontSize: 12 },
-  section: { color: colors.text, fontSize: 14, fontWeight: '700', marginTop: 8 },
-  toggle: { minHeight: touchTarget, justifyContent: 'center' },
+  dim: { color: colors.textSecondary, fontSize: 12 },
+  section: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', marginTop: 8 },
+  toggle: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
   indent: { paddingLeft: 20 },
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1 },
-  san: { width: 52, color: colors.text, fontSize: 14, fontWeight: '700' },
-  off: { color: colors.textDim, fontWeight: '500' },
-  num: { width: 40, color: colors.text, fontSize: 13, textAlign: 'right' },
+  san: { width: 52, color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  off: { color: colors.textSecondary, fontWeight: '500' },
+  num: { width: 40, color: colors.textPrimary, fontSize: 13, textAlign: 'right' },
   line: { flex: 1, color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   step: { gap: 2, marginTop: 4 },
   stepTitle: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
-  afterText: { flex: 1, color: colors.textDim, fontSize: 12, lineHeight: 16 }
+  afterText: { flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 16 }
 });

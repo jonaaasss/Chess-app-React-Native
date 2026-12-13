@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, useWindowDimensions } from 'react-native';
+import { View, TextInput, Pressable, useWindowDimensions } from 'react-native';
+import { Text } from '../components/AppText';
 import {
   addRepertoire,
   deleteRepertoire,
@@ -88,7 +89,7 @@ function RepertoireRow({
     <View ref={rowRef} collapsable={false} style={rowStyles.row}>
       {editing ? (
         <View style={rowStyles.main}>
-          <PieceBadge code={piece} size={52} />
+          <PieceBadge code={piece} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <TextInput
               ref={inputRef}
@@ -105,8 +106,8 @@ function RepertoireRow({
           </View>
         </View>
       ) : (
-        <Pressable onPress={onPress} style={({ pressed }) => [rowStyles.main, pressed && { opacity: 0.7 }]}>
-          <PieceBadge code={piece} size={52} />
+        <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [rowStyles.main, pressed && { opacity: 0.75 }]}>
+          <PieceBadge code={piece} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <MoveText text={shownTitle} style={rowStyles.title} numberOfLines={1} />
             <Text style={rowStyles.subtitle} numberOfLines={1}>
@@ -120,7 +121,7 @@ function RepertoireRow({
   );
 }
 
-const rowTitleInputStyle = { padding: 0, borderBottomWidth: 1, borderBottomColor: colors.accent };
+const rowTitleInputStyle = { padding: 0, borderBottomWidth: 2, borderBottomColor: colors.primary };
 
 interface RepRow {
   rep: Repertoire;
@@ -142,7 +143,7 @@ export function RepertoiresScreen({
   const [rows, setRows] = useState<RepRow[]>([]);
   const tutorial = useTutorial();
   const { width } = useWindowDimensions();
-  const emptyPieceSize = Math.min(width * 0.55, 240);
+  const emptyPieceSize = Math.min(width * 0.3, 112);
 
   const load = useCallback(async () => {
     const reps = await getVisibleRepertoires(group);
@@ -205,13 +206,14 @@ export function RepertoiresScreen({
       <Breadcrumb segments={[{ label: 'Home', onPress: onGoHome }, { label: group === 'white' ? 'White' : 'Black' }]} piece={groupPiece} />
       <TopBar title={group === 'white' ? 'White' : 'Black'} onBack={onBack} />
 
-      <BigButton title="+ Add repertoire" onPress={handleAdd} />
+      <BigButton title="+ Add repertoire" onPress={handleAdd} variant="secondary" />
       <View style={{ height: spacing.lg }} />
 
       {rows.length === 0 ? (
         <View style={emptyStyles.wrap}>
           <PieceBadge code={group === 'white' ? 'wQ' : 'bQ'} size={emptyPieceSize} />
-          <Text style={emptyStyles.text}>No repertoires yet. Add one to get started.</Text>
+          <Text style={emptyStyles.title}>No repertoires yet</Text>
+          <Text style={emptyStyles.text}>Tap Add repertoire to start one for this side.</Text>
         </View>
       ) : (
         // Hold a row, then drag it to reorder (see Reorderable.tsx). The
@@ -247,6 +249,7 @@ export function RepertoiresScreen({
 }
 
 const emptyStyles = {
-  wrap: { flex: 1, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: spacing.xxl },
-  text: { color: colors.textSecondary, ...type.body, textAlign: 'center' as const, marginTop: spacing.lg }
+  wrap: { flex: 1, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
+  title: { color: colors.textPrimary, ...type.h2, textAlign: 'center' as const, marginTop: spacing.lg },
+  text: { color: colors.textSecondary, ...type.body, textAlign: 'center' as const, marginTop: spacing.xs }
 };

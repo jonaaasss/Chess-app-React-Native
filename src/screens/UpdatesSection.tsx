@@ -3,7 +3,8 @@
 // the update server right away and shows its exact answer — including why an
 // update was not taken — so a failing update can be diagnosed on the phone.
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
 import * as Updates from 'expo-updates';
 import { colors, radius, touchTarget, type } from '../theme';
 
@@ -92,18 +93,18 @@ export function UpdatesSection() {
 }
 
 const styles = StyleSheet.create({
-  section: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, marginBottom: 20 },
-  heading: { color: colors.text, ...type.bodyStrong, fontSize: 16, marginBottom: 6 },
+  section: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 16 },
+  heading: { color: colors.textPrimary, ...type.h2, marginBottom: 8 },
   body: { color: colors.textSecondary, ...type.caption, marginBottom: 4 },
-  meta: { color: colors.textDim, ...type.caption, marginBottom: 12 },
+  meta: { color: colors.textSecondary, ...type.caption, marginBottom: 12 },
   actionRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   actionBtn: { minHeight: touchTarget, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   actionPrimary: { backgroundColor: colors.primary },
-  actionPrimaryText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
-  actionSecondary: { backgroundColor: colors.panel2 },
-  actionSecondaryText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  actionPrimaryText: { color: colors.onPrimary, fontSize: 15, fontWeight: '600' },
+  actionSecondary: { backgroundColor: colors.control },
+  actionSecondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.4 },
-  tip: { color: colors.textDim, ...type.caption, marginTop: 10 },
-  result: { color: colors.text, ...type.caption, marginTop: 12 },
-  log: { color: colors.textDim, fontSize: 11, marginTop: 10 }
+  tip: { color: colors.textSecondary, ...type.caption, marginTop: 10 },
+  result: { color: colors.textPrimary, ...type.caption, marginTop: 12 },
+  log: { color: colors.textSecondary, fontSize: 11, marginTop: 10 }
 });

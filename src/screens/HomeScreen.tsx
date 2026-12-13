@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet, Image } from 'react-native';
+import { Text } from '../components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   getExampleRepertoireHidden,
@@ -14,12 +15,14 @@ import {
 import { useAccount } from '../account';
 import type { GroupId, PieceCode } from '../types';
 import { colors, radius, spacing, touchTarget, type } from '../theme';
-import { BigButton, Screen, SettingsCircleButton } from '../components/Common';
+import { IconTile, Screen, SectionLabel, SettingsCircleButton } from '../components/Common';
+import { Icon, type IconName } from '../components/Icons';
 import { PieceGlyph } from '../components/ChessBoard';
 import { startGuideSession } from './StudySessionOverlay';
 import { useTutorial, useTutorialTarget } from '../tutorial';
 
-const BADGE_SIZE = 68;
+const BADGE_SIZE = 64;
+const LOGO = require('../../assets/brand/logo-192.png');
 
 const GROUPS: { id: GroupId; label: string; piece: PieceCode }[] = [
   { id: 'white', label: 'White', piece: 'wK' },
@@ -90,18 +93,26 @@ export function HomeScreen({
 
   return (
     <Screen surface="home">
-      <View style={styles.topRow}>
+      <View style={styles.header}>
+        <Image source={LOGO} style={styles.logo} accessibilityIgnoresInvertColors />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.appName}>Chess Playbook</Text>
+          <Text style={styles.appTagline}>Your openings as flashcards</Text>
+        </View>
         <SettingsCircleButton onPress={onOpenSettings} />
       </View>
 
-      <Text style={styles.sectionLabel}>Choose a side</Text>
+      <SectionLabel>Choose a side</SectionLabel>
       {GROUPS.map((g) => {
         const s = stats[g.id];
+        const extra = [s.repertoires > 1 ? `${s.repertoires} repertoires` : '', exampleHidden ? '' : 'incl. example'].filter(Boolean).join(' · ');
         return (
           <Pressable
             key={g.id}
             ref={g.id === 'white' ? whiteTileRef : undefined}
             collapsable={false}
+            accessibilityRole="button"
+            accessibilityLabel={`${g.label}: ${s.openings} openings, ${s.cards} cards`}
             onPress={() => {
               tutorial.event('openGroup');
               onOpenGroup(g.id);
@@ -114,45 +125,47 @@ export function HomeScreen({
             <View style={{ flex: 1 }}>
               <Text style={styles.tileTitle}>{g.label}</Text>
               <Text style={styles.tileSub}>
-                {s.repertoires} repertoire{s.repertoires === 1 ? '' : 's'} · {s.openings} opening
-                {s.openings === 1 ? '' : 's'} · {s.cards} card{s.cards === 1 ? '' : 's'}
-                {exampleHidden ? '' : ' · incl. example'}
+                {s.openings} opening{s.openings === 1 ? '' : 's'} · {s.cards} card{s.cards === 1 ? '' : 's'}
               </Text>
+              {extra ? <Text style={styles.tileExtra}>{extra}</Text> : null}
             </View>
-            <View style={styles.chevronCircle}>
-              <Text style={styles.tileChevron}>›</Text>
-            </View>
+            <Icon name="chevronRight" size={26} color={colors.textSecondary} />
           </Pressable>
         );
       })}
 
+      <Pressable onPress={toggleExampleHidden} style={({ pressed }) => [styles.textBtn, pressed && { opacity: 0.6 }]} accessibilityRole="button">
+        <Icon name="eye" size={18} color={colors.textSecondary} />
+        <Text style={styles.textBtnText}>{exampleHidden ? 'Show Example Repertoire' : 'Hide Example Repertoire'}</Text>
+      </Pressable>
+
       {accountReady && !user && ownCards >= 3 && !reminderDismissed && (
         <View style={styles.reminder}>
-          <Text style={styles.reminderText}>Your cards are only on this phone. Sign in to back them up.</Text>
+          <View style={styles.reminderTop}>
+            <IconTile name="cloud" color={colors.gold} background={colors.goldSubtle} />
+            <Text style={styles.reminderText}>Your cards are only on this phone. Sign in to back them up.</Text>
+          </View>
           <View style={styles.reminderActions}>
-            <Pressable onPress={onOpenSettings} style={styles.reminderBtn}>
-              <Text style={styles.reminderBtnText}>Back up my cards</Text>
-            </Pressable>
-            <Pressable onPress={dismissReminder} style={styles.reminderDismiss}>
+            <Pressable onPress={dismissReminder} style={({ pressed }) => [styles.reminderDismiss, pressed && { opacity: 0.6 }]}>
               <Text style={styles.reminderDismissText}>Not now</Text>
+            </Pressable>
+            <Pressable onPress={onOpenSettings} style={({ pressed }) => [styles.reminderBtn, pressed && { backgroundColor: colors.primaryPressed }]}>
+              <Text style={styles.reminderBtnText}>Back up my cards</Text>
             </Pressable>
           </View>
         </View>
       )}
 
-      <Pressable onPress={toggleExampleHidden} style={styles.exampleBtn}>
-        <Text style={styles.exampleBtnText}>{exampleHidden ? 'Show Example Repertoire' : 'Hide Example Repertoire'}</Text>
-      </Pressable>
-
       {showGuide && (
         <>
-          {/* Pushes the guide CTA to the bottom of the screen, matching the
-              Study CTA on the cards screen. */}
-          <View style={{ flex: 1, minHeight: spacing.lg }} />
-          <BigButton title="▶ Study Your First Opening" onPress={startGuideSession} variant="gold" />
-          <BigButton title="▶ Make Your First Card" onPress={() => tutorial.start()} variant="gold" />
-          <Pressable onPress={hideGuide} style={styles.exampleBtn}>
-            <Text style={styles.exampleBtnText}>Hide these buttons (turn them back on in Settings)</Text>
+          <SectionLabel>Getting started</SectionLabel>
+          <View style={styles.guideCard}>
+            <GuideRow icon="school" title="Study your first opening" sub="A guided run through two example cards" onPress={startGuideSession} />
+            <View style={styles.divider} />
+            <GuideRow icon="touch" title="Make your first card" sub="Step by step, from an empty opening" onPress={() => tutorial.start()} />
+          </View>
+          <Pressable onPress={hideGuide} style={({ pressed }) => [styles.textBtn, pressed && { opacity: 0.6 }]} accessibilityRole="button">
+            <Text style={styles.textBtnText}>Hide these (Settings brings them back)</Text>
           </Pressable>
         </>
       )}
@@ -160,65 +173,78 @@ export function HomeScreen({
   );
 }
 
+// One row of the Getting started card.
+function GuideRow({ icon, title, sub, onPress }: { icon: IconName; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.guideRow, pressed && { backgroundColor: colors.surfaceHigh }]}>
+      <IconTile name={icon} color={colors.gold} background={colors.goldSubtle} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.guideTitle}>{title}</Text>
+        <Text style={styles.guideSub}>{sub}</Text>
+      </View>
+      <Icon name="play" size={20} color={colors.gold} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  topRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
-  sectionLabel: {
-    color: colors.textDim,
-    ...type.micro,
-    textTransform: 'uppercase',
-    marginBottom: spacing.md
-  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm, marginTop: spacing.xs },
+  logo: { width: 52, height: 52, borderRadius: radius.md },
+  appName: { color: colors.textPrimary, ...type.h1 },
+  appTagline: { color: colors.textSecondary, ...type.caption, marginTop: 1 },
   tile: {
     backgroundColor: colors.surface,
-    borderRadius: radius.xl + 4,
-    borderWidth: 1.5,
+    borderRadius: radius.xl,
+    borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.xl,
-    minHeight: 108,
+    paddingVertical: spacing.lg,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.md,
+    minHeight: 104,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.lg,
-    marginBottom: spacing.lg
+    marginBottom: spacing.md
   },
-  tilePressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
+  tilePressed: { backgroundColor: colors.surfaceHigh, transform: [{ scale: 0.99 }] },
   badge: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: BADGE_SIZE,
+    height: BADGE_SIZE,
+    borderRadius: BADGE_SIZE / 2,
     backgroundColor: colors.pieceBadgeBg,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  tileTitle: { color: colors.text, ...type.h1, fontSize: 22 },
-  tileSub: { color: colors.textDim, ...type.caption, marginTop: 5 },
-  chevronCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  tileChevron: { color: colors.text, fontSize: 18 },
+  tileTitle: { color: colors.textPrimary, ...type.h1 },
+  tileSub: { color: colors.textSecondary, ...type.body, marginTop: 2 },
+  tileExtra: { color: colors.textTertiary, ...type.caption, marginTop: 1 },
   reminder: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: spacing.lg,
-    marginBottom: spacing.md
+    marginTop: spacing.lg
   },
-  reminderText: { color: colors.text, ...type.caption },
-  reminderActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
+  reminderTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  reminderText: { flex: 1, color: colors.textPrimary, ...type.body },
+  reminderActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.md },
   reminderBtn: {
     minHeight: touchTarget,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  reminderBtnText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
-  reminderDismiss: { minHeight: touchTarget, paddingHorizontal: spacing.md, justifyContent: 'center' },
-  reminderDismissText: { color: colors.textDim, fontSize: 14, fontWeight: '600' },
-  exampleBtn: { alignItems: 'center', justifyContent: 'center', minHeight: touchTarget, marginTop: spacing.md },
-  exampleBtnText: { color: colors.textDim, ...type.caption, textDecorationLine: 'underline' }
+  reminderBtnText: { color: colors.onPrimary, fontSize: 15, fontWeight: '600' },
+  reminderDismiss: { minHeight: touchTarget, paddingHorizontal: spacing.lg, justifyContent: 'center' },
+  reminderDismissText: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
+  guideCard: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  guideRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, minHeight: 72 },
+  guideTitle: { color: colors.textPrimary, ...type.bodyStrong },
+  guideSub: { color: colors.textSecondary, ...type.caption, marginTop: 1 },
+  divider: { height: 1, backgroundColor: colors.border, marginLeft: 72 },
+  textBtn: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', minHeight: touchTarget, marginTop: spacing.xs },
+  textBtnText: { color: colors.textSecondary, ...type.label }
 });

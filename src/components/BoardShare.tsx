@@ -4,7 +4,8 @@
 // Shows nothing when it can't be worked out (no Lichess token, the board
 // does not start from the opening's start position, …).
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import { Text } from './AppText';
 import { alertDialog } from '../overlay';
 import { colors, touchTarget } from '../theme';
 import { boardShare, shareText } from '../boardShare';
@@ -61,5 +62,5 @@ export function BoardShare({ board, mode, yourColor, openingId }: { board: React
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: touchTarget - 16, alignSelf: 'center' },
-  text: { color: colors.textDim, fontSize: 13, fontWeight: '600' }
+  text: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' }
 });

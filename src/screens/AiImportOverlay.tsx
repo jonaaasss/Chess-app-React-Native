@@ -4,7 +4,8 @@
 // returns the checked result. The API key is typed in once and kept on this
 // phone (testing only, see aiImport.ts).
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmDialog, promptDialog, showOverlay, useOverlayBack } from '../overlay';
 import { generateImportFromPgn, getGeminiKey, setGeminiKey, MAX_PGN_CHARS, type AiSide } from '../aiImport';
@@ -114,11 +115,11 @@ function AiImportOverlay({ side, close }: { side: AiSide; close: (result: Import
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="Paste the PGN here…"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.textSecondary}
         />
         {busy ? (
           <View style={styles.statusRow}>
-            <ActivityIndicator size="small" color={colors.textDim} />
+            <ActivityIndicator size="small" color={colors.textSecondary} />
             <Text style={styles.status}>{status} This can take up to a minute.</Text>
           </View>
         ) : null}
@@ -151,8 +152,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border
   },
   headerCancel: { minHeight: 48, minWidth: 64, justifyContent: 'center' },
-  headerCancelText: { color: colors.textDim, ...type.body },
-  title: { color: colors.text, ...type.h2 },
+  headerCancelText: { color: colors.textSecondary, ...type.body },
+  title: { color: colors.textPrimary, ...type.h2 },
   headerSave: {
     minHeight: 48,
     minWidth: 84,
@@ -164,13 +165,13 @@ const styles = StyleSheet.create({
   },
   headerSaveText: { color: colors.onPrimary, ...type.bodyStrong },
   content: { padding: 16, paddingBottom: 48, gap: 12 },
-  hint: { color: colors.textDim, fontSize: 12.5, lineHeight: 18, flexShrink: 1 },
+  hint: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18, flexShrink: 1 },
   input: {
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
-    color: colors.text,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 15,
@@ -179,9 +180,9 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top'
   },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  status: { color: colors.textDim, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  status: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, flexShrink: 1 },
   error: { color: colors.dangerText, fontSize: 14, lineHeight: 20 },
   keyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   keyButton: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
-  keyButtonText: { color: colors.primary, ...type.bodyStrong }
+  keyButtonText: { color: colors.primaryText, ...type.bodyStrong }
 });

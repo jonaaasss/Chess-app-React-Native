@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Animated, Easing, PanResponder, type PanResponderInstance } from 'react-native';
+import { View, Pressable, StyleSheet, Animated, Easing, PanResponder, type PanResponderInstance } from 'react-native';
+import { Text } from '../components/AppText';
+import { fullBoardSize } from '../boardSize';
+import { Icon } from '../components/Icons';
 import Svg, { Path } from 'react-native-svg';
 import { allSquares, flipIndex, mainLineNodes, squareFromIndex } from '../chess';
 import { legalMovesFrom, makeMove, type GameState } from '../chessEngine';
 import type { Arrow, Card, Circle, MoveNode, PieceCode, ReactionBoard } from '../types';
-import { arrowColors, boardStyles, colors, radius, touchTarget } from '../theme';
+import { arrowColors, boardStyles, colors, radius, touchTarget, type } from '../theme';
 import { BoardCoords, ArrowsSvg, CirclesSvg, PieceGlyph, NumberedArrowsSvg, NumberedArrowBadges, type NumberedArrow } from '../components/ChessBoard';
 import { ShieldBadges } from '../components/ShieldBadges';
 import { shieldsOn } from '../shields';
@@ -31,7 +34,7 @@ const REWIND_STEP_MS = Math.round(AUTO_ADVANCE_DELAY_MS / 1.75);
 // A wrong move is actually played out (and animated), then slides back.
 const WRONG_MOVE_SHOW_MS = PIECE_ANIM_DURATION_MS + 400;
 
-const BOARD_SIZE = 300;
+const BOARD_SIZE = fullBoardSize();
 const CELL = BOARD_SIZE / 8;
 
 // Each branching point along the line being played has its own colour, in
@@ -725,7 +728,7 @@ export function ReactionStudy({
   const panResponder = panResponderRef.current;
 
   if (!board) {
-    return <Text style={{ color: colors.textDim }}>This card has no boards to study.</Text>;
+    return <Text style={{ color: colors.textSecondary }}>This card has no boards to study.</Text>;
   }
 
   const styleSet = boardStyles[boardStyle] ?? boardStyles[0];
@@ -745,7 +748,7 @@ export function ReactionStudy({
           : "Opponent's move…"
         : '';
   const statusShown = wrongMove ? 'Wrong move — try again' : statusText;
-  const statusColor = wrongMove ? colors.danger : pendingMove && pendingIsYours && !rewinding ? colors.primary : colors.textDim;
+  const statusColor = wrongMove ? colors.danger : pendingMove && pendingIsYours && !rewinding ? colors.primary : colors.textSecondary;
 
   const choicesText = currentLeaf ? lineChoices(currentLeaf.path) : [];
   const onLive = new Set(livePath.map((n) => n.id));
@@ -780,12 +783,12 @@ export function ReactionStudy({
       <View key={key}>
         <View style={[styles.treeRow, { paddingLeft: 10 + depth * 16 }, current && styles.treeRowCurrent]}>
           <Pressable onPress={() => canOpen && toggleNode(key)} style={styles.treeMain} accessibilityLabel={open ? 'Fold in' : 'Fold out'}>
-            <View style={{ width: 16 }}>{canOpen && <Chevron open={open} color={colors.textDim} />}</View>
+            <View style={{ width: 16 }}>{canOpen && <Chevron open={open} color={colors.textSecondary} />}</View>
             <Text style={[styles.treeMove, { color: moveColor(node.choice) }, current && styles.treeMoveCurrent]}>{node.choice.san}</Text>
-            {done && <Text style={styles.treeDone}>✓</Text>}
+            {done && <Icon name="check" size={18} color={colors.primaryText} />}
           </Pressable>
           <Pressable onPress={() => introIdx >= 0 && playChoice(introIdx, node.choice)} style={styles.treePlay} accessibilityLabel={`Play ${node.choice.san}`}>
-            <PlayIcon size={18} color={colors.primary} />
+            <PlayIcon size={18} color={colors.primaryText} />
           </Pressable>
         </View>
         {open && (
@@ -828,8 +831,8 @@ export function ReactionStudy({
           <Text style={styles.linePath}>
             {`Line ${currentLineIdx + 1} of ${leaves.length}: `}
             <Text style={styles.linePathMoves}>{choicesText.join(' › ')}</Text>
-            <Text style={styles.linePathMore}>{'  ▾'}</Text>
           </Text>
+          <Icon name="chevronDown" size={20} color={colors.textSecondary} />
         </Pressable>
       )}
 
@@ -897,11 +900,11 @@ export function ReactionStudy({
             style={[styles.navBtn, prevBranch === null && styles.navBtnDisabled]}
             accessibilityLabel="Back to the previous branching point"
           >
-            <Text style={styles.navBtnText}>«</Text>
+            <Icon name="firstPage" size={26} color={colors.textPrimary} />
           </Pressable>
         )}
         <Pressable onPress={handlePrevMove} disabled={!canGoPrev} style={[styles.navBtn, !canGoPrev && styles.navBtnDisabled]}>
-          <Text style={styles.navBtnText}>‹</Text>
+          <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
         </Pressable>
         {auto && (
           <Pressable onPress={() => (onTogglePause ? onTogglePause() : setSelfPaused((p) => !p))} style={styles.navBtn} accessibilityLabel={isPaused ? 'Play' : 'Pause'}>
@@ -909,7 +912,7 @@ export function ReactionStudy({
           </Pressable>
         )}
         <Pressable onPress={handleNextMove} disabled={!canGoNext} style={[styles.navBtn, !canGoNext && styles.navBtnDisabled]}>
-          <Text style={styles.navBtnText}>›</Text>
+          <Icon name="chevronRight" size={26} color={colors.textPrimary} />
         </Pressable>
       </View>
 
@@ -923,11 +926,12 @@ export function ReactionStudy({
           }}
           style={styles.continueBtn}
         >
+          {!(preview || viewer || usedAuto) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
           <Text style={styles.continueText}>
             {preview || viewer || (usedAuto && mistakes === 0)
               ? 'Continue'
               : mistakes === 0
-                ? '✓ Perfect — continue'
+                ? 'Perfect — continue'
                 : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
           </Text>
         </Pressable>
@@ -944,6 +948,7 @@ export function ReactionStudy({
               disabled={actionsDisabled}
               style={[styles.actionBtn, styles.hintBtn, actionsDisabled && styles.actionDisabled]}
             >
+              <Icon name="hint" size={20} color={colors.gold} />
               <Text style={styles.hintText}>Hint</Text>
             </Pressable>
             <Pressable
@@ -953,6 +958,7 @@ export function ReactionStudy({
               disabled={actionsDisabled}
               style={[styles.actionBtn, styles.solutionBtn, actionsDisabled && styles.actionDisabled]}
             >
+              <Icon name="eye" size={20} color={colors.textPrimary} />
               <Text style={styles.solutionText}>Show solution</Text>
             </Pressable>
           </View>
@@ -966,7 +972,8 @@ export function ReactionStudy({
         // the choices there. ▶ plays from that choice.
         <View style={styles.overview}>
           <Pressable onPress={() => setOverviewOpen((o) => !o)} style={styles.overviewHead} accessibilityLabel={overviewOpen ? 'Hide the lines' : 'Show all lines'}>
-            <Text style={styles.overviewHeadText}>{`${leaves.length} lines ${overviewOpen ? '▴' : '▾'}`}</Text>
+            <Text style={styles.overviewHeadText}>{`${leaves.length} lines`}</Text>
+            <Icon name={overviewOpen ? 'chevronUp' : 'chevronDown'} size={22} color={colors.textSecondary} />
           </Pressable>
           {overviewOpen && (
             <>
@@ -984,41 +991,40 @@ export function ReactionStudy({
 
 const styles = StyleSheet.create({
   boardInfo: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 12 },
-  linePath: { color: colors.textDim, fontSize: 13, textAlign: 'center', paddingHorizontal: 16 },
-  linePathMoves: { color: colors.text, fontWeight: '700' },
-  linePathMore: { color: colors.textDim },
-  linePathBtn: { minHeight: touchTarget, justifyContent: 'center' },
-  overview: { alignSelf: 'stretch', marginHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel2, overflow: 'hidden' },
-  overviewHead: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: 14 },
-  overviewHeadText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  linePath: { color: colors.textSecondary, fontSize: 13, textAlign: 'center', flexShrink: 1 },
+  linePathMoves: { color: colors.textPrimary, fontWeight: '700' },
+  linePathBtn: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 16 },
+  overview: { alignSelf: 'stretch', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  overviewHead: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  overviewHeadText: { color: colors.textSecondary, ...type.micro },
   treeRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border },
-  treeRowCurrent: { backgroundColor: colors.panel },
+  treeRowCurrent: { backgroundColor: colors.surfaceHigh },
   treeMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: touchTarget },
   treeNum: { width: 18, fontSize: 13, fontWeight: '800' },
-  treeMove: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  treeMove: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   treeMoveCurrent: { fontWeight: '800' },
-  treeDone: { color: colors.primary, fontSize: 14, fontWeight: '800' },
   treePlay: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
-  treeSegment: { color: colors.textDim, fontSize: 13, paddingRight: 14, paddingBottom: 8 },
-  status: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
-  board: { borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
-  selHighlight: { backgroundColor: 'rgba(21,128,61,0.35)' },
-  moveDot: { position: 'absolute', width: CELL * 0.28, height: CELL * 0.28, borderRadius: (CELL * 0.28) / 2, backgroundColor: 'rgba(21,128,61,0.55)' },
+  treeSegment: { color: colors.textSecondary, fontSize: 13, paddingRight: 14, paddingBottom: 8 },
+  status: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  board: { borderRadius: radius.xs, overflow: 'hidden' },
+  selHighlight: { backgroundColor: 'rgba(19,131,73,0.35)' },
+  moveDot: { position: 'absolute', width: CELL * 0.28, height: CELL * 0.28, borderRadius: (CELL * 0.28) / 2, backgroundColor: 'rgba(19,131,73,0.55)' },
   captureRing: { position: 'absolute', width: CELL - 6, height: CELL - 6, borderRadius: (CELL - 6) / 2, borderWidth: 3, borderColor: 'rgba(220,38,38,0.85)' },
-  rewindOverlay: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15,23,42,0.55)' },
+  rewindOverlay: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(7,17,38,0.55)' },
   navRow: { flexDirection: 'row', gap: 10 },
-  navBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
+  navBtn: { width: 64, height: touchTarget, borderRadius: radius.md, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   navBtnDisabled: { opacity: 0.4 },
-  navBtnText: { color: colors.text, fontSize: 18 },
-  slipNote: { color: colors.textDim, fontSize: 12 },
+  slipNote: { color: colors.textTertiary, fontSize: 12, textAlign: 'center' },
   wrongSquare: { backgroundColor: 'rgba(220,38,38,0.5)' },
-  actionRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', paddingHorizontal: 12 },
-  actionBtn: { flex: 1, minHeight: touchTarget, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill },
-  hintBtn: { backgroundColor: colors.gold },
-  hintText: { color: colors.onGold, fontSize: 13, fontWeight: '700' },
-  solutionBtn: { backgroundColor: colors.primary },
-  solutionText: { color: colors.onPrimary, fontSize: 13, fontWeight: '700' },
+  // Hint and Show solution help you out, so neither is a green CTA: green is
+  // kept for Continue. Hint in the gold of help, Show solution (a slip) quiet.
+  actionRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
+  actionBtn: { flex: 1, minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill },
+  hintBtn: { backgroundColor: colors.goldSubtle, borderWidth: 1, borderColor: 'rgba(240,154,38,0.45)' },
+  hintText: { color: colors.gold, ...type.bodyStrong },
+  solutionBtn: { backgroundColor: colors.control },
+  solutionText: { color: colors.textPrimary, ...type.bodyStrong },
   actionDisabled: { opacity: 0.4 },
-  continueBtn: { marginTop: 4, minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.primary },
-  continueText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' }
+  continueBtn: { marginTop: 4, alignSelf: 'stretch', minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.primary },
+  continueText: { color: colors.onPrimary, ...type.bodyStrong }
 });

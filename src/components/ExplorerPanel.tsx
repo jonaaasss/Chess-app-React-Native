@@ -3,11 +3,13 @@
 // tap a row to play it. Collapsible; the database (Lichess 2200–2500 or
 // Masters) and whether it is open are remembered.
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GameState } from '../chessEngine';
 import { toFen } from '../chess';
-import { colors, radius, touchTarget } from '../theme';
+import { colors, radius, touchTarget, type } from '../theme';
+import { Icon } from './Icons';
 import { DB_LABEL, fetchExplorer, getExplorerDb, moveForSan, onExplorerDbChange, setExplorerDb, type ExplorerDb, type ExplorerResult } from '../lichessExplorer';
 import type { PromotionPiece } from '../types';
 
@@ -69,10 +71,13 @@ export function ExplorerPanel({ state, onPlay }: { state: GameState; onPlay: (fr
 
   return (
     <View style={styles.panel}>
-      <Pressable onPress={toggleOpen} style={styles.head} accessibilityLabel={open ? 'Hide the explorer' : 'Show the explorer'}>
-        <Text style={styles.title}>{`Explorer ${open ? '▴' : '▾'}`}</Text>
-        {open && loading && <ActivityIndicator size="small" color={colors.textDim} />}
-        {open && result && !loading && <Text style={styles.total}>{`${formatGames(result.games)} games`}</Text>}
+      <Pressable onPress={toggleOpen} style={styles.head} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? 'Hide the explorer' : 'Show the explorer'}>
+        <Text style={styles.title}>Explorer</Text>
+        <View style={styles.headRight}>
+          {open && loading && <ActivityIndicator size="small" color={colors.textSecondary} />}
+          {open && result && !loading && <Text style={styles.total}>{`${formatGames(result.games)} games`}</Text>}
+          <Icon name={open ? 'chevronUp' : 'chevronDown'} size={22} color={colors.textSecondary} />
+        </View>
       </Pressable>
       {open && (
         <>
@@ -120,18 +125,19 @@ export function ExplorerPanel({ state, onPlay }: { state: GameState; onPlay: (fr
 }
 
 const styles = StyleSheet.create({
-  panel: { marginTop: 12, marginBottom: 10, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden' },
-  head: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 },
-  title: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  total: { color: colors.textDim, fontSize: 12 },
+  panel: { marginTop: 12, marginBottom: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden' },
+  head: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  title: { color: colors.textSecondary, ...type.micro },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  total: { color: colors.textSecondary, fontSize: 12 },
   dbRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingBottom: 8 },
   dbBtn: { flex: 1, minHeight: 40, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  dbBtnOn: { backgroundColor: '#E2E8F0', borderColor: '#E2E8F0' },
-  dbText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
-  dbTextOn: { color: colors.bg, fontWeight: '700' },
+  dbBtnOn: { backgroundColor: colors.cream, borderColor: colors.cream },
+  dbText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  dbTextOn: { color: colors.onCream, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: colors.border },
-  san: { width: 56, color: colors.text, fontSize: 14, fontWeight: '700' },
-  games: { width: 44, color: colors.textDim, fontSize: 12, textAlign: 'right' },
+  san: { width: 56, color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  games: { width: 44, color: colors.textSecondary, fontSize: 12, textAlign: 'right' },
   bar: { flex: 1, height: 18, flexDirection: 'row', borderRadius: 4, overflow: 'hidden' },
   barWhite: { backgroundColor: '#F1F5F9', justifyContent: 'center', alignItems: 'center' },
   barDraw: { backgroundColor: '#64748B', justifyContent: 'center', alignItems: 'center' },
@@ -139,5 +145,5 @@ const styles = StyleSheet.create({
   barTextDark: { color: '#0F172A', fontSize: 10, fontWeight: '700' },
   barTextLight: { color: '#F8FAFC', fontSize: 10, fontWeight: '700' },
   error: { color: colors.dangerText, fontSize: 13, paddingHorizontal: 12, paddingBottom: 12 },
-  empty: { color: colors.textDim, fontSize: 13, paddingHorizontal: 12, paddingBottom: 12 }
+  empty: { color: colors.textSecondary, fontSize: 13, paddingHorizontal: 12, paddingBottom: 12 }
 });

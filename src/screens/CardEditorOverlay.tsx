@@ -1,12 +1,16 @@
 import { toLinkTarget, type LinkTarget } from '../linkTargets';
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Switch } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addCard, deleteCard, getBoardStyle, getCard, getCards, getOpening, getRepertoire, saveCard } from '../storage';
 import { descriptionFace, faceAnnotations, isPlanLike } from '../chess';
 import { confirmDialog, showOverlay, SnackbarLayer, useOverlayBack } from '../overlay';
 import type { BoardFace, Card, CardMode, OpeningStartPosition, ReactionBoard } from '../types';
-import { colors, type } from '../theme';
+import { colors, modeColors, radius, type } from '../theme';
+import { Icon } from '../components/Icons';
+import { BigButton } from '../components/Common';
+import { ToggleRow } from '../components/ToggleRow';
 import { MoveText } from '../components/MoveText';
 import { openMoveDuplicateDialog } from './MoveDuplicateOverlay';
 import { BoardsGrid } from './BoardsGrid';
@@ -335,22 +339,21 @@ function CardEditorOverlay({
       <ScrollView contentContainerStyle={styles.content} {...scrollHost.props}>
 
         <View style={styles.fastRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.fastTitle}>Fast Revision</Text>
-            <Text style={styles.fastDesc}>Include this card in the quick daily run-through.</Text>
-          </View>
-          <Switch
+          <ToggleRow
+            label="Fast Revision"
+            description="Include this card in the quick daily run-through."
             value={card.fastRevision === true}
-            onValueChange={(on) => setCard((prev) => (prev ? { ...prev, fastRevision: on ? true : undefined } : prev))}
-            trackColor={{ false: colors.panel2, true: colors.primary }}
-            thumbColor={colors.textPrimary}
+            onToggle={() => setCard((prev) => (prev ? { ...prev, fastRevision: prev.fastRevision ? undefined : true } : prev))}
           />
         </View>
 
         <View style={styles.modeHeaderRow}>
           <Text style={[styles.fieldLabel, { marginTop: 0, marginBottom: 0 }]}>Boards</Text>
           {card.mode === 'summary' ? (
-            <Text style={styles.modeBtnTextActive}>Summary</Text>
+            <View style={styles.summaryChip}>
+              <Icon name="summary" size={16} color={modeColors.summary.fg} />
+              <Text style={styles.summaryChipText}>Summary</Text>
+            </View>
           ) : (
           <View style={styles.modeToggle}>
             <Pressable
@@ -381,12 +384,10 @@ function CardEditorOverlay({
           onChange={(boards) => setCard((prev) => (prev ? { ...prev, boards } : prev))}
         />
 
-        <Pressable onPress={handleMoveDuplicate} style={[styles.blockBtn, styles.secondaryBtn]}>
-          <Text style={[styles.blockBtnText, styles.secondaryBtnText]}>Move / duplicate card</Text>
-        </Pressable>
-        <Pressable onPress={handleDelete} style={[styles.blockBtn, styles.dangerBtn]}>
-          <Text style={styles.blockBtnText}>Delete card</Text>
-        </Pressable>
+        <View style={styles.cardActions}>
+          <BigButton title="Move / duplicate card" variant="outline" icon="copy" onPress={handleMoveDuplicate} />
+          <BigButton title="Delete card" variant="dangerOutline" icon="trash" onPress={handleDelete} />
+        </View>
       </ScrollView>
       </ScrollHostContext.Provider>
       <SnackbarLayer />
@@ -431,41 +432,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   headerSaveText: { color: colors.onPrimary, ...type.bodyStrong },
-  topBarBtn: { color: colors.textDim, ...type.body },
-  title: { color: colors.text, ...type.h2 },
-  fieldLabel: { color: colors.textDim, fontSize: 12.5, marginBottom: 6, marginTop: 14 },
+  topBarBtn: { color: colors.textSecondary, ...type.body },
+  title: { color: colors.textPrimary, ...type.h2 },
+  fieldLabel: { color: colors.textSecondary, ...type.micro, marginBottom: 6, marginTop: 14 },
   fastRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    marginBottom: 14,
-    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 2,
+    marginBottom: 20,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel
+    backgroundColor: colors.surface
   },
-  fastTitle: { color: colors.text, ...type.bodyStrong },
-  fastDesc: { color: colors.textDim, fontSize: 12.5, marginTop: 2 },
-  modeHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 0, marginBottom: 6 },
-  modeToggle: { flexDirection: 'row', backgroundColor: colors.panel2, borderRadius: 8, padding: 2, borderWidth: 1, borderColor: colors.border },
-  modeBtn: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 6 },
-  modeBtnActive: { backgroundColor: colors.accent },
-  modeBtnText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
-  modeBtnTextActive: { color: colors.onPrimary },
+  modeHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 0, marginBottom: 10 },
+  // Segmented control: the chosen card type in cream, like every segmented
+  // control in the app.
+  modeToggle: { flexDirection: 'row', backgroundColor: colors.control, borderRadius: radius.pill, padding: 3 },
+  modeBtn: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill },
+  modeBtnActive: { backgroundColor: colors.cream },
+  modeBtnText: { color: colors.textSecondary, ...type.label },
+  modeBtnTextActive: { color: colors.onCream },
+  summaryChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: modeColors.summary.bg },
+  summaryChipText: { color: modeColors.summary.fg, ...type.label },
+  cardActions: { marginTop: 20 },
   modeTile: {
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 16,
     marginTop: 12
   },
-  modeTileTitle: { color: colors.text, ...type.h2, marginBottom: 4 },
-  modeTileDesc: { color: colors.textDim, ...type.body },
-  blockBtn: { width: '100%', borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginTop: 12 },
-  secondaryBtn: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.textDim },
-  secondaryBtnText: { color: colors.text },
-  dangerBtn: { backgroundColor: colors.danger, marginTop: 28 },
-  blockBtnText: { color: 'white', fontSize: 15, fontWeight: '600' }
+  modeTileTitle: { color: colors.textPrimary, ...type.h2, marginBottom: 4 },
+  modeTileDesc: { color: colors.textSecondary, ...type.body },
+
 });

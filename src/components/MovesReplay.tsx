@@ -5,7 +5,8 @@
 // tap a move to jump there. Hidden when the board's moves don't lead to its
 // position (a board set up by hand) or when it is the start position itself.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from './AppText';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { startingPosition } from '../chess';
 import { makeMove, type GameState } from '../chessEngine';
@@ -161,13 +162,13 @@ function ReplayWindow({ replay, flipped, boardStyle, close }: { replay: Replay; 
         </ScrollView>
         <View style={styles.controls}>
           <Pressable onPress={() => step(-1)} disabled={idx === 0} style={[styles.ctrl, idx === 0 && styles.ctrlOff]} accessibilityLabel="Previous move">
-            <StepIcon size={26} color={colors.text} back />
+            <StepIcon size={26} color={colors.textPrimary} back />
           </Pressable>
           <Pressable onPress={togglePlay} style={[styles.ctrl, styles.ctrlMain]} accessibilityLabel={playing ? 'Pause' : 'Play'}>
-            {playing ? <PauseIcon size={24} color={colors.text} /> : <PlayIcon size={26} color={colors.text} />}
+            {playing ? <PauseIcon size={24} color={colors.textPrimary} /> : <PlayIcon size={26} color={colors.textPrimary} />}
           </Pressable>
           <Pressable onPress={() => step(1)} disabled={idx >= n} style={[styles.ctrl, idx >= n && styles.ctrlOff]} accessibilityLabel="Next move">
-            <StepIcon size={26} color={colors.text} />
+            <StepIcon size={26} color={colors.textPrimary} />
           </Pressable>
         </View>
         <Pressable onPress={close} style={styles.closeBtn}>
@@ -198,7 +199,7 @@ export function MovesReplayButton({ board, mode, openingId, flipped, boardStyle 
   if (!replay) return null;
   return (
     <Pressable onPress={() => openMovesReplay(replay, flipped, boardStyle)} hitSlop={8} style={styles.button} accessibilityRole="button" accessibilityLabel="Play the moves from the start to this position">
-      <PlayIcon size={16} color={colors.textDim} />
+      <PlayIcon size={16} color={colors.textSecondary} />
       <Text style={styles.buttonText}>Moves from the start</Text>
     </Pressable>
   );
@@ -206,22 +207,22 @@ export function MovesReplayButton({ board, mode, openingId, flipped, boardStyle 
 
 const styles = StyleSheet.create({
   button: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touchTarget - 16, alignSelf: 'center', paddingHorizontal: 6 },
-  buttonText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  buttonText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 },
   box: { maxHeight: '94%', backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 10 },
-  title: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  title: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
   sub: { color: colors.textSecondary, fontSize: 13, marginTop: -6 },
   movesScroll: { maxHeight: 96, flexGrow: 0 },
   moves: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   move: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: radius.sm },
   moveCurrent: { backgroundColor: colors.primary },
-  moveText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  moveText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   moveTextCurrent: { color: '#fff' },
-  moveTextLater: { color: colors.textDim, fontWeight: '400' },
+  moveTextLater: { color: colors.textSecondary, fontWeight: '400' },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
-  ctrl: { width: touchTarget, height: touchTarget, borderRadius: touchTarget / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2 },
+  ctrl: { width: touchTarget, height: touchTarget, borderRadius: touchTarget / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control },
   ctrlMain: { width: touchTarget + 16 },
   ctrlOff: { opacity: 0.35 },
-  closeBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: colors.text, fontSize: 15, fontWeight: '600' }
+  closeBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
+  closeText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' }
 });

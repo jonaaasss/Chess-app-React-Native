@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
 import Svg, { Path } from 'react-native-svg';
 import { useAccount } from '../account';
 import { formatAgo, getBackupMeta, onBackupMetaChange, updateBackupMeta, type BackupMeta } from '../backup';
@@ -160,16 +161,11 @@ export function AccountSection() {
 }
 
 const styles = StyleSheet.create({
-  section: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: 16,
-    marginBottom: 20
-  },
-  heading: { color: colors.text, ...type.bodyStrong, fontSize: 16, marginBottom: 6 },
+  section: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 16 },
+  heading: { color: colors.textPrimary, ...type.h2, marginBottom: 8 },
   body: { color: colors.textSecondary, ...type.caption, marginBottom: 10 },
-  strong: { color: colors.text },
-  status: { color: colors.textDim, ...type.caption, marginBottom: 12 },
+  strong: { color: colors.textPrimary },
+  status: { color: colors.textSecondary, ...type.caption, marginBottom: 12 },
   statusWarn: { color: colors.gold },
   googleBtn: {
     minHeight: touchTarget,
@@ -185,9 +181,9 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: 10, marginBottom: 6 },
   actionBtn: { minHeight: touchTarget, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   actionPrimary: { backgroundColor: colors.primary },
-  actionPrimaryText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
-  actionOutline: { borderWidth: 1, borderColor: colors.textDim },
-  actionOutlineText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  actionPrimaryText: { color: colors.onPrimary, fontSize: 15, fontWeight: '600' },
+  actionOutline: { backgroundColor: colors.control },
+  actionOutlineText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   linkBtn: { minHeight: touchTarget, justifyContent: 'center' },
-  linkText: { color: colors.textDim, fontSize: 14, fontWeight: '600' }
+  linkText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' }
 });

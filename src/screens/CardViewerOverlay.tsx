@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from '../components/AppText';
+import { Icon } from '../components/Icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { descriptionFace, faceAnnotations, isPlanLike } from '../chess';
@@ -186,7 +188,8 @@ function CardViewerOverlay({
     <SafeAreaView style={styles.overlay}>
       <View style={styles.header}>
         <Pressable onPress={leave} style={styles.backBtn} accessibilityLabel="Back to the Summary">
-          <Text style={styles.backText}>← Summary</Text>
+          <Icon name="back" size={20} color={colors.onPrimary} />
+          <Text style={styles.backText}>Summary</Text>
         </Pressable>
         <MoveText text={card?.name || (card === null ? 'Card not found' : '')} style={styles.title} />
       </View>
@@ -237,7 +240,7 @@ function CardViewerOverlay({
           {isReactions && <ReactionModeSwitch />}
           <Pressable onPress={leave} style={styles.skipBtn} accessibilityLabel="Skip, back to the Summary">
             <View style={styles.skipRow}>
-              <SkipIcon size={18} color={colors.textDim} />
+              <SkipIcon size={18} color={colors.textSecondary} />
               <Text style={styles.skipLabel}>Skip</Text>
             </View>
             <Text style={styles.skipNote}>back to the Summary</Text>
@@ -267,24 +270,24 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border
   },
-  backBtn: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.primary },
-  backText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
-  title: { flex: 1, color: colors.text, ...type.h2 },
-  counter: { color: colors.textDim, fontSize: 13, textAlign: 'center' },
+  backBtn: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 16, borderRadius: radius.pill, backgroundColor: colors.primary },
+  backText: { color: colors.onPrimary, ...type.bodyStrong },
+  title: { flex: 1, color: colors.textPrimary, ...type.h2 },
+  counter: { color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
   sideBtn: {
     width: touchTarget,
     height: touchTarget * 1.5,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
   underRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pencilBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
+  pencilBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   moveNav: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  moveBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
+  moveBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   moveBtnDisabled: { opacity: 0.35 },
   moveBtnText: { color: colors.gold, fontSize: 22 },
   variantBadge: { position: 'absolute', width: 26, height: 26, borderRadius: 13, backgroundColor: variationColor, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#ffffff' },
@@ -304,8 +307,8 @@ const styles = StyleSheet.create({
   },
   skipBtn: { minHeight: 48, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 4 },
   skipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  skipLabel: { color: colors.textDim, fontSize: 14, fontWeight: '600' },
-  skipNote: { color: colors.textDim, fontSize: 11, opacity: 0.8 },
+  skipLabel: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  skipNote: { color: colors.textSecondary, fontSize: 11, opacity: 0.8 },
   boardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   navBtn: {
     width: touchTarget,
@@ -313,13 +316,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
   navSpacer: { width: touchTarget },
-  navText: { color: colors.text, fontSize: 26 },
-  moveInfo: { color: colors.textDim, fontSize: 13, textAlign: 'center' },
-  description: { color: colors.text, fontSize: 15, lineHeight: 22 },
+  navText: { color: colors.textPrimary, fontSize: 26 },
+  moveInfo: { color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
+  description: { color: colors.textPrimary, fontSize: 15, lineHeight: 22 },
   missing: { color: colors.textSecondary, textAlign: 'center', marginTop: 24 }
 });

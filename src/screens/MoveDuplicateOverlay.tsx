@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getOpening, getOpenings, getRepertoire, getRepertoires, moveOrDuplicateCard } from '../storage';
 import { simpleMenu, showOverlay, showSnackbar, useOverlayBack } from '../overlay';
-import type { Card, GroupId, Opening, Repertoire } from '../types';
+import type { Card, GroupId, Opening, PieceCode, Repertoire } from '../types';
 import { colors, radius, type } from '../theme';
-import { BackCircleButton } from '../components/Common';
+import { BackCircleButton, PieceBadge } from '../components/Common';
+import { Icon } from '../components/Icons';
 
 type Mode = 'move' | 'duplicate';
 type Result = 'moved' | 'duplicated' | 'cancelled';
@@ -19,7 +21,7 @@ function DropdownField({
 }: {
   label: string;
   value: string;
-  icon?: string;
+  icon?: PieceCode;
   disabled?: boolean;
   onPress?: () => void;
 }) {
@@ -29,14 +31,16 @@ function DropdownField({
       <Pressable
         onPress={disabled ? undefined : onPress}
         style={[styles.dropdown, disabled && styles.dropdownDisabled]}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-          {icon && <Text style={{ fontSize: 15 }}>{icon}</Text>}
+          {icon && <PieceBadge code={icon} size={26} />}
           <Text style={styles.dropdownText} numberOfLines={1}>
             {value}
           </Text>
         </View>
-        {!disabled && <Text style={styles.dropdownChevron}>⌄</Text>}
+        {!disabled && <Icon name="chevronDown" size={22} color={colors.textSecondary} />}
       </Pressable>
     </View>
   );
@@ -54,7 +58,7 @@ function RadioRow({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} style={styles.radioRow}>
+    <Pressable onPress={onPress} style={[styles.radioRow, selected && styles.radioRowActive]} accessibilityRole="radio" accessibilityState={{ selected }}>
       <View style={[styles.radioCircle, selected && styles.radioCircleActive]}>
         {selected && <View style={styles.radioDot} />}
       </View>
@@ -169,7 +173,7 @@ function MoveDuplicateOverlay({ card, close }: { card: Card; close: (result: Res
         <DropdownField
           label="Side"
           value={selectedGroup === 'white' ? 'White' : 'Black'}
-          icon={selectedGroup === 'white' ? '♔' : '♚'}
+          icon={selectedGroup === 'white' ? 'wK' : 'bK'}
           onPress={handlePickGroup}
         />
         <DropdownField
@@ -208,52 +212,55 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 32 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 20 },
-  backArrow: { color: colors.textDim, fontSize: 22 },
-  title: { color: colors.text, ...type.h1 },
-  sectionLabel: { color: colors.textDim, fontSize: 12.5, marginBottom: 14, textTransform: 'uppercase', letterSpacing: 0.5 },
-  fieldLabel: { color: colors.textDim, fontSize: 12.5, marginBottom: 6 },
+  backArrow: { color: colors.textSecondary, fontSize: 22 },
+  title: { color: colors.textPrimary, ...type.h1 },
+  sectionLabel: { color: colors.textTertiary, ...type.micro, marginBottom: 14 },
+  fieldLabel: { color: colors.textSecondary, ...type.caption, marginBottom: 6 },
   dropdown: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.control,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: 14,
-    paddingVertical: 13
+    minHeight: 52
   },
   dropdownDisabled: { opacity: 0.55 },
-  dropdownText: { color: colors.text, fontSize: 15, fontWeight: '500' },
-  dropdownChevron: { color: colors.textDim, fontSize: 16 },
+  dropdownText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
   radioRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: 14,
     marginBottom: 10
   },
+  radioRowActive: { borderColor: colors.primary, backgroundColor: colors.primarySubtle },
   radioCircle: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 2,
-    borderColor: colors.border,
+    borderColor: colors.textSecondary,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  radioCircleActive: { borderColor: colors.accent },
-  radioDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.accent },
-  radioTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  radioCaption: { color: colors.textDim, fontSize: 12.5, marginTop: 2 },
+  radioCircleActive: { borderColor: colors.primaryText },
+  radioDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.primaryText },
+  radioTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  radioCaption: { color: colors.textSecondary, fontSize: 12.5, marginTop: 2 },
   confirmBtn: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     borderRadius: radius.pill,
-    paddingVertical: 16,
+    minHeight: 52,
+    justifyContent: 'center',
     alignItems: 'center',
     marginTop: 18
   },
-  confirmBtnText: { color: colors.onPrimary, fontSize: 15.5, fontWeight: '700' }
+  confirmBtnText: { color: colors.onPrimary, ...type.bodyStrong }
 });

@@ -2,7 +2,8 @@
 // multi-line text field. Save with nothing in it removes the summary; Cancel
 // (and the back button) leave it untouched, same rules as the arrow notes.
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmDialog, showOverlay, useOverlayBack } from '../overlay';
 import { colors, type } from '../theme';
@@ -49,7 +50,7 @@ function OpeningSummaryOverlay({
           multiline
           autoFocus={!initial}
           placeholder="Describe the opening in your own words…"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.textSecondary}
         />
       </ScrollView>
     </SafeAreaView>
@@ -74,8 +75,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border
   },
   headerCancel: { minHeight: 48, minWidth: 64, justifyContent: 'center' },
-  headerCancelText: { color: colors.textDim, ...type.body },
-  title: { color: colors.text, ...type.h2 },
+  headerCancelText: { color: colors.textSecondary, ...type.body },
+  title: { color: colors.textPrimary, ...type.h2 },
   headerSave: {
     minHeight: 48,
     minWidth: 84,
@@ -87,13 +88,13 @@ const styles = StyleSheet.create({
   },
   headerSaveText: { color: colors.onPrimary, ...type.bodyStrong },
   content: { padding: 16, paddingBottom: 48, gap: 12 },
-  hint: { color: colors.textDim, fontSize: 12.5, lineHeight: 18 },
+  hint: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
   input: {
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
-    color: colors.text,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 15,

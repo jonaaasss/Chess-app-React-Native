@@ -1,5 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, PanResponder, Switch, type PanResponderInstance } from 'react-native';
+import { View, Pressable, StyleSheet, PanResponder, Switch, type PanResponderInstance } from 'react-native';
+import { Text } from '../components/AppText';
+import { fullBoardSize } from '../boardSize';
+import { Icon } from '../components/Icons';
 import Svg, { Path } from 'react-native-svg';
 import { allSquares, faceAnnotations, flipIndex, squareFromIndex, withFaceAnnotationsAt } from '../chess';
 import { openArrowNotesDialog } from './ArrowNotesOverlay';
@@ -16,7 +19,7 @@ import { CollapsibleDescription } from '../components/CollapsibleDescription';
 import { BoardShare } from '../components/BoardShare';
 import { MovesReplayButton } from '../components/MovesReplay';
 import type { Arrow, ArrowColor, Card, Circle, PieceCode, ReactionBoard } from '../types';
-import { ARROW_COLOR_NAMES, ARROW_COLOR_ORDER, arrowColors, BASE_ARROW_COLORS, boardStyles, DARK_TINT, colors, radius, touchTarget } from '../theme';
+import { ARROW_COLOR_NAMES, ARROW_COLOR_ORDER, arrowColors, BASE_ARROW_COLORS, boardStyles, DARK_TINT, colors, radius, touchTarget, type } from '../theme';
 import { ShieldBadges } from '../components/ShieldBadges';
 import { linkedArrows, RevealBadges, type RevealTarget } from '../components/RevealBadges';
 import { DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
@@ -67,7 +70,7 @@ const BOARD_DONE_PAUSE_MS = 900;
 // previous colour is complete — so it reads as "and now they play this".
 const OPPONENT_ARROW_DELAY_MS = 700;
 
-const BOARD_SIZE = 300;
+const BOARD_SIZE = fullBoardSize();
 const CELL = BOARD_SIZE / 8;
 
 // The order colour groups are asked in: each colour, then its dark tint
@@ -344,7 +347,7 @@ export function PlanStudy({
     onCardSaved ? (
       <Pressable onPress={onPress} style={noteStyles.pencil} accessibilityLabel="Edit the notes">
         <Svg width={20} height={20} viewBox="0 0 24 24">
-          <Path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill={colors.text} />
+          <Path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill={colors.textPrimary} />
         </Svg>
       </Pressable>
     ) : null;
@@ -751,7 +754,7 @@ export function PlanStudy({
   if (wrongArrow) {
     numberedArrows.push({ id: 'wrong', from: wrongArrow.from, to: wrongArrow.to, color: colors.danger });
   } else if (tempArrow) {
-    const tempColor = activeThreat ? arrowColors[THREAT_COLOR[activeThreat.kind]] : activeGroup ? arrowColors[activeGroup.color] : colors.textDim;
+    const tempColor = activeThreat ? arrowColors[THREAT_COLOR[activeThreat.kind]] : activeGroup ? arrowColors[activeGroup.color] : colors.textSecondary;
     numberedArrows.push({ id: 'preview', from: tempArrow.from, to: tempArrow.to, color: tempColor });
   }
 
@@ -802,7 +805,7 @@ export function PlanStudy({
   }));
 
   if (!board) {
-    return <Text style={{ color: colors.textDim }}>This card has no boards to study.</Text>;
+    return <Text style={{ color: colors.textSecondary }}>This card has no boards to study.</Text>;
   }
 
   const styleSet = boardStyles[boardStyle] ?? boardStyles[0];
@@ -828,7 +831,7 @@ export function PlanStudy({
         : activeGroup
         ? `${colorName} arrows: ${groupDone} of ${groupTotal}`
         : "Draw the plan's arrows";
-  const statusColor = activeThreat ? (wrongArrow ? colors.danger : arrowColors[THREAT_COLOR[activeThreat.kind]]) : boardDone ? colors.primary : wrongArrow ? colors.danger : activeGroup ? arrowColors[activeGroup.color] : colors.textDim;
+  const statusColor = activeThreat ? (wrongArrow ? colors.danger : arrowColors[THREAT_COLOR[activeThreat.kind]]) : boardDone ? colors.primary : wrongArrow ? colors.danger : activeGroup ? arrowColors[activeGroup.color] : colors.textSecondary;
 
   return (
     <View ref={containerRef} collapsable={false} style={{ alignItems: 'center', gap: 10 }}>
@@ -951,7 +954,7 @@ export function PlanStudy({
           <Switch
             value={showAll}
             onValueChange={setShowAll}
-            trackColor={{ false: colors.panel2, true: colors.primary }}
+            trackColor={{ false: colors.control, true: colors.primary }}
             thumbColor={colors.textPrimary}
           />
         </View>
@@ -960,13 +963,13 @@ export function PlanStudy({
       {preview && !noArrows && !pendingNote && (
         <View style={styles.navRow}>
           <Pressable onPress={stepBack} disabled={found.length === 0} style={[styles.navBtn, found.length === 0 && styles.navBtnDisabled]}>
-            <Text style={styles.navBtnText}>‹</Text>
+            <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={() => onTogglePause?.()} style={styles.navBtn}>
             {paused ? <PlayIcon size={18} color={colors.gold} /> : <PauseIcon size={18} color={colors.gold} />}
           </Pressable>
           <Pressable onPress={revealNextPreviewArrow} disabled={boardDone} style={[styles.navBtn, boardDone && styles.navBtnDisabled]}>
-            <Text style={styles.navBtnText}>›</Text>
+            <Icon name="chevronRight" size={26} color={colors.textPrimary} />
           </Pressable>
         </View>
       )}
@@ -975,16 +978,16 @@ export function PlanStudy({
         // ‹ › one of your moves back / forward, « » all of this threat.
         <View style={styles.navRow}>
           <Pressable onPress={() => setThreatFound(0)} disabled={threatOwnShown === 0} style={[styles.navBtn, threatOwnShown === 0 && styles.navBtnDisabled]} accessibilityLabel="Take back all moves">
-            <Text style={styles.navBtnText}>«</Text>
+            <Icon name="firstPage" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={threatBack} disabled={threatOwnShown === 0} style={[styles.navBtn, threatOwnShown === 0 && styles.navBtnDisabled]} accessibilityLabel="Take back one move">
-            <Text style={styles.navBtnText}>‹</Text>
+            <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={threatNext} disabled={threatDone} style={[styles.navBtn, threatDone && styles.navBtnDisabled]} accessibilityLabel="Show the next move">
-            <Text style={styles.navBtnText}>›</Text>
+            <Icon name="chevronRight" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={() => setThreatFound(threatSteps.length)} disabled={threatDone} style={[styles.navBtn, threatDone && styles.navBtnDisabled]} accessibilityLabel="Show all moves">
-            <Text style={styles.navBtnText}>»</Text>
+            <Icon name="lastPage" size={26} color={colors.textPrimary} />
           </Pressable>
         </View>
       )}
@@ -993,16 +996,16 @@ export function PlanStudy({
         // « whole group back · ‹ one arrow back · › show one arrow · » show the group
         <View ref={guideTargets?.solution} collapsable={false} style={styles.navRow}>
           <Pressable onPress={stepBackGroup} disabled={!canBack} style={[styles.navBtn, !canBack && styles.navBtnDisabled]} accessibilityLabel="Take back this colour">
-            <Text style={styles.navBtnText}>«</Text>
+            <Icon name="firstPage" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={stepBack} disabled={!canBack} style={[styles.navBtn, !canBack && styles.navBtnDisabled]} accessibilityLabel="Take back one arrow">
-            <Text style={styles.navBtnText}>‹</Text>
+            <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={stepNext} disabled={!nextEnabled} style={[styles.navBtn, !nextEnabled && styles.navBtnDisabled]} accessibilityLabel="Show the next arrow">
-            <Text style={styles.navBtnText}>›</Text>
+            <Icon name="chevronRight" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={stepNextGroup} disabled={!nextEnabled} style={[styles.navBtn, !nextEnabled && styles.navBtnDisabled]} accessibilityLabel="Show this colour">
-            <Text style={styles.navBtnText}>»</Text>
+            <Icon name="lastPage" size={26} color={colors.textPrimary} />
           </Pressable>
         </View>
       )}
@@ -1081,8 +1084,9 @@ export function PlanStudy({
           }}
           style={styles.continueBtn}
         >
+          {!(preview || isSummary || viewer) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
           <Text style={styles.continueText}>
-            {preview || isSummary || viewer ? 'Continue' : mistakes === 0 ? '✓ Perfect — continue' : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
+            {preview || isSummary || viewer ? 'Continue' : mistakes === 0 ? 'Perfect — continue' : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
           </Text>
         </Pressable>
       ) : noArrows || preview ? null : boardDone && boardIdx < boards.length - 1 ? (
@@ -1121,15 +1125,14 @@ function ArrowNoteIcon({ color, number, size }: { color: string; number?: number
 const styles = StyleSheet.create({
   boardInfo: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 12 },
   navRow: { flexDirection: 'row', gap: 10 },
-  navBtn: { width: touchTarget, height: touchTarget, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
+  navBtn: { width: 64, height: touchTarget, borderRadius: radius.md, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   navBtnDisabled: { opacity: 0.4 },
-  navBtnText: { color: colors.text, fontSize: 18 },
-  boardText: { color: colors.text, fontSize: 15, lineHeight: 22, textAlign: 'center', paddingHorizontal: 12 },
-  status: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
-  board: { borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  boardText: { color: colors.textPrimary, fontSize: 15, lineHeight: 22, textAlign: 'center', paddingHorizontal: 12 },
+  status: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  board: { borderRadius: radius.xs, overflow: 'hidden' },
   warning: {
     alignSelf: 'stretch',
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.surfaceHigh,
     borderWidth: 1,
     borderColor: colors.gold,
     borderRadius: radius.md,
@@ -1137,26 +1140,26 @@ const styles = StyleSheet.create({
     gap: 8
   },
   warningTitle: { color: colors.gold, fontSize: 14, fontWeight: '700' },
-  warningText: { color: colors.text, fontSize: 13, lineHeight: 19 },
+  warningText: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 },
   warningBtn: { alignSelf: 'flex-start', backgroundColor: colors.gold, borderRadius: radius.pill, paddingVertical: 8, paddingHorizontal: 16, marginTop: 2 },
   warningBtnText: { color: colors.onGold, fontSize: 13, fontWeight: '700' },
-  slipNote: { color: colors.textDim, fontSize: 12 },
+  slipNote: { color: colors.textTertiary, fontSize: 12, textAlign: 'center', paddingHorizontal: 16 },
   actionRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', paddingHorizontal: 12 },
   actionBtn: { flex: 1, minHeight: touchTarget, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill },
   solutionBtn: { backgroundColor: colors.primary },
   solutionText: { color: colors.onPrimary, fontSize: 13, fontWeight: '700' },
   actionDisabled: { opacity: 0.4 },
-  continueBtn: { marginTop: 4, minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.primary },
-  continueText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
+  continueBtn: { marginTop: 4, alignSelf: 'stretch', minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.primary },
+  continueText: { color: colors.onPrimary, ...type.bodyStrong },
   onlyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   threatGroup: { alignItems: 'center', gap: 6 },
-  threatGroupTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
+  threatGroupTitle: { ...type.micro },
   threatRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
-  threatChip: { minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: arrowColors.darkPurple },
+  threatChip: { minHeight: touchTarget, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: arrowColors.darkPurple },
   threatChipActive: { backgroundColor: arrowColors.darkPurple },
   threatChipText: { color: arrowColors.purple, fontSize: 14, fontWeight: '700' },
   threatChipTextActive: { color: '#ffffff' },
-  onlyLabel: { color: colors.textDim, fontSize: 13 }
+  onlyLabel: { color: colors.textSecondary, fontSize: 13 }
 });
 
 const noteStyles = StyleSheet.create({
@@ -1164,13 +1167,12 @@ const noteStyles = StyleSheet.create({
   bodyWithPencil: { paddingRight: 36 },
   icon: { alignItems: 'center', justifyContent: 'center' },
   iconText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  list: { alignSelf: 'stretch', paddingHorizontal: 12, gap: 10, marginTop: 4 },
+  list: { alignSelf: 'stretch', gap: 10, marginTop: 4 },
   listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   listBody: { flex: 1 },
   panel: {
     alignSelf: 'stretch',
-    marginHorizontal: 12,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
@@ -1178,7 +1180,7 @@ const noteStyles = StyleSheet.create({
     gap: 14
   },
   panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  panelTitle: { color: colors.text, fontSize: 16, fontWeight: '700', flex: 1 },
+  panelTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', flex: 1 },
   panelBtn: { alignSelf: 'stretch', minHeight: touchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
-  panelBtnText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' }
+  panelBtnText: { color: colors.onPrimary, ...type.bodyStrong }
 });

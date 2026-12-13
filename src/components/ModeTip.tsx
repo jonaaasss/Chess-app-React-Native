@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Text } from './AppText';
+import { Icon } from './Icons';
 import type { CardMode } from '../types';
 import { colors, radius } from '../theme';
 
@@ -22,13 +23,11 @@ export const MODE_TIPS: Record<CardMode, string> = {
 export function ModeTip({ mode, onClose }: { mode: CardMode; onClose?: () => void }) {
   return (
     <View style={styles.tip}>
-      <Text style={styles.icon}>ⓘ</Text>
+      <Icon name="info" size={18} color={colors.primaryText} />
       <Text style={styles.text}>{MODE_TIPS[mode]}</Text>
       {onClose && (
-        <Pressable onPress={onClose} hitSlop={10} style={styles.close}>
-          <Svg width={14} height={14} viewBox="0 0 24 24">
-            <Path d="M6 6l12 12M18 6L6 18" stroke={colors.textDim} strokeWidth={3} strokeLinecap="round" />
-          </Svg>
+        <Pressable onPress={onClose} hitSlop={12} style={styles.close} accessibilityRole="button" accessibilityLabel="Hide this tip">
+          <Icon name="close" size={18} color={colors.textSecondary} />
         </Pressable>
       )}
     </View>
@@ -40,17 +39,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.surfaceHigh,
     borderWidth: 1,
     borderColor: colors.border,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.accent,
     borderRadius: radius.md,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     marginBottom: 12
   },
-  icon: { color: colors.accent, fontSize: 13, fontWeight: '700' },
-  text: { color: colors.text, fontSize: 12.5, fontWeight: '500', flex: 1, lineHeight: 17 },
-  close: { paddingTop: 2 }
+  text: { color: colors.textSecondary, fontSize: 13.5, flex: 1, lineHeight: 19 },
+  close: { paddingTop: 1 }
 });

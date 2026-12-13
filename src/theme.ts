@@ -1,75 +1,83 @@
-// Design tokens for this redesign, sourced from nextlevelbuilder/ui-ux-pro-max-skill
-// (github.com/nextlevelbuilder/ui-ux-pro-max-skill, referenced as static reference
-// data only — no code from that repo runs in this app):
-//  - Color palette: data/colors.csv, row 122 "Card & Board Game"
-//    ("Felt green + gold on dark") — thematically fits a chess app and ships
-//    with pre-computed on-color pairings (On Primary/On Accent) used verbatim.
-//  - Motion/shape pattern: data/styles.csv, row 76 "Material 3 Expressive
-//    (Mobile)" — pill-shaped CTAs and tonal (flat, borderless) elevated
-//    surfaces instead of hard 1px borders everywhere, appropriate since this
-//    is a native Android app.
-//  - Typography: data/typography.csv, row 60 "Modern Dark Cinema (Inter
-//    System)" — single-family Inter with a defined weight/tracking ramp.
-//  - Touch target: data/ux-guidelines.csv "Touch Target Size" row —
-//    "48dp on Android" (this app is Android-only, so 48 not the iOS 44).
+// Chess Playbook design tokens (design overhaul 2026-12-13; rules in
+// docs/DESIGN.md). The palette is taken from the app logo: its navy
+// (#071126), its green knight (#138349) and its gold (#EE9524), with the
+// cream of its pages (#FDF3E6) for selected controls. Dark UI: the higher a
+// layer sits, the lighter it is (bg < surface < surfaceHigh < control).
+// Contrast is checked against WCAG AA: text ≥ 4.5:1 on the layer it sits on.
 
 export const colors = {
-  bg: '#0f172a',
-  surface: '#192134',
-  surfaceRaised: '#0f1f2b',
+  // Layers, darkest to lightest.
+  bg: '#071126', // the app background: the logo's navy
+  surface: '#101B30', // cards, list rows, panels, dialogs, bottom bars
+  surfaceHigh: '#17243B', // a panel inside a card, a selected row
+  control: '#1F2E4A', // secondary buttons, chips, nav buttons, segmented tracks, icon circles
+  controlPressed: '#2A3D5E',
+  field: '#0A1529', // text inputs and text boxes (recessed)
   border: 'rgba(255,255,255,0.08)',
+  borderStrong: 'rgba(255,255,255,0.16)',
+  scrim: 'rgba(2,6,16,0.68)', // behind dialogs
 
-  textPrimary: '#ffffff',
-  textSecondary: '#94a3b8',
-  textTertiary: '#64748b',
+  textPrimary: '#F2F4F8',
+  textSecondary: '#A6B0C3',
+  textTertiary: '#7E8AA1',
 
-  primary: '#15803d',
+  // Brand green (the logo's knight): constructive actions, "correct", yours.
+  primary: '#138349',
+  primaryPressed: '#0E6B3B',
   onPrimary: '#ffffff',
-  primaryPressed: '#166534',
+  primaryText: '#2FB86A', // green as text or an icon on a dark layer
+  primarySubtle: 'rgba(19,131,73,0.18)', // a selected or "current" fill
 
-  gold: '#d97706',
-  // The gold of the app logo — used to pick out chess moves in note text.
-  logoGold: '#ee9a28',
-  onGold: '#000000',
-  goldPressed: '#b45309',
+  // Brand gold (the logo's book edge): retry, hints, warnings, highlights.
+  gold: '#F09A26',
+  goldPressed: '#D4841A',
+  onGold: '#1A1206',
+  goldSubtle: 'rgba(240,154,38,0.16)',
+  // The gold chess moves are printed in, in note text.
+  logoGold: '#F2A33A',
 
-  danger: '#dc2626',
+  // Cream (the logo's pages): the selected option of a segmented control.
+  cream: '#FDF3E6',
+  onCream: '#101B30',
+
+  danger: '#DC2626',
   onDanger: '#ffffff',
-  dangerPressed: '#b91c1c',
-  // Danger as text on the dark background (the solid red above is for fills).
-  dangerText: '#F27C7C',
+  dangerPressed: '#B91C1C',
+  // Danger as text or an outline on a dark layer (the solid red is for fills).
+  dangerText: '#F47C7C',
+  dangerSubtle: 'rgba(220,38,38,0.14)',
 
   // Move colours in the opening Summary: a move that is always the same
   // (c3), one that depends on the opponent (?Bd3) — red is dangerText (!c3).
   moveSure: '#4ade80',
   moveMaybe: '#fb923c',
 
-  evalRight: '#15803d',
+  evalRight: '#138349',
   evalWrong: '#dc2626',
+
+  // The inverse surface of the snackbar.
+  inverse: '#E9EDF4',
+  onInverse: '#071126',
+  inverseAction: '#0E6B3B',
 
   // The cburnett king art always outlines in black (white king: white fill
   // + black outline; black king: black fill + white detail lines), so a
   // single mid-tone badge — lighter than the app's near-black surfaces,
   // darker than white — reads both pieces clearly instead of favoring one.
-  pieceBadgeBg: '#454c5c',
+  pieceBadgeBg: '#46526A',
 
   // A popup card's own background where the board behind it should still
-  // read through (the Plan arrow-note popup, the end-of-card Overview
-  // popup) — same base as `panel`, just translucent. Shared here so the two
-  // always match exactly instead of two copies of the same rgba drifting
-  // apart.
-  popupCard: 'rgba(25,33,52,0.9)',
-
-  // Deprecated aliases kept during migration; prefer the names above.
-  panel: '#192134',
-  panel2: '#0f1f2b',
-  text: '#ffffff',
-  textDim: '#94a3b8',
-  accent: '#15803d',
-  accentHover: '#166534',
-  accentPressed: '#166534',
-  accentSubtle: '#152a1c'
+  // read through (the Plan arrow-note popup, the end-of-card Overview popup).
+  popupCard: 'rgba(16,27,48,0.92)'
 };
+
+// The mark of each card type in lists and headers: icon colour on its tint.
+export const modeColors = {
+  summary: { fg: '#F2A33A', bg: 'rgba(240,154,38,0.16)' },
+  plan: { fg: '#2FB86A', bg: 'rgba(19,131,73,0.20)' },
+  reactions: { fg: '#7EB8F2', bg: 'rgba(126,184,242,0.15)' },
+  others: { fg: '#A6B0C3', bg: 'rgba(166,176,195,0.14)' }
+} as const;
 
 // 4pt base grid (Material convention).
 export const spacing = {
@@ -83,6 +91,7 @@ export const spacing = {
 };
 
 export const radius = {
+  xs: 6,
   sm: 8,
   md: 12,
   lg: 16,
@@ -90,9 +99,9 @@ export const radius = {
   pill: 999
 };
 
-// Single-family Inter, per the sourced type ramp (display 700/-1.5 tracking,
-// h1/h2 600/-0.5, body 400, labels 500 uppercase). React Native has no
-// letter-spacing-by-em, so tracking is approximated in px per size.
+// One family everywhere: Inter. `Text` from src/components/AppText.tsx maps a
+// style's fontWeight to the matching Inter file, so `fontWeight: '600'` is
+// Inter SemiBold on every screen (Android draws Roboto otherwise).
 export const fontFamily = {
   regular: 'Inter_400Regular',
   medium: 'Inter_500Medium',
@@ -103,16 +112,16 @@ export const fontFamily = {
 
 export const type = {
   display: { fontSize: 28, lineHeight: 34, fontFamily: fontFamily.extrabold, letterSpacing: -0.5 },
-  h1: { fontSize: 21, lineHeight: 27, fontFamily: fontFamily.semibold, letterSpacing: -0.3 },
+  h1: { fontSize: 22, lineHeight: 28, fontFamily: fontFamily.bold, letterSpacing: -0.3 },
   h2: { fontSize: 17, lineHeight: 22, fontFamily: fontFamily.semibold, letterSpacing: -0.2 },
   body: { fontSize: 15, lineHeight: 22, fontFamily: fontFamily.regular },
   bodyStrong: { fontSize: 15, lineHeight: 22, fontFamily: fontFamily.semibold },
+  label: { fontSize: 14, lineHeight: 20, fontFamily: fontFamily.semibold },
   caption: { fontSize: 13, lineHeight: 18, fontFamily: fontFamily.medium },
-  micro: { fontSize: 11.5, lineHeight: 14, fontFamily: fontFamily.semibold, letterSpacing: 0.6 }
+  micro: { fontSize: 11.5, lineHeight: 14, fontFamily: fontFamily.semibold, letterSpacing: 0.8, textTransform: 'uppercase' as const }
 };
 
-// Android's documented minimum (48dp) — this repo/app is Android-only, so we
-// use the Android figure rather than iOS's 44pt.
+// Android's documented minimum (48dp) — this app is Android-only.
 export const touchTarget = 48;
 
 export const arrowColors: Record<'green' | 'darkGreen' | 'orange' | 'darkOrange' | 'red' | 'darkRed' | 'blue' | 'darkBlue' | 'purple' | 'darkPurple' | 'teal' | 'darkTeal', string> = {

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Text, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
-import { colors } from '../theme';
+import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { Text } from './AppText';
+import { colors, fontFamily } from '../theme';
 
 // Chess moves in free text (Ne5, Bxc6, exd5, Qxd5+, O-O, e4, e8=Q) — found
 // with a plain regex, then kept only when not glued to other letters/digits,
@@ -17,7 +18,7 @@ function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && /[A-Za-z0-9]/.test(ch);
 }
 
-// Plain text with every chess move picked out (bold, monospace, logo gold) —
+// Plain text with every chess move picked out (Inter Bold, logo gold) —
 // shared by the arrow notes and the opening summary so notation looks the
 // same everywhere. `blurred` hides the text behind a soft glow instead of
 // swapping it for a placeholder: the glyphs go transparent and only their
@@ -74,44 +75,40 @@ export function MoveText({
 }
 
 const styles = StyleSheet.create({
-  sure: { color: colors.moveSure, fontWeight: '700', fontFamily: 'monospace' },
+  sure: { color: colors.moveSure, fontFamily: fontFamily.bold },
   sureBlurred: {
     color: 'transparent',
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: fontFamily.bold,
     textShadowColor: colors.moveSure,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 7
   },
-  maybe: { color: colors.moveMaybe, fontWeight: '700', fontFamily: 'monospace' },
+  maybe: { color: colors.moveMaybe, fontFamily: fontFamily.bold },
   maybeBlurred: {
     color: 'transparent',
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: fontFamily.bold,
     textShadowColor: colors.moveMaybe,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 7
   },
-  move: { color: colors.logoGold, fontWeight: '700', fontFamily: 'monospace' },
+  move: { color: colors.logoGold, fontFamily: fontFamily.bold },
   blurred: {
     color: 'transparent',
     textShadowColor: 'rgba(255,255,255,0.85)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 7
   },
-  avoid: { color: colors.dangerText, fontWeight: '700', fontFamily: 'monospace' },
+  avoid: { color: colors.dangerText, fontFamily: fontFamily.bold },
   avoidBlurred: {
     color: 'transparent',
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: fontFamily.bold,
     textShadowColor: colors.dangerText,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 7
   },
   moveBlurred: {
     color: 'transparent',
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: fontFamily.bold,
     textShadowColor: colors.logoGold,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 7

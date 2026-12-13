@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
+import { View, TextInput, Pressable, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
+import { Text } from './AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
-import { colors, radius, spacing, type, touchTarget } from '../theme';
+import { Icon, type IconName } from './Icons';
+import { colors, fontFamily, radius, spacing, type, touchTarget } from '../theme';
 import { PieceGlyph } from './ChessBoard';
 import { MoveText } from './MoveText';
 import type { PieceCode } from '../types';
@@ -11,40 +12,23 @@ import { TutorialLayer, useTutorial, useTutorialTarget } from '../tutorial';
 import { ScrollHostContext, useScrollHost } from './Reorderable';
 import type { TutorialSurface } from '../tutorialContent';
 
-// A drawn icon instead of a Unicode "←" glyph — text glyphs don't sit
-// centered within their own em-box consistently (the same lesson learned
-// from the home-screen king icons), so a custom SVG guarantees the arrow is
-// pixel-centered and lets us control its weight directly.
-function BackArrowIcon({ size, color }: { size: number; color: string }) {
+// A round icon button on the `control` layer: the back arrow, the pencil,
+// the gear. Every one of them looks the same and is 48dp to tap.
+export function CircleIconButton({ icon, onPress, label, size = 20 }: { icon: IconName; onPress: () => void; label: string; size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill={color} />
-    </Svg>
-  );
-}
-
-// Drawn pencil, tip fixed at lower-left / cap at upper-right (matching the
-// standard "edit" pencil orientation) — same reasoning as the back arrow.
-function EditPencilIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
-        fill={color}
-      />
-    </Svg>
-  );
-}
-
-// Standard Material "settings" gear glyph.
-function GearIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"
-        fill={color}
-      />
-    </Svg>
+    <Pressable
+      onPress={onPress}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedDim]}
+    >
+      {({ pressed }) => (
+        <View style={[styles.circle, pressed && { backgroundColor: colors.controlPressed }]}>
+          <Icon name={icon} size={size} color={colors.textPrimary} />
+        </View>
+      )}
+    </Pressable>
   );
 }
 
@@ -52,47 +36,20 @@ function GearIcon({ size, color }: { size: number; color: string }) {
 // overlays (Study session, Move/Duplicate) that draw their own header
 // instead of using TopBar, so every back arrow in the app looks the same.
 export function BackCircleButton({ onPress }: { onPress: () => void }) {
-  return (
-    <IconButton
-      onPress={onPress}
-      icon={
-        <View style={styles.backCircle}>
-          <BackArrowIcon size={20} color={colors.textPrimary} />
-        </View>
-      }
-    />
-  );
+  return <CircleIconButton icon="back" label="Back" onPress={onPress} />;
 }
 
 // Same treatment for the edit pencil — used by TopBar's onEdit/onRename, and
 // anywhere else (e.g. the Study session footer) that needs the identical
 // circular pencil button rather than a plain glyph.
 export function EditCircleButton({ onPress }: { onPress: () => void }) {
-  return (
-    <IconButton
-      onPress={onPress}
-      icon={
-        <View style={styles.backCircle}>
-          <EditPencilIcon size={21} color={colors.textPrimary} />
-        </View>
-      }
-    />
-  );
+  return <CircleIconButton icon="edit" label="Edit" size={19} onPress={onPress} />;
 }
 
 // Same treatment for the settings gear — used on the Home screen to reach
 // the Settings screen.
 export function SettingsCircleButton({ onPress }: { onPress: () => void }) {
-  return (
-    <IconButton
-      onPress={onPress}
-      icon={
-        <View style={styles.backCircle}>
-          <GearIcon size={20} color={colors.textPrimary} />
-        </View>
-      }
-    />
-  );
+  return <CircleIconButton icon="settings" label="Settings" onPress={onPress} />;
 }
 
 // `surface` opts a screen into the make-your-own-cards tutorial: it reports
@@ -130,9 +87,9 @@ export function Screen({
   );
 }
 
-// Every icon-only control renders at least 44x44 (Apple HIG / Material
-// minimum touch target), even when the glyph itself is visually smaller —
-// hitSlop compensates so tiny glyphs never shrink the tappable area.
+// Every icon-only control renders at least 48x48, even when the glyph itself
+// is visually smaller — hitSlop compensates so tiny glyphs never shrink the
+// tappable area.
 export function IconButton({
   label,
   onPress,
@@ -147,11 +104,7 @@ export function IconButton({
   icon?: React.ReactNode;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={8}
-      style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedDim]}
-    >
+    <Pressable onPress={onPress} hitSlop={8} style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedDim]}>
       {icon ?? (
         <Text
           style={{
@@ -228,27 +181,9 @@ export function TopBar({
       ) : (
         <MoveText text={title} style={styles.title} numberOfLines={1} />
       )}
-      {onRename && !editing && (
-        <IconButton
-          onPress={startEdit}
-          icon={
-            <View style={styles.backCircle}>
-              <EditPencilIcon size={21} color={colors.textPrimary} />
-            </View>
-          }
-        />
-      )}
-      {onEdit && (
-        <IconButton
-          onPress={onEdit}
-          icon={
-            <View style={styles.backCircle}>
-              <EditPencilIcon size={21} color={colors.textPrimary} />
-            </View>
-          }
-        />
-      )}
-      {onAdd && <IconButton label="+" onPress={onAdd} size={24} />}
+      {onRename && !editing && <EditCircleButton onPress={startEdit} />}
+      {onEdit && <EditCircleButton onPress={onEdit} />}
+      {onAdd && <CircleIconButton icon="add" label="Add" onPress={onAdd} />}
     </View>
   );
 }
@@ -275,11 +210,17 @@ export function PieceBadge({ code, size }: { code: PieceCode; size: number }) {
   );
 }
 
+// An icon on a rounded tile, the leading mark of a list row (a card's type).
+export function IconTile({ name, color = colors.textPrimary, background = colors.control, size = 40 }: { name: IconName; color?: string; background?: string; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: radius.md, backgroundColor: background, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={name} size={Math.round(size * 0.55)} color={color} />
+    </View>
+  );
+}
+
 // `piece` shows which level's list this path leads into (Queen for
-// repertoires, Rook for openings, Knight for cards) — the same glyph used
-// for that level's row badges and empty state, so the "what am I looking
-// at" cue stays visible even once you're a level deep and the rows
-// themselves have scrolled out of view.
+// repertoires, Rook for openings, Knight for cards).
 export interface BreadcrumbSegment {
   label: string;
   // Set on every segment but the last: tapping it goes straight to that level.
@@ -289,11 +230,11 @@ export interface BreadcrumbSegment {
 export function Breadcrumb({ segments, piece }: { segments: BreadcrumbSegment[]; piece?: PieceCode }) {
   return (
     <View style={styles.breadcrumbRow}>
-      {piece && <PieceBadge code={piece} size={24} />}
+      {piece && <PieceBadge code={piece} size={22} />}
       <View style={styles.breadcrumbSegments}>
         {segments.map((segment, i) => (
           <View key={i} style={styles.breadcrumbSegment}>
-            {i > 0 && <Text style={styles.breadcrumb}> › </Text>}
+            {i > 0 && <Text style={styles.breadcrumbSep}> / </Text>}
             {segment.onPress ? (
               // hitSlop brings the 18px-tall text up to a 48dp touch target.
               <Pressable onPress={segment.onPress} hitSlop={{ top: 15, bottom: 15, left: 6, right: 6 }} style={{ flexShrink: 1 }}>
@@ -309,73 +250,82 @@ export function Breadcrumb({ segments, piece }: { segments: BreadcrumbSegment[];
   );
 }
 
-export function EmptyState({ text }: { text: string }) {
+// An empty list: what goes here and, through the button above or below it,
+// how to fill it.
+export function EmptyState({ text, title, icon }: { text: string; title?: string; icon?: IconName }) {
   return (
     <View style={styles.emptyState}>
+      {icon && <IconTile name={icon} size={52} color={colors.textSecondary} />}
+      {title ? <Text style={styles.emptyStateTitle}>{title}</Text> : null}
       <Text style={styles.emptyStateText}>{text}</Text>
     </View>
   );
 }
 
+export type ButtonVariant = 'primary' | 'gold' | 'secondary' | 'outline' | 'danger' | 'dangerOutline';
+
+// A title starting with "+ " or "▶ " gets the drawn add / play icon instead
+// of the glyph.
+function splitIcon(title: string): { icon?: IconName; label: string } {
+  if (title.startsWith('+ ')) return { icon: 'add', label: title.slice(2) };
+  if (title.startsWith('▶ ')) return { icon: 'play', label: title.slice(2) };
+  return { label: title };
+}
+
+const BUTTON_TEXT: Record<ButtonVariant, string> = {
+  primary: colors.onPrimary,
+  gold: colors.onGold,
+  secondary: colors.textPrimary,
+  outline: colors.textPrimary,
+  danger: colors.onDanger,
+  dangerOutline: colors.dangerText
+};
+
 export function BigButton({
   title,
   onPress,
   variant = 'primary',
-  targetId
+  targetId,
+  icon,
+  disabled
 }: {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'gold' | 'secondary' | 'danger';
+  variant?: ButtonVariant;
   // Registers the button as a spotlight target for the tutorial.
   targetId?: string;
+  icon?: IconName;
+  disabled?: boolean;
 }) {
   const targetRef = useTutorialTarget(targetId);
+  const split = splitIcon(title);
+  const iconName = icon ?? split.icon;
+  const textColor = BUTTON_TEXT[variant];
+  // On a secondary button the add icon is green: it marks the constructive action.
+  const iconColor = variant === 'secondary' && iconName === 'add' ? colors.primaryText : textColor;
   return (
     <Pressable
       ref={targetRef}
       collapsable={false}
       onPress={onPress}
-      style={({ pressed }) => [
-        bigStyles.base,
-        variant === 'primary' && bigStyles.primary,
-        variant === 'gold' && bigStyles.gold,
-        variant === 'secondary' && bigStyles.secondary,
-        variant === 'danger' && bigStyles.danger,
-        pressed && bigStyles.pressed
-      ]}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={({ pressed }) => [bigStyles.base, bigStyles[variant], pressed && bigStyles.pressed, pressed && PRESSED_FILL[variant], disabled && bigStyles.disabled]}
     >
-      <Text
-        style={[
-          bigStyles.text,
-          variant === 'gold' && bigStyles.textGold,
-          variant === 'secondary' && bigStyles.textSecondary
-        ]}
-      >
-        {title}
-      </Text>
+      {iconName && <Icon name={iconName} size={iconName === 'play' ? 20 : 22} color={iconColor} />}
+      <Text style={[bigStyles.text, { color: textColor }]}>{split.label}</Text>
     </Pressable>
   );
 }
 
-function TrashIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill={color} />
-    </Svg>
-  );
-}
-
-// Same circular-arrow glyph family as Study's RewindIcon.
-function RestoreIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"
-        fill={color}
-      />
-    </Svg>
-  );
-}
+const PRESSED_FILL: Record<ButtonVariant, object> = {
+  primary: { backgroundColor: colors.primaryPressed },
+  gold: { backgroundColor: colors.goldPressed },
+  secondary: { backgroundColor: colors.controlPressed },
+  outline: { backgroundColor: colors.control },
+  danger: { backgroundColor: colors.dangerPressed },
+  dangerOutline: { backgroundColor: colors.dangerSubtle }
+};
 
 export interface RowAction {
   key: string;
@@ -453,9 +403,7 @@ export function RowMenu({ actions }: { actions: RowAction[] }) {
             accessibilityLabel={a.label}
             style={({ pressed }) => [rowMenuStyles.btn, pressed && { opacity: 0.6 }]}
           >
-            {a.icon === 'edit' && <EditPencilIcon size={22} color={colors.textSecondary} />}
-            {a.icon === 'trash' && <TrashIcon size={22} color={colors.dangerText} />}
-            {a.icon === 'restore' && <RestoreIcon size={22} color={colors.textSecondary} />}
+            <Icon name={a.icon} size={22} color={a.icon === 'trash' ? colors.dangerText : colors.textSecondary} />
           </Pressable>
         ))}
       </Animated.View>
@@ -465,7 +413,7 @@ export function RowMenu({ actions }: { actions: RowAction[] }) {
         accessibilityLabel={open ? 'Close actions' : 'Show actions'}
         style={({ pressed }) => [rowMenuStyles.btn, pressed && { opacity: 0.7 }]}
       >
-        <Text style={{ color: colors.textSecondary, fontSize: open ? 20 : 18 }}>{open ? '✕' : '⋮'}</Text>
+        <Icon name={open ? 'close' : 'more'} size={open ? 20 : 22} color={colors.textSecondary} />
       </Pressable>
     </View>
   );
@@ -477,57 +425,55 @@ const rowMenuStyles = StyleSheet.create({
   btn: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' }
 });
 
-export function ListRow({
-  title,
-  subtitle,
-  onPress,
-  onMenu,
-  icon
-}: {
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-  onMenu: () => void;
-  icon?: string;
-}) {
+// A small uppercase heading over a group (Settings, Home).
+export function SectionLabel({ children }: { children: string }) {
+  return <Text style={styles.sectionLabel}>{children}</Text>;
+}
+
+// A titled group on a settings-like screen: one surface card per topic, so
+// every group looks the same (Settings: Account, Study, Boards, Lichess …).
+export function Card({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
-    <View style={rowStyles.row}>
-      <Pressable onPress={onPress} style={({ pressed }) => [rowStyles.main, pressed && styles.pressedDim]}>
-        {icon && (
-          <View style={rowStyles.iconBadge}>
-            <Text style={{ fontSize: 18 }}>{icon}</Text>
-          </View>
-        )}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={rowStyles.title} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text style={rowStyles.subtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </View>
-        {icon && <Text style={rowStyles.chevron}>›</Text>}
-      </Pressable>
-      <Pressable onPress={onMenu} hitSlop={4} style={({ pressed }) => [rowStyles.menuBtn, pressed && styles.pressedDim]}>
-        <Text style={{ color: colors.textSecondary, fontSize: 18 }}>⋮</Text>
-      </Pressable>
+    <View style={cardStyles.card}>
+      {title ? <Text style={cardStyles.heading} accessibilityRole="header">{title}</Text> : null}
+      {children}
     </View>
   );
 }
 
+// A thin line between rows inside a Card.
+export function Divider() {
+  return <View style={cardStyles.divider} />;
+}
+
+export const cardStyles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.lg
+  },
+  heading: { color: colors.textPrimary, ...type.h2, marginBottom: spacing.sm },
+  body: { color: colors.textSecondary, ...type.caption, marginBottom: spacing.md },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.borderStrong, marginVertical: spacing.xs }
+});
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   screen: { flex: 1 },
-  screenContent: { padding: spacing.lg, flexGrow: 1 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.xl, minHeight: touchTarget },
+  screenContent: { padding: spacing.lg, paddingBottom: spacing.xl, flexGrow: 1 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg, marginLeft: -spacing.xs, minHeight: touchTarget },
   title: { color: colors.textPrimary, ...type.h1, flex: 1 },
   titleInput: {
     padding: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.accent
+    borderBottomWidth: 2,
+    borderBottomColor: colors.primary
   },
-  breadcrumbRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.xs },
+  breadcrumbRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm, minHeight: 24 },
   breadcrumb: { color: colors.textTertiary, ...type.caption },
+  breadcrumbSep: { color: colors.textTertiary, ...type.caption, opacity: 0.6 },
   breadcrumbLink: { color: colors.textSecondary },
   breadcrumbSegments: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   breadcrumbSegment: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
@@ -537,60 +483,59 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  backCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surfaceRaised,
+  circle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  pressedDim: { opacity: 0.7 },
-  emptyState: { paddingVertical: spacing.xxxl, paddingHorizontal: spacing.md, alignItems: 'center' },
-  emptyStateText: { color: colors.textSecondary, ...type.body, textAlign: 'center' }
+  pressedDim: { opacity: 0.85 },
+  emptyState: { paddingVertical: spacing.xxxl, paddingHorizontal: spacing.lg, alignItems: 'center', gap: spacing.sm },
+  emptyStateTitle: { color: colors.textPrimary, ...type.h2, textAlign: 'center', marginTop: spacing.sm },
+  emptyStateText: { color: colors.textSecondary, ...type.body, textAlign: 'center' },
+  sectionLabel: { color: colors.textTertiary, ...type.micro, marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs }
 });
 
 const bigStyles = StyleSheet.create({
-  // Pill-shaped CTAs per Material 3 Expressive's mobile pattern.
+  // Pill-shaped CTAs.
   base: {
     width: '100%',
+    flexDirection: 'row',
+    gap: spacing.sm,
     borderRadius: radius.pill,
-    paddingVertical: spacing.lg,
-    minHeight: touchTarget,
+    paddingVertical: 14,
+    paddingHorizontal: spacing.xl,
+    minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.md
   },
   primary: { backgroundColor: colors.primary },
   gold: { backgroundColor: colors.gold },
-  secondary: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  secondary: { backgroundColor: colors.control },
+  outline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.borderStrong },
   danger: { backgroundColor: colors.danger },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  text: { color: colors.onPrimary, ...type.bodyStrong },
-  textGold: { color: colors.onGold },
-  textSecondary: { color: colors.textPrimary }
+  dangerOutline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(244,124,124,0.45)' },
+  pressed: { transform: [{ scale: 0.985 }] },
+  disabled: { opacity: 0.4 },
+  text: { ...type.bodyStrong, fontFamily: fontFamily.semibold }
 });
 
 export const rowStyles = StyleSheet.create({
   row: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: spacing.xs
   },
-  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, minHeight: touchTarget },
-  iconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surfaceRaised,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingLeft: spacing.md, paddingRight: spacing.sm, minHeight: 68 },
   title: { color: colors.textPrimary, ...type.bodyStrong },
-  subtitle: { color: colors.textSecondary, ...type.caption, marginTop: 3 },
-  chevron: { color: colors.textTertiary, fontSize: 18, marginRight: spacing.xs },
+  subtitle: { color: colors.textSecondary, ...type.caption, marginTop: 2 },
   menuBtn: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' }
 });

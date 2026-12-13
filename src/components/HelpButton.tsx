@@ -2,7 +2,8 @@
 // or more topics (helpContent.ts), with a "Simple" / "Technical" switch at
 // the top. The choice is remembered for every help window.
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showOverlay, useOverlayBack } from '../overlay';
 import { colors, radius, touchTarget } from '../theme';
@@ -78,7 +79,7 @@ export function openHelp(topics: HelpTopic[]): Promise<void> {
   return showOverlay<void>((close) => <HelpWindow topics={topics} close={() => close()} />);
 }
 
-export function HelpButton({ topics, color = colors.textDim }: { topics: HelpTopic[]; color?: string }) {
+export function HelpButton({ topics, color = colors.textSecondary }: { topics: HelpTopic[]; color?: string }) {
   return (
     <Pressable onPress={() => openHelp(topics)} style={styles.button} accessibilityRole="button" accessibilityLabel="How this works">
       <InfoIcon size={20} color={color} />
@@ -92,17 +93,17 @@ const styles = StyleSheet.create({
   box: { maxHeight: '90%', backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 12 },
   switch: { flexDirection: 'row', gap: 6 },
   switchBtn: { flex: 1, minHeight: touchTarget, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  switchBtnOn: { backgroundColor: '#E2E8F0', borderColor: '#E2E8F0' },
-  switchText: { color: colors.textDim, fontSize: 14, fontWeight: '600' },
-  switchTextOn: { color: colors.bg, fontWeight: '700' },
+  switchBtnOn: { backgroundColor: colors.cream, borderColor: colors.cream },
+  switchText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  switchTextOn: { color: colors.onCream, fontWeight: '700' },
   scroll: { flexShrink: 1 },
   scrollContent: { gap: 16 },
   topic: { gap: 6 },
-  title: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  title: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
   body: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
   item: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.textDim, marginTop: 8 },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.textSecondary, marginTop: 8 },
   itemText: { flex: 1 },
-  closeBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: colors.text, fontSize: 15, fontWeight: '600' }
+  closeBtn: { minHeight: touchTarget, borderRadius: radius.pill, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
+  closeText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' }
 });

@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { Modal, View, Text, TextInput, StyleSheet, Pressable, Dimensions, Animated, ScrollView } from 'react-native';
+import { Modal, View, TextInput, StyleSheet, Pressable, Dimensions, Animated, ScrollView } from 'react-native';
+import { Text } from './components/AppText';
 import { MoveText } from './components/MoveText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { colors, radius, spacing, touchTarget, type } from './theme';
+import { colors, fontFamily, radius, spacing, touchTarget, type } from './theme';
 import { TutorialLayer, useTutorial, useTutorialTarget } from './tutorial';
 import type { TutorialSurface } from './tutorialContent';
 
@@ -18,20 +19,36 @@ function CloseIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
+function ChevronIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" fill={color} />
+    </Svg>
+  );
+}
+
+// Closes a dialog or menu without choosing anything: a neutral round button
+// (red is for destructive actions, and closing destroys nothing).
 export function CloseCircleButton({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={12} style={closeStyles.circle}>
-      <CloseIcon size={13} color="#ffffff" />
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      style={({ pressed }) => [closeStyles.circle, pressed && { backgroundColor: colors.controlPressed }]}
+    >
+      <CloseIcon size={18} color={colors.textSecondary} />
     </Pressable>
   );
 }
 
 const closeStyles = StyleSheet.create({
   circle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.danger,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center'
   }
@@ -234,7 +251,7 @@ function TextDialog({ title, initial, moves, close }: { title: string; initial: 
         onChangeText={setValue}
         multiline
         autoFocus
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.textSecondary}
       />
       {moves && (
         <>
@@ -294,7 +311,7 @@ function PromptDialog({
         value={value}
         onChangeText={setValue}
         placeholder={placeholder}
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.textSecondary}
         onSubmitEditing={save}
       />
       <View style={styles.row}>
@@ -329,16 +346,24 @@ function SimpleMenu({
     <View style={menuStyles.backdrop}>
       <View style={styles.box}>
         <View style={menuStyles.header}>
-          <Text style={menuStyles.title} numberOfLines={1}>
+          <Text style={menuStyles.title} numberOfLines={2}>
             {title ?? ''}
           </Text>
           <CloseCircleButton onPress={() => close(null)} />
         </View>
-        {options.map((opt) => (
-          <View key={opt} style={{ marginTop: 8 }}>
-            <DialogButton title={opt} variant={menuOptionVariant(opt)} onPress={() => close(opt)} />
-          </View>
-        ))}
+        <View style={{ gap: 8 }}>
+          {options.map((opt) => (
+            <Pressable
+              key={opt}
+              onPress={() => close(opt)}
+              accessibilityRole="button"
+              style={({ pressed }) => [menuStyles.option, pressed && { backgroundColor: colors.controlPressed }]}
+            >
+              <Text style={[menuStyles.optionText, menuOptionVariant(opt) === 'danger' && { color: colors.dangerText }]}>{opt}</Text>
+              <ChevronIcon size={20} color={colors.textTertiary} />
+            </Pressable>
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -350,7 +375,7 @@ const menuStyles = StyleSheet.create({
   // as being in the top-right of the page, not floating mid-screen.
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.scrim,
     paddingHorizontal: 16,
     paddingTop: 64
   },
@@ -358,9 +383,20 @@ const menuStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing.md
+    marginBottom: spacing.lg
   },
-  title: { color: colors.textPrimary, ...type.h2, flex: 1, marginRight: spacing.md }
+  title: { color: colors.textPrimary, ...type.h2, flex: 1, marginRight: spacing.md },
+  option: {
+    minHeight: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.control,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  optionText: { color: colors.textPrimary, ...type.bodyStrong, flex: 1 }
 });
 
 export function confirmDialog(message: string, options: ConfirmOptions = {}): Promise<boolean> {
@@ -455,7 +491,7 @@ function AnchoredMenu({
 
   return (
     <>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => close(null)} />
+      <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2,6,16,0.35)' }]} onPress={() => close(null)} />
       <View style={[anchoredStyles.menu, { top, right }]}>
         {options.map((opt) => (
           <Pressable
@@ -475,12 +511,18 @@ function AnchoredMenu({
 const anchoredStyles = StyleSheet.create({
   menu: {
     position: 'absolute',
-    alignItems: 'flex-end'
+    minWidth: 180,
+    paddingVertical: 6,
+    backgroundColor: colors.surfaceHigh,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    elevation: 8
   },
   item: {
     minHeight: touchTarget,
     justifyContent: 'center',
-    paddingHorizontal: 14
+    paddingHorizontal: 16
   },
   itemText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   itemTextDanger: { color: colors.dangerText }
@@ -599,52 +641,55 @@ const snackbarStyles = StyleSheet.create({
     alignItems: 'center',
     minHeight: touchTarget,
     paddingLeft: 16,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: colors.inverse,
     borderRadius: radius.md,
     elevation: 6
   },
-  text: { flex: 1, color: colors.bg, fontSize: 14, fontWeight: '500', paddingVertical: 10 },
-  action: { minWidth: 64, minHeight: touchTarget, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
-  actionText: { color: colors.goldPressed, fontSize: 14, fontWeight: '700' }
+  text: { flex: 1, color: colors.onInverse, fontSize: 14, fontWeight: '500', lineHeight: 20, paddingVertical: 12 },
+  action: { minWidth: 64, minHeight: touchTarget, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  actionText: { color: colors.inverseAction, fontSize: 14, fontWeight: '700', letterSpacing: 0.3 }
 });
 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16
   },
   box: {
-    backgroundColor: colors.panel,
-    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
     padding: 20,
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 400,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: colors.borderStrong,
+    elevation: 12
   },
-  title: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 12 },
-  message: { color: colors.text, fontSize: 15, marginBottom: 16 },
+  title: { color: colors.textPrimary, ...type.h2, marginBottom: 14 },
+  message: { color: colors.textPrimary, ...type.body, fontSize: 16, lineHeight: 23, marginBottom: 8 },
   input: {
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    color: colors.text,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    color: colors.textPrimary,
+    fontFamily: fontFamily.regular,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: touchTarget,
+    fontSize: 16
   },
-  row: { flexDirection: 'row', gap: 10, justifyContent: 'flex-end', marginTop: 16 },
-  movesHint: { color: colors.textDim, fontSize: 13, marginTop: 10 },
-  preview: { maxHeight: 160, marginTop: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 10 },
-  previewText: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  btn: { borderRadius: radius.pill, paddingVertical: 12, paddingHorizontal: 18, backgroundColor: colors.panel2, alignItems: 'center' },
-  btnPrimary: { backgroundColor: colors.accent },
+  row: { flexDirection: 'row', gap: 10, justifyContent: 'flex-end', marginTop: 20 },
+  movesHint: { color: colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 10 },
+  preview: { maxHeight: 160, marginTop: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12 },
+  previewText: { color: colors.textPrimary, fontSize: 14, lineHeight: 20 },
+  btn: { borderRadius: radius.pill, minHeight: touchTarget, paddingVertical: 12, paddingHorizontal: 20, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
+  btnPrimary: { backgroundColor: colors.primary },
   btnDanger: { backgroundColor: colors.danger },
-  btnPressed: { opacity: 0.8 },
-  btnText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  btnPressed: { opacity: 0.85 },
+  btnText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   btnTextPrimary: { color: colors.onPrimary }
 });

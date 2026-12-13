@@ -1,7 +1,11 @@
 import type { LinkTarget } from '../linkTargets';
 import { threatMoveName } from '../threatNames';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, PanResponder, PanResponderInstance, ScrollView, ActivityIndicator } from 'react-native';
+import { View, TextInput, Pressable, StyleSheet, PanResponder, PanResponderInstance, ScrollView, ActivityIndicator } from 'react-native';
+import { Text } from '../components/AppText';
+import { Icon } from '../components/Icons';
+import { InfoIcon } from '../components/InfoIcon';
+import { fullBoardSize } from '../boardSize';
 import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -25,6 +29,7 @@ import { isHiddenLinked, linkedArrows, REVEAL_BADGE, revealBadgeCenter, RevealBa
 import { devMarkCenter, devMarkSize, DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
 import type { DevMark } from '../development';
 import { ARROW_COLOR_NAMES, arrowColors, BASE_ARROW_COLORS, boardStyles, colors, DARK_TINT, engineColors, radius, spacing, touchTarget, type, variationColor } from '../theme';
+import { BigButton } from '../components/Common';
 import { BoardCoords, CirclesSvg, PieceGlyph, NumberedArrowsSvg, NumberedArrowBadges, arrowIsOpponent, effectiveArrowColor, isOpponentArrow, numberBadgeCenter, parallelOffsets, opponentTint, separateBadgeCenters, type NumberedArrow, type Point } from '../components/ChessBoard';
 import { usePieceAnimation, PieceAnimationGhosts } from '../components/PieceAnimation';
 import { alertDialog, confirmDialog, dismissSnackbar, showOverlay, showSnackbar, simpleMenu, SnackbarLayer, useOverlayBack } from '../overlay';
@@ -48,7 +53,8 @@ import { allowScreenOff, keepScreenOn } from '../keepAwake';
 const ENGINE_ANALYSIS_DEBOUNCE_MS = 350;
 
 const ARROW_KEYS = Object.keys(arrowColors) as ArrowColor[];
-const BOARD_SIZE = 320;
+// As wide as the screen allows next to the eval bar (10 + 22).
+const BOARD_SIZE = fullBoardSize(32);
 const CELL = BOARD_SIZE / 8;
 const PROMOTION_PIECES: PromotionPiece[] = ['Q', 'R', 'B', 'N'];
 
@@ -207,7 +213,7 @@ const evalBarStyles = StyleSheet.create({
     left: -20,
     right: -20,
     textAlign: 'center',
-    color: colors.textDim,
+    color: colors.textSecondary,
     fontSize: 12,
     fontWeight: '700'
   },
@@ -285,7 +291,7 @@ function EngineMovesRow({
             <View key={slot} style={rowStyle}>
               <Text style={[engineMovesStyles.rank, isBest && engineMovesStyles.rankBest]}>{slot}</Text>
               <View style={engineMovesStyles.loadingInline}>
-                <ActivityIndicator size="small" color={colors.textDim} />
+                <ActivityIndicator size="small" color={colors.textSecondary} />
                 <Text style={engineMovesStyles.loadingText}>Loading…</Text>
               </View>
             </View>
@@ -317,7 +323,7 @@ const engineMovesStyles = StyleSheet.create({
   panel: {
     marginTop: 16,
     marginBottom: 10,
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -325,14 +331,14 @@ const engineMovesStyles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, paddingHorizontal: 12, gap: 10 },
   loadingInline: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 8 },
-  loadingText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  loadingText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   rowBest: { backgroundColor: 'rgba(59,130,246,0.14)' },
-  rank: { color: colors.textDim, fontSize: 11, fontWeight: '700', width: 12, textAlign: 'center' },
+  rank: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', width: 12, textAlign: 'center' },
   rankBest: { color: engineColors.best },
-  move: { color: colors.text, fontSize: 14, fontWeight: '600', flex: 1 },
+  move: { color: colors.textPrimary, fontSize: 14, fontWeight: '600', flex: 1 },
   moveBest: { color: engineColors.best, fontWeight: '700' },
-  eval: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  eval: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   evalBest: { color: engineColors.best }
 });
 
@@ -438,7 +444,7 @@ function ArrowNoteBadges({ arrows, size, flipped, centers: given }: { arrows: Ar
             ]}
             accessibilityLabel={a.hasLink ? 'Notes and link' : 'Notes'}
           >
-            {a.hasLink ? <LinkIcon size={13} color={colors.text} /> : a.hasDescription ? <View style={noteStyles.dot} /> : <PlusIcon size={12} color={colors.textDim} />}
+            {a.hasLink ? <LinkIcon size={13} color={colors.textPrimary} /> : a.hasDescription ? <View style={noteStyles.dot} /> : <PlusIcon size={12} color={colors.textSecondary} />}
           </Pressable>
         );
       })}
@@ -456,9 +462,9 @@ const noteStyles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1
   },
-  badgeEmpty: { backgroundColor: colors.panel2, borderColor: colors.border },
+  badgeEmpty: { backgroundColor: colors.control, borderColor: colors.border },
   badgeFilled: { backgroundColor: colors.gold, borderColor: colors.gold },
-  badgeLink: { backgroundColor: colors.panel, borderColor: colors.text },
+  badgeLink: { backgroundColor: colors.surface, borderColor: colors.textPrimary },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.onGold }
 });
 
@@ -1929,8 +1935,8 @@ function ReactionBoardEditorOverlay({
         </Pressable>
         <View style={styles.titleGroup}>
           <Text style={styles.title}>{mode === 'reactions' ? 'Reactions board' : 'Board editor'}</Text>
-          <Pressable onPress={() => setTipHidden(tipOpen)} hitSlop={12}>
-            <Text style={[styles.tipToggle, tipOpen && styles.tipToggleOpen]}>ⓘ</Text>
+          <Pressable onPress={() => setTipHidden(tipOpen)} hitSlop={12} accessibilityRole="button" accessibilityLabel={tipOpen ? 'Hide the how-to' : 'Show the how-to'}>
+            <InfoIcon size={20} color={tipOpen ? colors.primaryText : colors.textSecondary} />
           </Pressable>
         </View>
         <Pressable ref={saveRef} collapsable={false} onPress={handleSave} style={styles.headerSave}>
@@ -1978,7 +1984,7 @@ function ReactionBoardEditorOverlay({
             onChangeText={(text) => setBoard((prev) => ({ ...prev, [side]: { ...prev[side], text } }))}
             multiline
             placeholder="Shown in Study..."
-            placeholderTextColor={colors.textDim}
+            placeholderTextColor={colors.textSecondary}
           />
         </View>
 
@@ -2103,7 +2109,8 @@ function ReactionBoardEditorOverlay({
 
         {mode === 'reactions' && phase === 'setup' && (
           <Pressable ref={playRef} collapsable={false} onPress={handlePlay} style={styles.playBtn}>
-            <Text style={styles.playBtnText}>▶ Play</Text>
+            <Icon name="play" size={22} color={colors.onPrimary} />
+            <Text style={styles.playBtnText}>Play</Text>
           </Pressable>
         )}
 
@@ -2300,9 +2307,9 @@ function ReactionBoardEditorOverlay({
           </Pressable>
         )}
 
-        <Pressable onPress={handleReset} style={styles.resetBtn}>
-          <Text style={styles.resetBtnText}>Reset board</Text>
-        </Pressable>
+        <View style={styles.resetWrap}>
+          <BigButton title="Reset board" variant="dangerOutline" icon="restore" onPress={handleReset} />
+        </View>
       </ScrollView>
 
       {/* Fixed below the ScrollView (not part of its scrollable content) and
@@ -2331,13 +2338,13 @@ function ReactionBoardEditorOverlay({
         <View style={{ flex: 1 }} />
         <View style={styles.navGroup}>
           <Pressable onPress={handleBigBack} disabled={!canBigBack} style={[styles.toolBtn, !canBigBack && styles.stepBtnDisabled]}>
-            <Text style={styles.toolBtnText}>«</Text>
+            <Icon name="firstPage" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable ref={backRef} collapsable={false} onPress={handleBack} disabled={!canBack} style={[styles.toolBtn, !canBack && styles.stepBtnDisabled]}>
-            <Text style={styles.toolBtnText}>‹</Text>
+            <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
           </Pressable>
           <Pressable onPress={handleForward} disabled={!canForward} style={[styles.toolBtn, !canForward && styles.stepBtnDisabled]}>
-            <Text style={styles.toolBtnText}>›</Text>
+            <Icon name="chevronRight" size={26} color={colors.textPrimary} />
           </Pressable>
         </View>
       </View>
@@ -2599,11 +2606,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   headerSaveText: { color: colors.onPrimary, ...type.bodyStrong },
-  topBarBtn: { color: colors.textDim, ...type.body },
-  title: { color: colors.text, ...type.h2 },
+  topBarBtn: { color: colors.textSecondary, ...type.body },
+  title: { color: colors.textPrimary, ...type.h2 },
   titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tipToggle: { color: colors.textDim, fontSize: 18, fontWeight: '700' },
-  tipToggleOpen: { color: colors.accent },
   sideLabelBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2619,23 +2624,23 @@ const styles = StyleSheet.create({
   sideLabelBtnBack: { backgroundColor: colors.danger },
   flipIconRotated: { transform: [{ rotate: '180deg' }] },
   sideLabelText: { color: colors.onPrimary, fontSize: 12.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  fieldLabel: { color: colors.textDim, fontSize: 12.5, marginBottom: 6, marginTop: 6 },
+  fieldLabel: { color: colors.textSecondary, ...type.micro, marginBottom: 8, marginTop: 6 },
   // One line high until there's more to show (then it grows to about four).
   textArea: {
-    backgroundColor: colors.panel2,
+    backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
-    color: colors.text,
+    borderRadius: radius.md,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    minHeight: 44,
+    minHeight: 48,
     maxHeight: 112,
     textAlignVertical: 'top'
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
-  label: { color: colors.textDim, fontSize: 12, minWidth: 70 },
+  label: { color: colors.textSecondary, fontSize: 12, minWidth: 70 },
   swatchGrid: { gap: 8 },
   colorActions: { alignItems: 'flex-end', gap: 4 },
   threatPanel: { marginTop: 12, padding: 10, gap: 8, borderRadius: 12, borderWidth: 1, borderColor: arrowColors.darkPurple, backgroundColor: 'rgba(122, 63, 199, 0.12)' },
@@ -2648,61 +2653,61 @@ const styles = StyleSheet.create({
   threatChipText: { color: arrowColors.purple, fontSize: 14, fontWeight: '700' },
   threatChipTextActive: { color: '#ffffff' },
   onlyBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
-  onlyBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  onlyBtnTextActive: { color: colors.onPrimary },
+  onlyBtnActive: { backgroundColor: colors.cream, borderColor: colors.cream },
+  onlyBtnTextActive: { color: colors.onCream },
   swatchRow: { flexDirection: 'row', gap: 8 },
   arrowSwatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: 'transparent' },
-  swatchActive: { borderColor: colors.accent },
+  swatchActive: { borderColor: colors.cream },
   navGroup: { flexDirection: 'row', gap: 10 },
-  toolBtn: { width: 48, height: 48, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
-  toolBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  toolBtnText: { color: colors.text, fontSize: 18 },
+  toolBtn: { width: 56, height: 48, borderRadius: radius.md, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
+  toolBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  toolBtnText: { color: colors.textPrimary, fontSize: 18 },
   toolBtnTextActive: { color: colors.onPrimary },
-  toolSegment: { flexDirection: 'row', backgroundColor: colors.panel2, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 2 },
-  toolSegBtn: { minHeight: 44, minWidth: 74, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  toolSegBtnActive: { backgroundColor: colors.accent },
-  toolSegText: { color: colors.textDim, fontSize: 14, fontWeight: '700' },
-  toolSegTextActive: { color: colors.onPrimary },
+  // Segmented control: the chosen tool in cream, like every segmented control.
+  toolSegment: { flexDirection: 'row', backgroundColor: colors.control, borderRadius: radius.pill, padding: 3 },
+  toolSegBtn: { minHeight: 42, minWidth: 74, paddingHorizontal: 16, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  toolSegBtnActive: { backgroundColor: colors.cream },
+  toolSegText: { color: colors.textSecondary, ...type.label },
+  toolSegTextActive: { color: colors.onCream },
   clearBtn: { minHeight: 48, justifyContent: 'center', paddingLeft: 12 },
-  clearBtnText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  clearBtnText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   boardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 20 },
-  board: { alignSelf: 'center', borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
-  selectedHighlight: { backgroundColor: 'rgba(21,128,61,0.35)' },
-  moveDot: { position: 'absolute', width: CELL * 0.28, height: CELL * 0.28, borderRadius: (CELL * 0.28) / 2, backgroundColor: 'rgba(21,128,61,0.55)' },
+  board: { alignSelf: 'center', borderRadius: radius.xs, overflow: 'hidden' },
+  selectedHighlight: { backgroundColor: 'rgba(19,131,73,0.35)' },
+  moveDot: { position: 'absolute', width: CELL * 0.28, height: CELL * 0.28, borderRadius: (CELL * 0.28) / 2, backgroundColor: 'rgba(19,131,73,0.55)' },
   captureRing: { position: 'absolute', width: CELL - 6, height: CELL - 6, borderRadius: (CELL - 6) / 2, borderWidth: 3, borderColor: 'rgba(220,38,38,0.85)' },
   promoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, alignSelf: 'center' },
-  promoLabel: { color: colors.textDim, fontSize: 13, marginRight: 4 },
+  promoLabel: { color: colors.textSecondary, fontSize: 13, marginRight: 4 },
   promoBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.pieceBadgeBg, alignItems: 'center', justifyContent: 'center' },
-  playBtn: { marginTop: 16, backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 14, alignItems: 'center' },
-  playBtnText: { color: colors.onPrimary, fontSize: 15.5, fontWeight: '700' },
+  playBtn: { marginTop: 16, backgroundColor: colors.primary, borderRadius: radius.pill, minHeight: 52, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center' },
+  playBtnText: { color: colors.onPrimary, ...type.bodyStrong },
   notationHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 2, minHeight: 48 },
   notationAction: { minHeight: 48, justifyContent: 'center' },
-  notationHint: { color: colors.textDim, fontSize: 12, lineHeight: 17, marginTop: 8 },
-  notationHeaderText: { color: colors.textDim, fontSize: 12.5, fontWeight: '600' },
+  notationHint: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 8 },
+  notationHeaderText: { color: colors.textSecondary, ...type.micro },
   notationHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  deleteRecordingText: { color: colors.danger, fontSize: 12.5, fontWeight: '700' },
+  deleteRecordingText: { color: colors.dangerText, ...type.label, fontSize: 13 },
   stepBtnDisabled: { opacity: 0.4 },
-  applyBtn: { marginTop: 14, backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
-  applyBtnText: { color: colors.onPrimary, fontSize: 14, fontWeight: '600' },
-  resetBtn: { marginTop: 14, backgroundColor: colors.danger, borderRadius: 10, paddingVertical: 13, alignItems: 'center' },
-  resetBtnText: { color: 'white', fontSize: 15, fontWeight: '600' },
+  applyBtn: { marginTop: 14, backgroundColor: colors.control, borderRadius: radius.pill, minHeight: 52, justifyContent: 'center', alignItems: 'center' },
+  applyBtnText: { color: colors.textPrimary, ...type.bodyStrong },
+  resetWrap: { marginTop: 12 },
 });
 
 const notationStyles = StyleSheet.create({
-  wrap: { backgroundColor: colors.panel, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, marginTop: 16 },
+  wrap: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, marginTop: 16 },
   mainLine: { flexDirection: 'row', flexWrap: 'wrap' },
   // The padding is the touch target: a move is a tap (jump) or long-press
   // (delete), so it needs to be more than a line of small text tall.
-  move: { color: colors.text, fontSize: 14.5, paddingVertical: 9, paddingHorizontal: 2 },
-  moveYours: { color: colors.primary },
-  // Orange, not colors.accent (identical to moveYours' green) — the cursor
+  move: { color: colors.textPrimary, fontSize: 14.5, paddingVertical: 9, paddingHorizontal: 2 },
+  moveYours: { color: colors.primaryText },
+  // Orange, not colors.primary (identical to moveYours' green) — the cursor
   // needs to stand out from "a move I played", not blend into it.
   moveActive: { color: colors.gold, fontWeight: '700' },
   // `alignItems: 'center'` keeps the "(" / ")" (no vertical padding) level
   // with the moves next to them (which have paddingVertical for a bigger
   // tap target) instead of sitting above them.
   variation: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4, alignItems: 'center' },
-  varOpen: { color: colors.textDim, fontSize: 13 },
-  setupMove: { color: colors.textDim },
-  recordingDivider: { color: colors.textDim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8, marginBottom: 4 }
+  varOpen: { color: colors.textSecondary, fontSize: 13 },
+  setupMove: { color: colors.textSecondary },
+  recordingDivider: { color: colors.textSecondary, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8, marginBottom: 4 }
 });
