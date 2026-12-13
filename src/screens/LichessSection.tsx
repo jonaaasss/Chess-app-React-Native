@@ -62,11 +62,16 @@ export function LichessSection() {
         secureTextEntry
       />
       <View style={styles.actionRow}>
-        <Pressable onPress={save} disabled={!dirty} style={[styles.actionBtn, styles.actionPrimary, !dirty && styles.disabled]}>
+        {/* Saved: a quiet status with a green check instead of a faded button. */}
+        <Pressable
+          onPress={save}
+          disabled={!dirty}
+          style={[styles.actionBtn, !dirty && saved ? styles.actionSaved : styles.actionPrimary, !dirty && !saved && styles.disabled]}
+        >
           {/* Test saves too, so after a test the token is already stored. */}
           <View style={styles.btnInner}>
-            {!dirty && saved ? <Icon name="check" size={18} color={colors.onPrimary} /> : null}
-            <Text style={styles.actionPrimaryText}>{!dirty && saved ? 'Saved' : 'Save'}</Text>
+            {!dirty && saved ? <Icon name="check" size={18} color={colors.primaryText} /> : null}
+            <Text style={!dirty && saved ? styles.actionSavedText : styles.actionPrimaryText}>{!dirty && saved ? 'Saved' : 'Save'}</Text>
           </View>
         </Pressable>
         <Pressable onPress={test} disabled={busy || !token.trim()} style={[styles.actionBtn, styles.actionSecondary, (busy || !token.trim()) && styles.disabled]}>
@@ -92,6 +97,8 @@ const styles = StyleSheet.create({
   actionSecondary: { backgroundColor: colors.control },
   actionSecondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   btnInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actionSaved: { borderWidth: 1, borderColor: colors.borderStrong },
+  actionSavedText: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.4 },
   result: { color: colors.textPrimary, ...type.caption, marginTop: 12 }
 });

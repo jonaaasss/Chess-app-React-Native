@@ -7,7 +7,7 @@
 ## Environment
 
 - **Location**: `C:\Dev\ChessApp-ReactNative` (Windows; PowerShell primary, Git Bash works). **Repo**: `https://github.com/jonaaasss/Chess-app-React-Native`.
-- **Branches** (each created from the previous): `repertoire-page-finished` (tag `version-before-ux-laws` = `db495ae`) → `ux-laws` (UX audit, 3 phases) → `account-backup` (current; Google sign-in + cloud backup, import, summaries). Always verify the current branch before assuming.
+- **Branches** (each created from the previous): `repertoire-page-finished` (tag `version-before-ux-laws` = `db495ae`) → `ux-laws` (UX audit, 3 phases) → `account-backup` (Google sign-in + cloud backup, import, summaries) → `opening-goal` (generators, design overhaul; tag `version-before-design` = `d7d6678`). Always verify the current branch before assuming.
 - **Stack**: Expo SDK ~57, React Native 0.86, React 19.2, TypeScript (strict), `react-native-svg` (all board/piece/arrow drawing), `@react-navigation/native-stack`, `@react-native-async-storage/async-storage` (the local store is the source of truth, works fully offline), Firebase Auth + Firestore (optional cloud backup only).
 - **Two apps on Jonas's OnePlus 6T** (package ids differ, so they live side by side with separate data):
   - **"Chess Playbook"** — release build, package `com.jonas.chessopeningflashcards`, holds the real repertoires. Build/update: `npm run android:permanent` (pick the OnePlus). Never wipe its data or uninstall it.
@@ -74,12 +74,13 @@ The board editor shows an eval bar, a top-3 moves panel (tap a move to play it) 
 - `src/overlay.tsx` — modal/dialog system (`showOverlay`, `confirmDialog`, `choiceDialog`, `promptDialog`, menus), `useOverlayBack` (per-window Android back handling) and the snackbar (`showSnackbar`, `SnackbarLayer`).
 - Navigation stack: `HomeScreen` → `RepertoiresScreen` → `OpeningsScreen` → `CardsScreen` (routing in `App.tsx`); `SettingsScreen` + `AccountSection`. Full-screen editors are overlays, not navigation screens: `CardEditorOverlay`, `ReactionBoardEditorOverlay` (the one board editor for all modes; the most complex screen), `MoveDuplicateOverlay`, `ArrowNotesOverlay`, `OpeningSummaryOverlay`, `OpeningStartPositionOverlay`.
 - Study: `StudySessionOverlay` (queue, rounds, routing; Others rendered inline), `ReactionStudy`, `PlanStudy`, `SummaryText`/`MoveText` (summary tables and colored moves), `ArrowNoteBody`.
-- Components: `ChessBoard.tsx` (`PieceGlyph`, `ArrowsSvg`, `NumberedArrowsSvg`/`NumberedArrowBadges`, `ChessBoardView`), `PieceAnimation.tsx`, `Common.tsx` (`Screen`, `TopBar`, tappable `Breadcrumb`, buttons), `ToggleRow.tsx`, `ModeTip.tsx`, `pieceArt.tsx`.
-- Guide and tutorial: `guideContent.ts` + `GuideCoach.tsx` ("Study Your First Opening"), `tutorial.tsx` + `tutorialContent.ts` ("Make Your First Card"); both are started from Home buttons that can be hidden in Settings.
+- Components: `AppText.tsx` (the app's `Text`), `Icons.tsx`, `ChessBoard.tsx` (`PieceGlyph`, `ArrowsSvg`, `NumberedArrowsSvg`/`NumberedArrowBadges`, `ChessBoardView`), `PieceAnimation.tsx`, `Common.tsx` (`Screen`, `TopBar`, tappable `Breadcrumb`, `BigButton`, `CircleIconButton`, `IconTile`, `Card`/`Divider`, `SectionLabel`, `EmptyState`), `ToggleRow.tsx`, `ModeTip.tsx`, `pieceArt.tsx`.
+- Guide and tutorial: `guideContent.ts` + `GuideCoach.tsx` ("Study Your First Opening"), `tutorial.tsx` + `tutorialContent.ts` ("Make Your First Card"); both are started from the "Getting started" card on Home, which Settings → Study can hide.
 
 ## UI/UX conventions
 
-- Draw icons as `react-native-svg` paths, not Unicode glyphs (they don't center reliably).
+- **Design system: `docs/DESIGN.md`** (overhaul 2026-12-13; the version before it is `d7d6678`, tag `version-before-design`). Colours from the logo in `src/theme.ts` (navy layers bg < surface < surfaceHigh < control, `field` for inputs; green `primary` for the one main action, `primaryText` for green text; gold for help/retry; cream for the selected option of every segmented control; `modeColors` per card type). Every file imports `Text` from `src/components/AppText.tsx` (Inter in the right weight). Buttons: `BigButton` variants primary / gold / secondary / outline / danger / dangerOutline; destructive buttons in editors are outlined. The big board in Study and the editors uses `fullBoardSize()` (`src/boardSize.ts`), no frame around Plan/Reactions cards in Study.
+- Draw icons as `react-native-svg` paths, not Unicode glyphs (they don't center reliably): `src/components/Icons.tsx` (`Icon name=…`).
 - Boards inside a `ScrollView` use `PanResponder`, not `Pressable` (see `measureGrid`/`squareFromPage`/`arrowStartRef`).
 - `useLayoutEffect` for anything that must apply before paint. Never call a hook after a conditional early return.
 - Color language: `colors.primary` green = correct/yours; `colors.danger` red = wrong/destructive (`colors.dangerText` for red text); `colors.gold` = retry/warning. Opponent turn text is neutral grey.

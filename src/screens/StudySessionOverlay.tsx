@@ -255,7 +255,8 @@ interface QueueItem {
 // it moves on by itself.
 const OTHERS_PREVIEW_STEP_MS = 3000;
 
-const CONFETTI_COLORS = [colors.primary, colors.evalWrong, '#F5B266', '#7EB8F2', '#f2f4f6'];
+// The logo's colours: its green, gold and cream, with a light blue.
+const CONFETTI_COLORS = [colors.primaryText, colors.gold, colors.cream, '#7EB8F2', colors.logoGold];
 const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
   x: (i * 37) % 100,
   y: 20 + ((i * 53) % 160),
