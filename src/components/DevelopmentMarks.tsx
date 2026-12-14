@@ -1,6 +1,8 @@
 // Development marks (src/development.ts): a small pie chart at the top right
 // of each of your undeveloped knights and bishops, with where it goes in the
-// Lichess explorer's lines. `useDevelopmentMarks` works them out for a
+// Lichess explorer's lines; and kick marks (src/bishopKicks.ts): a ring on
+// each of your developed bishops that attacks a knight on c3/c6/f3/f6, with
+// whether it takes or retreats once a pawn attacks it. `useDevelopmentMarks` works them out for a
 // position (after a short pause, so stepping through moves doesn't ask the
 // explorer for every position on the way). A tap shows the breakdown in
 // words, with where the piece goes after each opponent move (board editor
@@ -10,13 +12,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { flipIndex, squareIndex, toFen } from '../chess';
 import type { GameState } from '../chessEngine';
+import { kickMarks, kickTargets, kickText } from '../bishopKicks';
 import { DEV_COLORS, developmentMarks, developmentText, undevelopedMinors, type DevMark } from '../development';
+import { fetchExplorer, getExplorerDb, getLichessToken, onExplorerDbChange } from '../lichessExplorer';
 import { alertDialog } from '../overlay';
 
 export function openDevelopmentText(mark: DevMark): void {
-  void alertDialog(`${developmentText(mark)}\n\nFrom the Lichess explorer's lines from this position.`);
+  void alertDialog(`${mark.kick ? kickText(mark) : developmentText(mark)}\n\nFrom the Lichess explorer's lines from this position.`);
 }
-import { fetchExplorer, getExplorerDb, getLichessToken, onExplorerDbChange } from '../lichessExplorer';
 
 export function devMarkSize(boardSize: number): number {
   return Math.max(13, Math.round((boardSize / 8) * 0.32));
@@ -48,6 +51,8 @@ function Pie({ mark, d }: { mark: DevMark; d: number }) {
   return (
     <Svg width={d} height={d}>
       {paths}
+      {/* A kick mark is a ring, so it never reads as a development pie. */}
+      {mark.kick ? <Circle cx={c} cy={c} r={r * 0.36} fill="#0F172A" /> : null}
       <Circle cx={c} cy={c} r={r} fill="none" stroke="#0F172A" strokeWidth={1.2} />
     </Svg>
   );
@@ -74,7 +79,7 @@ export function DevelopmentMarks({
         const c = devMarkCenter(m.square, size, flipped);
         const style = [styles.mark, { left: c.x - d / 2, top: c.y - d / 2, width: d, height: d }];
         return onPress ? (
-          <Pressable key={m.square} onPress={() => onPress(m)} hitSlop={hitSlop} style={style} accessibilityRole="button" accessibilityLabel={`Where the piece on ${m.square} goes`}>
+          <Pressable key={m.square} onPress={() => onPress(m)} hitSlop={hitSlop} style={style} accessibilityRole="button" accessibilityLabel={m.kick ? `What the bishop on ${m.square} does when a pawn attacks it` : `Where the piece on ${m.square} goes`}>
             <Pie mark={m} d={d} />
           </Pressable>
         ) : (
@@ -88,7 +93,7 @@ export function DevelopmentMarks({
 }
 
 // The marks for a position; empty without a Lichess token, without
-// undeveloped pieces, or when `enabled` is false.
+// undeveloped pieces or bishops on a knight, or when `enabled` is false.
 export function useDevelopmentMarks(state: GameState | null | undefined, yourColor: 'w' | 'b', enabled = true): DevMark[] {
   const fen = state ? toFen(state.pieces, state.turn, state.castling, state.enPassant) : '';
   const [result, setResult] = useState<{ fen: string; marks: DevMark[] }>({ fen: '', marks: [] });
@@ -98,7 +103,7 @@ export function useDevelopmentMarks(state: GameState | null | undefined, yourCol
   useEffect(() => onExplorerDbChange(() => setDbTick((n) => n + 1)), []);
   useEffect(() => {
     const st = stateRef.current;
-    if (!enabled || !st || undevelopedMinors(st.pieces, yourColor).length === 0) {
+    if (!enabled || !st || (undevelopedMinors(st.pieces, yourColor).length === 0 && kickTargets(st.pieces, yourColor).length === 0)) {
       setResult({ fen, marks: [] });
       return undefined;
     }
@@ -107,8 +112,13 @@ export function useDevelopmentMarks(state: GameState | null | undefined, yourCol
       try {
         if (!(await getLichessToken())) return;
         const db = await getExplorerDb();
-        const marks = await developmentMarks(st, yourColor, (f) => fetchExplorer(f, db), db, () => !alive);
-        if (alive) setResult({ fen, marks });
+        const fetcher = (f: string) => fetchExplorer(f, db);
+        const dev = await developmentMarks(st, yourColor, fetcher, db, () => !alive);
+        if (!alive) return;
+        // The pies first; the rings follow when their scan is done.
+        setResult({ fen, marks: dev });
+        const kicks = await kickMarks(st, yourColor, fetcher, db, () => !alive);
+        if (alive) setResult({ fen, marks: [...dev, ...kicks] });
       } catch {
         // Nothing shown.
       }
@@ -121,7 +131,12 @@ export function useDevelopmentMarks(state: GameState | null | undefined, yourCol
   if (!state || !enabled) return [];
   // Until the new position is worked out, the marks of the previous one stay
   // on the pieces that are still on their square.
-  return result.fen === fen ? result.marks : result.marks.filter((m) => state.pieces[m.square] === m.piece);
+  // (a kick mark only while its bishop still attacks one of its knights).
+  if (result.fen === fen) return result.marks;
+  const targets = kickTargets(state.pieces, yourColor);
+  return result.marks.filter(
+    (m) => state.pieces[m.square] === m.piece && (!m.kick || targets.some((t) => t.square === m.square && t.knights.some((k) => m.kick!.knights.includes(k))))
+  );
 }
 
 const styles = StyleSheet.create({

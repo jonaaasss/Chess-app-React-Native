@@ -17,6 +17,7 @@
 import { toFen } from './chess';
 import { makeMove, type GameState } from './chessEngine';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
+import type { KickInfo } from './bishopKicks';
 import type { PieceCode } from './types';
 
 export type DevColor = 'green' | 'orange' | 'red' | 'blue' | 'purple' | 'yellow' | 'teal' | 'grey';
@@ -59,6 +60,9 @@ export interface DevMark {
   // goes somewhere else than usual, and where it goes then. Only opponent
   // moves in at least 5% of the piece's lines.
   after: { trigger: string; share: number; moves: { san: string; share: number; color: DevColor }[] }[];
+  // A kick mark (src/bishopKicks.ts): a developed bishop attacking a knight,
+  // with what it does once a pawn attacks it. Drawn as a ring.
+  kick?: KickInfo;
 }
 
 const HOME: Record<'w' | 'b', Record<string, 'N' | 'B'>> = {
