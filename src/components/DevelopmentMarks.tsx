@@ -2,7 +2,8 @@
 // of each of your undeveloped knights and bishops, with where it goes in the
 // Lichess explorer's lines; and kick marks (src/bishopKicks.ts): a ring on
 // each of your developed bishops that attacks a knight on c3/c6/f3/f6, with
-// whether it takes or retreats once a pawn attacks it. `useDevelopmentMarks` works them out for a
+// whether it takes or retreats once a pawn attacks it (the ring: what players
+// do; the dot in the middle: what to play, with Stockfish). `useDevelopmentMarks` works them out for a
 // position (after a short pause, so stepping through moves doesn't ask the
 // explorer for every position on the way). A tap shows the breakdown in
 // words, with where the piece goes after each opponent move (board editor
@@ -12,14 +13,23 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { flipIndex, squareIndex, toFen } from '../chess';
 import type { GameState } from '../chessEngine';
-import { kickMarks, kickTargets, kickText } from '../bishopKicks';
+import { KICK_COLOR, kickMarks, kickTargets, kickText } from '../bishopKicks';
 import { DEV_COLORS, developmentMarks, developmentText, undevelopedMinors, type DevMark } from '../development';
 import { fetchExplorer, getExplorerDb, getLichessToken, onExplorerDbChange } from '../lichessExplorer';
 import { alertDialog } from '../overlay';
+import { cloudThenPhone, type EngineLines } from '../planMaker';
 
 export function openDevelopmentText(mark: DevMark): void {
-  void alertDialog(`${mark.kick ? kickText(mark) : developmentText(mark)}\n\nFrom the Lichess explorer's lines from this position.`);
+  void alertDialog(
+    mark.kick
+      ? `${kickText(mark)}\n\nFrom the Lichess explorer's lines from this position and Stockfish.`
+      : `${developmentText(mark)}\n\nFrom the Lichess explorer's lines from this position.`
+  );
 }
+
+// Stockfish for the kick marks where no engine runs (Study): the Lichess
+// cloud analysis only.
+const CLOUD_ONLY: EngineLines = cloudThenPhone(() => null);
 
 export function devMarkSize(boardSize: number): number {
   return Math.max(13, Math.round((boardSize / 8) * 0.32));
@@ -51,8 +61,10 @@ function Pie({ mark, d }: { mark: DevMark; d: number }) {
   return (
     <Svg width={d} height={d}>
       {paths}
-      {/* A kick mark is a ring, so it never reads as a development pie. */}
-      {mark.kick ? <Circle cx={c} cy={c} r={r * 0.36} fill="#0F172A" /> : null}
+      {/* A kick mark is a ring (what players do), so it never reads as a
+          development pie, with a dot in the middle for what to play. */}
+      {mark.kick ? <Circle cx={c} cy={c} r={r * 0.6} fill="#0F172A" /> : null}
+      {mark.kick?.verdict ? <Circle cx={c} cy={c} r={r * 0.4} fill={DEV_COLORS[KICK_COLOR[mark.kick.verdict.kind]]} /> : null}
       <Circle cx={c} cy={c} r={r} fill="none" stroke="#0F172A" strokeWidth={1.2} />
     </Svg>
   );
@@ -94,12 +106,16 @@ export function DevelopmentMarks({
 
 // The marks for a position; empty without a Lichess token, without
 // undeveloped pieces or bishops on a knight, or when `enabled` is false.
-export function useDevelopmentMarks(state: GameState | null | undefined, yourColor: 'w' | 'b', enabled = true): DevMark[] {
+// `engine`: Stockfish for the kick marks' verdict (the board editor passes
+// the cloud, then its own engine; elsewhere the cloud only).
+export function useDevelopmentMarks(state: GameState | null | undefined, yourColor: 'w' | 'b', enabled = true, engine: EngineLines = CLOUD_ONLY): DevMark[] {
   const fen = state ? toFen(state.pieces, state.turn, state.castling, state.enPassant) : '';
   const [result, setResult] = useState<{ fen: string; marks: DevMark[] }>({ fen: '', marks: [] });
   const [dbTick, setDbTick] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
   useEffect(() => onExplorerDbChange(() => setDbTick((n) => n + 1)), []);
   useEffect(() => {
     const st = stateRef.current;
@@ -117,7 +133,7 @@ export function useDevelopmentMarks(state: GameState | null | undefined, yourCol
         if (!alive) return;
         // The pies first; the rings follow when their scan is done.
         setResult({ fen, marks: dev });
-        const kicks = await kickMarks(st, yourColor, fetcher, db, () => !alive);
+        const kicks = await kickMarks(st, yourColor, fetcher, db, () => !alive, engineRef.current);
         if (alive) setResult({ fen, marks: [...dev, ...kicks] });
       } catch {
         // Nothing shown.

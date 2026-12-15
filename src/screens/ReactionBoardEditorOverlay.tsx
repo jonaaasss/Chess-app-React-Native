@@ -839,7 +839,11 @@ function ReactionBoardEditorOverlay({
         });
   // Where your undeveloped knights and bishops go (src/development.ts); a tap
   // gives the breakdown in words.
-  const devMarks = useDevelopmentMarks(engineState, yourColor, !guided);
+  // The kick marks' verdict: the Lichess cloud, else this editor's Stockfish.
+  const markEngineRef = useRef(engine);
+  markEngineRef.current = engine;
+  const markEngine = useMemo(() => cloudThenPhone(() => (markEngineRef.current.ready ? markEngineRef.current.analyzeOnce : null)), []);
+  const devMarks = useDevelopmentMarks(engineState, yourColor, !guided, markEngine);
   function handleDevMark(mark: DevMark) {
     openDevelopmentText(mark);
   }
