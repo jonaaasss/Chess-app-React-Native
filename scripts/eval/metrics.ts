@@ -580,11 +580,10 @@ async function followUpsAndSoundness(o: GenOpening, notes: string[]): Promise<Re
           const key = `${a.from}${a.to}`;
           followAll += 1;
           const direct = resOpp && total(resOpp) ? gamesOf(resOpp, afterOpp, key) / total(resOpp) : 0;
-          if (direct >= ALTERNATIVE) {
-            followOk += 1;
-            continue;
-          }
           // Your next move after the previous arrow, over the opponent's replies.
+          // Checked first: a move that is both (6.e5 Nd5 is also played at once)
+          // is a follow-up, so the next arrow is judged after it, not after the
+          // previous one (the Summary preview of 2026-12-17 found this).
           let acc = 0;
           let wsum = 0;
           const next: GameState[] = [];
@@ -608,6 +607,8 @@ async function followUpsAndSoundness(o: GenOpening, notes: string[]): Promise<Re
           if (share >= FOLLOW_NEXT) {
             followOk += 1;
             nodes = next.slice(0, 3);
+          } else if (direct >= ALTERNATIVE) {
+            followOk += 1;
           } else {
             if (notes.length < 16) notes.push(`numbered dark ${a.from}-${a.to} (${color}) is not your next move: ${Math.round(share * 100)}% of the games`);
             nodes = next.slice(0, 3);
