@@ -11,7 +11,40 @@ export interface TestCase {
   startSans: string[]; // the opening's start (moves from the standard start)
   names?: string[]; // Variations by name: Lichess names (one card per name)
   gold?: 'italian';
+  rules?: keyof typeof JONAS_RULES; // criterion d4: Jonas's own rules of thumb for this opening
 }
+
+// Jonas's rules of thumb for an opening he described but did not make
+// (criterion d4). A pair must be on a Rules of thumb board (`on: 'rule'`,
+// with `why` in its explanation) or anywhere in the texts (`on: 'any'`: the
+// Summary shows it and a rule board would repeat it); a route is a piece
+// route on the Summary; `text` must appear in a board text or a rule.
+export interface JonasRule {
+  label: string;
+  pair?: [string, string];
+  on?: 'rule' | 'any';
+  why?: RegExp;
+  route?: [string, string];
+  text?: RegExp;
+}
+
+// The Scotch with 4...Nf6 (Jonas, 2026-12-17): "1) Bb4 when !Nc3 in the
+// starting position; 2) at !e5 Qe7, when exf becomes a threat Nd5, and when
+// it is attacked again Ba6; 3) at !Nxc6 dxc6 when the queen can't take my
+// queen with a rook of mine taking back, else bxc6 and d5; 4) the dark
+// bishop fianchettoes at !e5, and goes to e7 without !Nc3".
+export const JONAS_RULES: Record<'scotch-nf6', JonasRule[]> = {
+  'scotch-nf6': [
+    { label: 'J1 Bb4 after !Nc3', pair: ['Nc3', 'Bb4'], on: 'any' },
+    { label: 'J2a Qe7 after !e5 (stops exf6)', pair: ['e5', 'Qe7'], on: 'rule', why: /exf6/ },
+    { label: 'J2b Nd5 when exf6 threatens', pair: ['Qe2', 'Nd5'], on: 'rule', why: /exf6/ },
+    { label: 'J2c Ba6 when the knight on d5 is attacked', pair: ['c4', 'Ba6'], on: 'rule', why: /d5/ },
+    { label: 'J3a bxc6 after !Nxc6', pair: ['Nxc6', 'bxc6'], on: 'any' },
+    { label: 'J3b why not dxc6: the queens come off (!Qxd8+)', text: /Qxd8/ },
+    { label: 'J4a the f8-bishop fianchettoes', route: ['f8', 'g7'] },
+    { label: 'J4b the f8-bishop to e7 (no knight on c3)', route: ['f8', 'e7'] }
+  ]
+};
 
 const ITALIAN = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'];
 const SCOTCH = ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4', 'Nxd4'];
@@ -26,7 +59,7 @@ export const TESTS: TestCase[] = [
   { id: 'scotch-var', title: 'Scotch (Black), Variations', color: 'b', pipeline: 'variations', startSans: SCOTCH },
   { id: 'italian-combo', title: 'Italian (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: ITALIAN, gold: 'italian' },
   { id: 'scotch-combo', title: 'Scotch (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: SCOTCH },
-  { id: 'scotch-nf6-combo', title: 'Scotch 4...Nf6 (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: SCOTCH_NF6 },
+  { id: 'scotch-nf6-combo', title: 'Scotch 4...Nf6 (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: SCOTCH_NF6, rules: 'scotch-nf6' },
   { id: 'maroczy-combo', title: 'Maróczy (White), Map + plans', color: 'w', pipeline: 'combo', startSans: ACC_DRAGON_MAROCZY },
   { id: 'maroczy-map', title: 'Maróczy (White), Opening map', color: 'w', pipeline: 'openingMap', startSans: ACC_DRAGON_MAROCZY },
   {

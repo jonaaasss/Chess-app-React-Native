@@ -307,13 +307,14 @@ export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpe
 // "If !X => Y"), and an opponent threat on the Summary, linked to that board,
 // when both moves can be played from the Summary's position (the opponent's
 // piece on its square, your answer legal right after it).
-const MAX_RULE_BOARDS = 10;
+const MAX_RULE_BOARDS = 8; // a card holds at most 8 boards (MAX_BOARDS)
 function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b') {
   if (found.length === 0) return;
-  let first = cards.find((c) => /^Rules of thumb/.test(c.name));
+  // The card of rules that hold wherever the move comes (not the steps along a line).
+  let first = cards.find((c) => c.name === 'Rules of thumb');
   if (!first) {
     first = { name: 'Rules of thumb', mode: 'plan', fastRevision: true, boards: [] };
-    const at = cards.findIndex((c) => /^Reactions: first move|^Reaction: /.test(c.name));
+    const at = cards.findIndex((c) => /^Rules of thumb: step by step|^Reactions: first move|^Reaction: /.test(c.name));
     cards.splice(at < 0 ? cards.length : at, 0, first);
   }
   const allBoards = cards.filter((c) => /^Rules of thumb|^Reactions: first move/.test(c.name)).flatMap((c) => c.boards);

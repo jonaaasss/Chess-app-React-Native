@@ -7,6 +7,7 @@ import { legalMovesFrom, makeMove, type GameState } from '../../src/chessEngine'
 import { toFen } from '../../src/chess';
 import { fetchExplorer, moveForSan } from '../../src/lichessExplorer';
 import type { GenArrow, GenBoard, GenCard, GenOpening } from './spec';
+import type { JonasRule } from './testset';
 import { toImportJson } from './exporter';
 import { coverage, isObvious } from './coverage';
 import { checkPgn, toLichessPgn } from './pgn';
@@ -843,9 +844,36 @@ function obviousGoldPairs(gold: GenOpening): Set<string> {
   return out;
 }
 
-function criterionD(o: GenOpening, gold: GenOpening | null): Criterion {
-  if (!gold) return { score: null, pass: null, parts: {}, notes: [] };
+// d4 (2026-12-17): Jonas's own rules of thumb for an opening he described
+// (testset.ts JONAS_RULES): the share found as asked.
+function jonasRulesFound(o: GenOpening, rules: JonasRule[], notes: string[]): number {
+  const texts = o.cards.flatMap((c) => c.boards.flatMap((b) => [b.text, b.rule?.why ?? '', b.rule?.contrast?.text ?? '']));
+  const pairs = pairsOf(o, false);
+  const ruleBoards = o.cards.filter((c) => /^Rules of thumb/i.test(c.name)).flatMap((c) => c.boards.filter((b) => b.rule));
+  const routes = o.cards.find((c) => /^Summary/i.test(c.name))?.boards[0]?.pieceRoutes ?? [];
+  const ok = rules.filter((r) => {
+    if (r.pair) {
+      const [t, a] = r.pair.map(normSan);
+      const onRule = ruleBoards.find((b) => normSan(b.rule!.trigger) === t && normSan(b.rule!.answer) === a);
+      if (r.on === 'rule') return !!onRule && (!r.why || r.why.test(onRule.rule!.why ?? ''));
+      return !!onRule || pairs.has(`${t}>${a}`);
+    }
+    if (r.route) return routes.some((p) => p.square === r.route![0] && p.routes.some((x) => x.to === r.route![1]));
+    if (r.text) return texts.some((t) => r.text!.test(t));
+    return false;
+  });
+  const missing = rules.filter((r) => !ok.includes(r));
+  notes.push(`Jonas's rules found: ${ok.length} of ${rules.length}${missing.length ? `; missing: ${missing.map((r) => r.label).join('; ')}` : ''}`);
+  return ok.length / rules.length;
+}
+
+function criterionD(o: GenOpening, gold: GenOpening | null, rules: JonasRule[] | null = null): Criterion {
+  if (!gold && !rules) return { score: null, pass: null, parts: {}, notes: [] };
   const notes: string[] = [];
+  if (!gold) {
+    const d4 = jonasRulesFound(o, rules!, notes);
+    return { score: d4, pass: d4 >= THRESHOLDS.d, parts: { d4 }, notes };
+  }
   const goldPairs = pairsOf(gold, true);
   // Jonas's own obvious reactions (made before shields existed) are no longer
   // asked for: a recapture the shield shows, a free piece (2026-12-07).
@@ -904,11 +932,11 @@ function criterionE(o: GenOpening): Criterion {
   return { score: mean(Object.values(parts)), pass, parts, notes };
 }
 
-export async function scoreOpening(o: GenOpening, gold: GenOpening | null, repeatable: boolean | null): Promise<Scores> {
+export async function scoreOpening(o: GenOpening, gold: GenOpening | null, repeatable: boolean | null, rules: JonasRule[] | null = null): Promise<Scores> {
   const a = criterionA(o);
   const b = await criterionB(o);
   const c = criterionC(o);
-  const d = criterionD(o, gold);
+  const d = criterionD(o, gold, rules);
   const e = criterionE(o);
   const f: Criterion = { score: repeatable === null ? null : repeatable ? 1 : 0, pass: repeatable, parts: {}, notes: [] };
   // (g) covers the opponent's usual moves (scripts/eval/coverage.ts).

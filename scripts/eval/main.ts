@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Snapshot, installFetch } from './snapshot';
 import { NodeStockfish } from './engine';
-import { TESTS } from './testset';
+import { JONAS_RULES, TESTS } from './testset';
 import { runCombo, runOpeningMap, runVariations } from './pipelines';
 import { goldOpening } from './gold';
 import { THRESHOLDS, scoreOpening, setMetricsEngine, type Criterion, type Scores } from './metrics';
@@ -159,7 +159,7 @@ async function score() {
       const other = path.join(compare, `${tc.id}.json`);
       same = fs.existsSync(other) ? sameJson(o, readJson<GenOpening>(other)) : null;
     }
-    const s = await scoreOpening(o, tc.gold ? gold : null, same);
+    const s = await scoreOpening(o, tc.gold ? gold : null, same, tc.rules ? JONAS_RULES[tc.rules] : null);
     if (o.problems.length) s.a.notes.unshift(...o.problems.slice(0, 4).map((p) => `generator: ${p.split('\n')[0]}`));
     rows.push(s);
   }

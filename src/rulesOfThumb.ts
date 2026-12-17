@@ -339,18 +339,7 @@ export async function findStockfishRules(
     .sort((a, b) => b.weight - a.weight)
     .slice(0, opts.maxTriggers);
 
-  // Whether `key` ("from+to") is at most `margin` worse than Stockfish's best.
-  async function aboutBest(st: GameState, key: string, promotion?: string): Promise<boolean> {
-    const top = await engineLinesFor(engine, st);
-    if (!top) return false;
-    const best = Math.max(...top.map((l) => forYou(l.cp)));
-    const hit = top.find((l) => `${l.from}${l.to}` === key);
-    if (hit) return forYou(hit.cp) >= best - opts.margin;
-    if (top.length < 3 || Math.min(...top.map((l) => forYou(l.cp))) < best - opts.margin) return false;
-    const one = await engineLinesFor(engine, st, [`${key}${promotion ? promotion.toLowerCase() : ''}`]);
-    const got = one?.find((l) => `${l.from}${l.to}` === key);
-    return !!got && forYou(got.cp) >= best - opts.margin;
-  }
+  const aboutBest = (st: GameState, key: string, promotion?: string) => isAboutBest(engine, st, key, promotion, forYou, opts.margin);
   // The value of a move for you, from the top lines or one search.
   async function valueOf(st: GameState, key: string, promotion?: string): Promise<number | null> {
     const top = await engineLinesFor(engine, st);
@@ -564,6 +553,206 @@ export async function findStockfishRules(
     }
   }
   return rules;
+}
+
+// Whether `key` ("from+to") is at most `margin` worse than Stockfish's best.
+async function isAboutBest(engine: EngineLines, st: GameState, key: string, promotion: string | undefined, forYou: (cp: number) => number, margin: number): Promise<boolean> {
+  const top = await engineLinesFor(engine, st);
+  if (!top) return false;
+  const best = Math.max(...top.map((l) => forYou(l.cp)));
+  const hit = top.find((l) => `${l.from}${l.to}` === key);
+  if (hit) return forYou(hit.cp) >= best - margin;
+  if (top.length < 3 || Math.min(...top.map((l) => forYou(l.cp))) < best - margin) return false;
+  const one = await engineLinesFor(engine, st, [`${key}${promotion ? promotion.toLowerCase() : ''}`]);
+  const got = one?.find((l) => `${l.from}${l.to}` === key);
+  return !!got && forYou(got.cp) >= best - margin;
+}
+
+// Rules of thumb along the opening's own lines (Jonas, 2026-12-17: "!e5 =>
+// Qe7, and when exf6 becomes a threat Nd5, and when it is attacked again
+// Ba6"): a step of the scanned tree, the opponent's move !X and your move Y
+// right after it, is a rule when
+// 1. the position after !X comes up in at least `minWeight` of all games,
+//    with at least `minGames` games;
+// 2. most players play Y there (at least `minShare` of the games) and
+//    Stockfish has it about its best (at most `margin` worse);
+// 3. it is an answer to !X: after the opponent's other moves at that point
+//    (its `others` most played with at least `minGames` games each, where Y
+//    can be played; together at least `minGames` games) Y is played at least
+//    `minGap` less often and at most half as often (`minLift`);
+// 4. it is no recapture on the square !X took on and nothing obvious (a
+//    free piece: planGenerator.ts `obviousAnswer`).
+// The same pair in several lines (!Bd3 => d5 after ...bxc6 with or without
+// Nc3 Bb4) is one rule, on the board of its most played position. The
+// counterexample: of the other moves compared, the most played one after
+// which Y is played at most half as often and something else is the most
+// played move.
+export interface LineRuleOptions {
+  minWeight: number;
+  minGames: number;
+  minShare: number;
+  others: number;
+  minGap: number;
+  minLift: number;
+  margin: number; // centipawns
+  max: number;
+}
+
+export const DEFAULT_LINE_RULE_OPTIONS: LineRuleOptions = { minWeight: 0.02, minGames: 30, minShare: 0.5, others: 5, minGap: 0.3, minLift: 2, margin: 10, max: 8 };
+
+export interface LineRule extends RuleOfThumb {
+  line: true;
+  played: number; // share of the games with the answer at the board's position
+  otherShare: number; // share of the answer after the opponent's other moves there
+  othersNamed: { san: string; share: number }[]; // those moves with the answer's share there
+  alsoAfter: MapMove[][]; // the other lines with this pair, up to the trigger (5.Nc3 Bb4 6.Nxc6 bxc6 7.Bd3)
+  contrast?: { san: string; instead: string; insteadShare: number; answerShare: number };
+}
+
+export async function findLineRules(
+  root: MapNode,
+  yourColor: 'w' | 'b',
+  fetcher: (fen: string) => Promise<ExplorerResult>,
+  engine: EngineLines,
+  opts: LineRuleOptions = DEFAULT_LINE_RULE_OPTIONS,
+  cancelled?: () => boolean
+): Promise<LineRule[]> {
+  const forYou = (cp: number) => (yourColor === 'w' ? cp : -cp);
+  const read = async (fen: string): Promise<ExplorerResult | null> => {
+    try {
+      return await fetcher(fen);
+    } catch {
+      return null;
+    }
+  };
+  const canPlay = (st: GameState, from: string, to: string, piece: string | undefined) => !!piece && st.pieces[from] === piece && legalMovesFrom(st, from).includes(to);
+  const item = (move: MapMove, own: boolean, before: GameState, after: GameState): SeqLike => ({ occ: { ...move, key: `${move.from}${move.to}`, idx: 0 }, own, before, after }) as SeqLike;
+  type Cand = Omit<LineRule, 'alsoAfter' | 'weight'> & { weight: number; key: string; also: MapMove[][] };
+  const found = new Map<string, Cand>();
+  const steps: { node: MapNode; trig: MapMove; after: MapNode; ans: MapMove }[] = [];
+  const walk = (n: MapNode) => {
+    if (!n.mine && n.games >= opts.minGames)
+      for (const c of n.children) {
+        const a = c.node.children[0];
+        if (a && c.node.weight >= opts.minWeight) steps.push({ node: n, trig: c.move, after: c.node, ans: a.move });
+      }
+    n.children.forEach((c) => walk(c.node));
+  };
+  walk(root);
+  steps.sort((a, b) => b.after.weight - a.after.weight);
+  for (const s of steps) {
+    if (cancelled?.()) return [];
+    const { node, trig, ans } = s;
+    const after = s.after.state;
+    const piece = after.pieces[ans.from];
+    const key = `${node.state.pieces[trig.from]}${trig.from}${trig.to}>${piece}${ans.from}${ans.to}`;
+    const ansKey = `${ans.from}${ans.to}`;
+    const had = found.get(key);
+    if (had) {
+      had.weight += s.after.weight;
+      had.also.push(s.after.path);
+      continue;
+    }
+    // 4. No recapture, nothing obvious.
+    const took = node.state.pieces[trig.to];
+    if (took?.[0] === yourColor && ans.to === trig.to) continue;
+    let next;
+    try {
+      next = makeMove(after, ans.from, ans.to, ans.promotion).next;
+    } catch {
+      continue;
+    }
+    if (obviousAnswer(item(trig, false, node.state, after), item(ans, true, after, next), yourColor)) continue;
+    // 2. Most players play it.
+    const resHere = await read(fenOf(after));
+    const totalHere = gamesIn(resHere);
+    const gHere = gamesWith(resHere, after, ansKey);
+    if (totalHere < opts.minGames || gHere < opts.minShare * totalHere) continue;
+    const played = gHere / totalHere;
+    // 3. An answer to this move.
+    const resNode = await read(fenOf(node.state));
+    let og = 0;
+    let ot = 0;
+    const named: { san: string; share: number; games: number; top?: { san: string; share: number } }[] = [];
+    for (const m of (resNode?.moves ?? []).filter((x) => x.games >= opts.minGames).slice(0, opts.others + 1)) {
+      const mv = moveForSan(node.state, m.san);
+      if (!mv || (mv.from === trig.from && mv.to === trig.to)) continue;
+      let st2: GameState;
+      try {
+        st2 = makeMove(node.state, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        continue;
+      }
+      if (!canPlay(st2, ans.from, ans.to, piece)) continue;
+      const res2 = await read(fenOf(st2));
+      const t2 = gamesIn(res2);
+      if (!res2 || t2 === 0) continue;
+      const g2 = gamesWith(res2, st2, ansKey);
+      og += g2;
+      ot += t2;
+      const topMove = res2.moves[0];
+      named.push({ san: m.san, share: g2 / t2, games: m.games, ...(topMove ? { top: { san: topMove.san, share: topMove.games / t2 } } : {}) });
+    }
+    if (ot < opts.minGames) continue;
+    const otherShare = og / ot;
+    if (played - otherShare < opts.minGap || (otherShare > 0 && played / otherShare < opts.minLift)) continue;
+    // 2. Stockfish agrees.
+    if (!(await isAboutBest(engine, after, ansKey, ans.promotion, forYou, opts.margin))) continue;
+    // The counterexample: a quiet move (taking or giving check says little)
+    // after which most players play something else, the most played first.
+    const answerSan = (san: string) => san.replace(/[+#]$/, '');
+    const quiet = (san: string) => !/[x+#]/.test(san);
+    const c = named
+      .filter((x) => x.share <= played / 2 && x.top && answerSan(x.top.san) !== answerSan(ans.san))
+      .sort((a, b) => Number(quiet(b.san)) - Number(quiet(a.san)) || Number((b.top?.share ?? 0) >= 0.4) - Number((a.top?.share ?? 0) >= 0.4) || b.games - a.games)[0];
+    found.set(key, {
+      line: true,
+      key,
+      trigger: trig,
+      answer: { ...ans, ply: trig.ply + 1 },
+      path: [...node.path, trig],
+      after,
+      reason: threatReason(item(trig, false, node.state, after), yourColor) ?? '',
+      weight: s.after.weight,
+      answerShare: played,
+      games: gHere,
+      positions: 1,
+      played,
+      otherShare,
+      othersNamed: named.slice(0, 3).map((x) => ({ san: x.san, share: x.share })),
+      also: [],
+      ...(c && c.top ? { contrast: { san: c.san, instead: c.top.san, insteadShare: c.top.share, answerShare: c.share } } : {})
+    });
+  }
+  return [...found.values()]
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, opts.max)
+    .map(({ key: _k, also, ...r }) => ({ ...r, positions: 1 + also.length, alsoAfter: also }));
+}
+
+// The board text of a rule along a line; `startPly` = the moves before the
+// opening's start (for the move numbers).
+export function lineRuleText(r: LineRule, source: string, startPly: number): string {
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const numbered = (path: MapMove[]) =>
+    path
+      .map((m, i) => {
+        const ply = startPly + i;
+        const n = Math.floor(ply / 2) + 1;
+        return ply % 2 === 0 ? `${n}.${m.san}` : i === 0 ? `${n}...${m.san}` : m.san;
+      })
+      .join(' ');
+  return [
+    `If !${r.trigger.san} => ${r.answer.san}`,
+    `After !${r.trigger.san} most players play ${r.answer.san} (${pct(r.played)}); after the opponent's other moves here ${pct(r.otherShare)}${
+      r.othersNamed.length ? ` (${r.othersNamed.map((o) => `!${o.san} ${pct(o.share)}`).join(', ')})` : ''
+    }.`,
+    r.alsoAfter.length ? `The same after ${r.alsoAfter.slice(0, 2).map(numbered).join(' and after ')}.` : '',
+    `Stockfish has ${r.answer.san} about its best here.`,
+    `Source: ${source} and Stockfish`
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 // All games in an explorer answer.

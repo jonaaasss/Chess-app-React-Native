@@ -205,3 +205,120 @@ export function planArrowMoves(start: GameState, arrows: Arrow[], you: Side): Pl
 export function ideasLine(ideas: string[]): string {
   return ideas.length ? `Ideas: ${ideas.slice(0, 6).join('; ')}.` : '';
 }
+
+// Threats by a short count (for the "why" of rules of thumb, design 5): a
+// capture `side` can play that wins at least a pawn's worth once you take
+// back the most you can right after it (a piece you take on a square `side`
+// still guards costs you the piece you take with). Only legal captures, so
+// a pinned pawn threatens nothing: after !e5 Qe7 the pawn on e5 can't take
+// on f6, after !Qe2 it can.
+export interface CaptureThreat {
+  from: string;
+  to: string;
+  san: string; // "exf6"
+  target: string; // the kind taken: "N"
+  gain: number;
+  reply?: string; // your best capture right after it ("Bxe2"), when it wins something
+}
+
+const captureMove = (st: GameState, from: string, to: string) => {
+  const p = st.pieces[from];
+  const last = p?.[0] === 'w' ? '8' : '1';
+  return makeMove(st, from, to, p?.[1] === 'P' && to[1] === last ? 'Q' : undefined);
+};
+
+// The best capture `side` (to move in `st`) has, by the same short count.
+function bestCapture(st: GameState, side: Side): { gain: number; san: string } | null {
+  let best: { gain: number; san: string } | null = null;
+  for (const [from, p] of Object.entries(st.pieces)) {
+    if (!p || p[0] !== side) continue;
+    for (const to of movesFrom(st, from)) {
+      const victim = st.pieces[to];
+      if (!victim || victim[0] === side || victim[1] === 'K') continue;
+      let r;
+      try {
+        r = captureMove(st, from, to);
+      } catch {
+        continue;
+      }
+      const gain = VALUE[victim[1]] - (isSquareAttacked(r.next.pieces, to, other(side)) ? VALUE[p[1]] : 0);
+      if (!best || gain > best.gain) best = { gain, san: r.san };
+    }
+  }
+  return best;
+}
+
+export function captureThreats(st: GameState, side: Side): CaptureThreat[] {
+  const s0: GameState = { ...st, turn: side };
+  const out: CaptureThreat[] = [];
+  for (const [from, p] of Object.entries(s0.pieces)) {
+    if (!p || p[0] !== side) continue;
+    for (const to of movesFrom(s0, from)) {
+      const victim = s0.pieces[to];
+      if (!victim || victim[0] === side || victim[1] === 'K') continue;
+      let r;
+      try {
+        r = captureMove(s0, from, to);
+      } catch {
+        continue;
+      }
+      const back = bestCapture(r.next, other(side));
+      const gain = VALUE[victim[1]] - Math.max(0, back?.gain ?? 0);
+      if (gain >= 1) out.push({ from, to, san: r.san.replace(/[+#]$/, ''), target: victim[1], gain, ...(back && back.gain > 0 ? { reply: back.san } : {}) });
+    }
+  }
+  return out.sort((a, b) => b.gain - a.gain);
+}
+
+// What the opponent's `move` threatens that it didn't before: captures on a
+// square nothing threatened (!Qe2 unpins e5: exf6; !Qe4 takes the queen
+// off e2, so cxd5 no longer runs into Bxe2). None after a check (you answer
+// the check first).
+export function threatsMade(before: GameState, move: PlainMove, mover: Side): CaptureThreat[] {
+  const s0: GameState = { ...before, turn: mover };
+  let r;
+  try {
+    r = makeMove(s0, move.from, move.to, move.promotion);
+  } catch {
+    return [];
+  }
+  if (r.isCheck) return [];
+  const old = new Set(captureThreats(s0, mover).map((t) => t.to));
+  return captureThreats({ ...r.next, turn: mover, enPassant: null }, mover).filter((t) => !old.has(t.to));
+}
+
+// How your `answer` meets the threat `t` (the opponent to move after it):
+// "Nd5 moves the knight away", "Qe7 pins the pawn on e5, so exf6 is not
+// possible", "after Ba6, cxd5 runs into Bxe2", "Qe7 defends the knight";
+// null when the threat stays.
+export function threatAnswer(afterTrigger: GameState, answer: PlainMove, t: CaptureThreat, you: Side): string | null {
+  let r;
+  try {
+    r = makeMove({ ...afterTrigger, turn: you }, answer.from, answer.to, answer.promotion);
+  } catch {
+    return null;
+  }
+  const san = r.san;
+  if (answer.from === t.to) return `${san} moves the ${NAME[t.target]} away`;
+  if (answer.to === t.from) return `${san} takes the ${NAME[afterTrigger.pieces[t.from]?.[1] ?? 'P']} first`;
+  const mover = other(you);
+  const st = r.next;
+  if (!movesFrom(st, t.from).includes(t.to)) {
+    const piece = st.pieces[t.from];
+    const king = findKing(st.pieces, mover);
+    const without = { ...st.pieces };
+    delete without[t.from];
+    const pinned = !!king && isSquareAttacked(without, king, you) && !isSquareAttacked(st.pieces, king, you);
+    return pinned && piece ? `${san} pins the ${NAME[piece[1]]} on ${t.from}, so ${t.san} is not possible` : `${san} stops ${t.san}`;
+  }
+  if (captureThreats(st, mover).some((x) => x.from === t.from && x.to === t.to)) return null;
+  let r2;
+  try {
+    r2 = captureMove(st, t.from, t.to);
+  } catch {
+    return `${san} stops ${t.san}`;
+  }
+  const back = bestCapture(r2.next, you);
+  if (back && back.gain >= VALUE[t.target]) return `after ${san}, ${t.san} runs into ${back.san.replace(/[+#]$/, '')}`;
+  return `${san} defends the ${NAME[t.target]} on ${t.to}`;
+}
