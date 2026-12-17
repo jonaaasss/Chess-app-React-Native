@@ -5,7 +5,7 @@
 import { faceBaseState, sansForBoardMoves } from './chessEngine';
 import { faceAnnotations, toFen } from './chess';
 import { getCards, getOpenings, getRepertoire } from './storage';
-import type { Arrow, Circle, MoveNode } from './types';
+import type { Arrow, BoardRule, Circle, MoveNode, PieceRoute } from './types';
 
 // Each arrow with its notes (and, for Summary arrows, the linked card's name).
 function arrowsText(arrows: Arrow[], cardNames?: Map<string, string>): string {
@@ -24,6 +24,21 @@ function arrowsText(arrows: Arrow[], cardNames?: Map<string, string>): string {
       return `${a.from}->${a.to} (${a.color})${extra.length ? ` {${extra.join(' | ')}}` : ''}`;
     })
     .join(', ');
+}
+
+// Design 5: a board's rule of thumb and where each piece goes.
+function ruleLine(r: BoardRule): string {
+  const head = r.kind === 'exception' ? 'exception' : r.kind === 'recapture' ? 'taking back' : `step ${r.n ?? ''}`.trim();
+  const parts = [`${head}: If !${r.trigger} => ${r.answer}`];
+  if (r.when) parts.push(`when ${r.when}`);
+  if (r.why) parts.push(r.why);
+  if (r.share) parts.push(r.share);
+  if (r.marks?.length) parts.push(`marks ${r.marks.map((m) => `${m.kind} ${m.from}${m.to ? `-${m.to}` : ''}${m.label ? ` "${m.label}"` : ''}`).join(', ')}`);
+  if (r.contrast) parts.push(`counterexample after ${r.contrast.moves}: !${r.contrast.trigger} => ${r.contrast.instead} (${r.contrast.text})`);
+  return parts.join(' · ');
+}
+function routesLine(p: PieceRoute): string {
+  return `${p.square}: ${p.routes.map((r) => `${r.san} (${r.when}${r.share ? `, ${r.share}` : ''})`).join('; ')}${p.note ? ` — ${p.note}` : ''}`;
 }
 
 function circlesText(circles: Circle[]): string {
@@ -117,6 +132,8 @@ export async function buildRepertoireExportText(repertoireId: string): Promise<s
           lines.push(`Plan arrows: ${arrowsText(back.arrows, cardNames)}`);
           lines.push(`Plan circles: ${circlesText(back.circles)}`);
           lines.push(`Text: ${board.back.text || '(none)'}`);
+          if (board.rule) lines.push(`Rule: ${ruleLine(board.rule)}`);
+          if (board.pieceRoutes?.length) lines.push(`Piece routes: ${board.pieceRoutes.map(routesLine).join(' | ')}`);
         }
       });
     }

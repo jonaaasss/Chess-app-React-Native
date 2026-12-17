@@ -27,7 +27,7 @@ import { MAX_BOARDS, startingPosition } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, Card, Circle, MoveNode, Opening, OpeningStartPosition, PromotionPiece, ReactionBoard } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardRule, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark } from './types';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
 const MAX_CARDS = 60;
@@ -64,6 +64,8 @@ interface ParsedBoard {
   arrows: Arrow[];
   circles: Circle[];
   line: LineMove[]; // Reactions boards only; empty for Plan boards
+  rule?: BoardRule;
+  pieceRoutes?: PieceRoute[];
 }
 interface ParsedCard {
   name: string;
@@ -321,7 +323,105 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
     if (typeof v.line !== 'string') return fail(`${where}: a Reactions board needs a "line" like "d4 exd4 cxd4".`);
     line = parseLine(v.line, final, where);
   }
-  return { history, final, text: optStr(v.text, `${where} text`) ?? '', arrows, circles, line };
+  if (mode === 'reactions' && (v.rule !== undefined || v.pieceRoutes !== undefined)) return fail(`${where}: "rule" and "pieceRoutes" are for Plan and Summary boards.`);
+  const rule = v.rule === undefined ? undefined : parseRule(v.rule, `${where}, rule`, final, arrows);
+  const pieceRoutes = v.pieceRoutes === undefined ? undefined : parsePieceRoutes(v.pieceRoutes, `${where}, pieceRoutes`, final);
+  return { history, final, text: optStr(v.text, `${where} text`) ?? '', arrows, circles, line, ...(rule ? { rule } : {}), ...(pieceRoutes ? { pieceRoutes } : {}) };
+}
+
+// A move of `state` by its SAN, or an error naming where.
+function moveOn(state: GameState, san: unknown, where: string): { from: string; to: string; san: string; next: GameState } {
+  if (typeof san !== 'string' || !san.trim()) return fail(`${where} must be a move like "Bb4".`);
+  const found = resolveSan(state, san.trim());
+  if (!found) return fail(`${where}: "${san}" is not legal there.`);
+  const r = makeMove(state, found.from, found.to, found.promotion);
+  return { from: found.from, to: found.to, san: r.san, next: r.next };
+}
+function square(v: unknown, where: string): string {
+  if (typeof v !== 'string' || !SQUARE.test(v)) return fail(`${where} must be a square like "e4".`);
+  return v;
+}
+
+// "rule": { kind, n, trigger, answer, when, why, share, marks, contrast }:
+// the board is the position before the opponent's move `trigger`, and the
+// board's arrows hold that move and your `answer` (see types.ts BoardRule).
+function parseRule(v: unknown, where: string, final: GameState, arrows: Arrow[]): BoardRule {
+  if (!isRecord(v)) return fail(`${where} must be an object.`);
+  const kind = v.kind ?? 'step';
+  if (kind !== 'step' && kind !== 'exception' && kind !== 'recapture') return fail(`${where}: "kind" must be "step", "exception" or "recapture".`);
+  let n: number | undefined;
+  if (v.n !== undefined) {
+    if (typeof v.n !== 'number' || !Number.isInteger(v.n) || v.n < 1 || v.n > 99) return fail(`${where}: "n" must be a whole number from 1.`);
+    n = v.n;
+  }
+  const trig = moveOn(final, v.trigger, `${where} "trigger"`);
+  const ans = moveOn(trig.next, v.answer, `${where} "answer"`);
+  const has = (m: { from: string; to: string }) => arrows.some((a) => a.from === m.from && a.to === m.to);
+  if (!has(trig)) return fail(`${where}: the board needs an arrow for the opponent's move ${trig.san} (${trig.from}-${trig.to}).`);
+  if (!has(ans)) return fail(`${where}: the board needs an arrow for your answer ${ans.san} (${ans.from}-${ans.to}).`);
+  const marksRaw = v.marks === undefined ? [] : v.marks;
+  if (!Array.isArray(marksRaw) || marksRaw.length > 6) return fail(`${where}: "marks" must be a list of at most 6.`);
+  const marks = marksRaw.map((m: unknown, i: number): RuleMark => {
+    const w = `${where}, mark ${i + 1}`;
+    if (!isRecord(m)) return fail(`${w} must be an object.`);
+    if (m.kind !== 'pin' && m.kind !== 'threat' && m.kind !== 'ring') return fail(`${w}: "kind" must be "pin", "threat" or "ring".`);
+    const from = square(m.from, `${w} "from"`);
+    const to = m.kind === 'ring' ? undefined : square(m.to, `${w} "to"`);
+    const label = optStr(m.label, `${w} "label"`)?.trim();
+    return { kind: m.kind, from, ...(to ? { to } : {}), ...(label ? { label } : {}) };
+  });
+  let contrast: BoardRule['contrast'];
+  if (v.contrast !== undefined) {
+    const c = v.contrast;
+    const w = `${where}, contrast`;
+    if (!isRecord(c) || typeof c.moves !== 'string') return fail(`${w} needs "moves" (where it starts, like "e4 e5 Nf3").`);
+    const { final: cf } = playMoves(c.moves, w);
+    const ct = moveOn(cf, c.trigger, `${w} "trigger"`);
+    const ci = moveOn(ct.next, c.instead, `${w} "instead"`);
+    const text = optStr(c.text, `${w} "text"`)?.trim() ?? '';
+    contrast = { moves: c.moves.trim(), trigger: ct.san, instead: ci.san, text };
+  }
+  const opt = (k: 'when' | 'why' | 'share') => optStr(v[k], `${where} "${k}"`)?.trim() || undefined;
+  const when = opt('when');
+  const why = opt('why');
+  const share = opt('share');
+  return {
+    kind,
+    ...(n !== undefined ? { n } : {}),
+    trigger: trig.san,
+    answer: ans.san,
+    ...(when ? { when } : {}),
+    ...(why ? { why } : {}),
+    ...(share ? { share } : {}),
+    ...(marks.length ? { marks } : {}),
+    ...(contrast ? { contrast } : {})
+  };
+}
+
+// "pieceRoutes": [{ square, routes: [{ to, san, when, label, share }], note }]
+function parsePieceRoutes(v: unknown, where: string, final: GameState): PieceRoute[] {
+  if (!Array.isArray(v) || v.length > 16) return fail(`${where} must be a list of at most 16.`);
+  return v.map((p: unknown, i: number): PieceRoute => {
+    const w = `${where} ${i + 1}`;
+    if (!isRecord(p)) return fail(`${w} must be an object.`);
+    const sq = square(p.square, `${w} "square"`);
+    if (!final.pieces[sq]) return fail(`${w}: there is no piece on ${sq}.`);
+    if (!Array.isArray(p.routes) || p.routes.length === 0 || p.routes.length > 6) return fail(`${w}: "routes" must be a list of 1 to 6.`);
+    const routes = p.routes.map((r: unknown, k: number) => {
+      const rw = `${w}, route ${k + 1}`;
+      if (!isRecord(r)) return fail(`${rw} must be an object.`);
+      const to = square(r.to, `${rw} "to"`);
+      const san = optStr(r.san, `${rw} "san"`)?.trim();
+      if (!san) return fail(`${rw} needs "san" (the move, like "Bb4").`);
+      const when = optStr(r.when, `${rw} "when"`)?.trim() ?? '';
+      const label = optStr(r.label, `${rw} "label"`)?.trim();
+      const share = optStr(r.share, `${rw} "share"`)?.trim();
+      const color = r.color === undefined ? undefined : parseColor(r.color, `${rw} "color"`);
+      return { to, san, when, ...(label ? { label } : {}), ...(share ? { share } : {}), ...(color ? { color } : {}) };
+    });
+    const note = optStr(p.note, `${w} "note"`)?.trim();
+    return { square: sq, routes, ...(note ? { note } : {}) };
+  });
 }
 
 export function parseOpeningImport(raw: string): ParseResult {
@@ -458,7 +558,9 @@ function buildBoard(order: number, pb: ParsedBoard): ReactionBoard {
     setupMoves: [],
     recording: [],
     front: faceFor(false),
-    back: faceFor(true)
+    back: faceFor(true),
+    ...(pb.rule ? { rule: JSON.parse(JSON.stringify(pb.rule)) as BoardRule } : {}),
+    ...(pb.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(pb.pieceRoutes)) as PieceRoute[] } : {})
   };
 }
 
@@ -470,8 +572,16 @@ export function makeReactionsBoard(order: number, history: BoardMove[], start: G
 
 // A Plan board for the position reached by `history` (from the standard
 // start), with these arrows and text — also used by the Opening map.
-export function makePlanBoard(order: number, history: BoardMove[], final: GameState, text: string, arrows: Arrow[], circles: Circle[] = []): ReactionBoard {
-  return buildBoard(order, { history, final, text, arrows, circles, line: [] });
+export function makePlanBoard(
+  order: number,
+  history: BoardMove[],
+  final: GameState,
+  text: string,
+  arrows: Arrow[],
+  circles: Circle[] = [],
+  extra: { rule?: BoardRule; pieceRoutes?: PieceRoute[] } = {}
+): ReactionBoard {
+  return buildBoard(order, { history, final, text, arrows, circles, line: [], ...extra });
 }
 
 function buildMoveNode(m: LineMove): MoveNode {

@@ -25,6 +25,7 @@ import { faceBaseState, legalMovesFrom, makeMove, isPromotionMove, sansForBoardM
 import type { Arrow, ArrowColor, BoardFace, BoardMove, CardMode, Circle, MoveNode, PieceCode, PromotionPiece, ReactionBoard, ShieldMark } from '../types';
 import { chooseRecapture, findTensions, shieldFor, shieldKey } from '../shields';
 import { ShieldBadges, type ShownShield } from '../components/ShieldBadges';
+import { PieceRoutesLayer, routeBadgeCenter, routeBadgeSize, RuleBox, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
 import { isHiddenLinked, linkedArrows, REVEAL_BADGE, revealBadgeCenter, RevealBadges, type RevealTarget } from '../components/RevealBadges';
 import { devMarkCenter, devMarkSize, DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
 import type { DevMark } from '../development';
@@ -843,7 +844,7 @@ function ReactionBoardEditorOverlay({
   const markEngineRef = useRef(engine);
   markEngineRef.current = engine;
   const markEngine = useMemo(() => cloudThenPhone(() => (markEngineRef.current.ready ? markEngineRef.current.analyzeOnce : null)), []);
-  const devMarks = useDevelopmentMarks(engineState, yourColor, !guided, markEngine);
+  const allDevMarks = useDevelopmentMarks(engineState, yourColor, !guided, markEngine);
   function handleDevMark(mark: DevMark) {
     openDevelopmentText(mark);
   }
@@ -851,12 +852,18 @@ function ReactionBoardEditorOverlay({
   // marks), for the board's touch handling (see hitsArrowNoteBadge). Kept
   // fresh every render.
   const badgeHitRef = useRef<{ x: number; y: number; r: number }[]>([]);
+  // A rule of thumb and where each piece goes (design 5, BoardRules.tsx):
+  // shown on the board's own position only. A piece with routes shows those,
+  // not its development pie.
+  const showRoutes = isPlan && atHead && !guided && (board.pieceRoutes?.length ?? 0) > 0;
+  const devMarks = showRoutes ? allDevMarks.filter((m) => !board.pieceRoutes!.some((pr) => pr.square === m.square && engineState.pieces[pr.square])) : allDevMarks;
   {
     const cell = BOARD_SIZE / 8;
     const shield = Math.max(18, Math.round(cell * 0.52));
     badgeHitRef.current = [
       ...revealTargets.map((t) => ({ ...revealBadgeCenter(t.to, BOARD_SIZE, flipped), r: REVEAL_BADGE / 2 })),
       ...devMarks.map((m) => ({ ...devMarkCenter(m.square, BOARD_SIZE, flipped), r: devMarkSize(BOARD_SIZE) / 2 })),
+      ...(showRoutes ? (board.pieceRoutes ?? []).filter((pr) => engineState.pieces[pr.square]).map((pr) => ({ ...routeBadgeCenter(pr.square, BOARD_SIZE, flipped), r: routeBadgeSize(BOARD_SIZE) / 2 })) : []),
       ...shownShields.map((sh) => {
         const raw = squareIndex(sh.square);
         return { x: (flipIndex(raw.file, flipped) + 1) * cell - shield / 2, y: (flipIndex(raw.rank, flipped) + 1) * cell - shield / 2, r: shield / 2 };
@@ -2074,6 +2081,16 @@ function ReactionBoardEditorOverlay({
               <DevelopmentMarks marks={devMarks} size={BOARD_SIZE} flipped={flipped} onPress={handleDevMark} />
             </View>
           )}
+          {isPlan && atHead && board.rule?.marks && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <RuleMarksSvg marks={board.rule.marks} size={BOARD_SIZE} flipped={flipped} />
+            </View>
+          )}
+          {showRoutes && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+              <PieceRoutesLayer routes={board.pieceRoutes!} pieces={engineState.pieces} size={BOARD_SIZE} flipped={flipped} onOpen={(pr) => openPieceRoutes(pr, engineState.pieces[pr.square])} />
+            </View>
+          )}
           {revealTargets.length > 0 && (
             <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
               <RevealBadges targets={revealTargets} size={BOARD_SIZE} flipped={flipped} onToggle={toggleReveal} />
@@ -2082,6 +2099,10 @@ function ReactionBoardEditorOverlay({
         </View>
         {!hideEngine && <EngineEvalBar lines={panelLines} stale={engineStale} flipped={flipped} height={BOARD_SIZE} />}
         </View>
+
+        {isPlan && board.rule && !guided && (
+          <RuleBox rule={board.rule} done color={ruleColorOf(board, faceAnnotations(board.back).arrows, yourColor)} onContrast={() => openRuleContrast(board.rule!, flipped, boardStyle)} />
+        )}
 
         {/* How the saved position comes up from the opening's start (MovesReplay.tsx). */}
         {!guided && <MovesReplayButton board={initial} mode={mode} openingId={openingId} flipped={flipped} boardStyle={boardStyle} />}

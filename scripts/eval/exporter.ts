@@ -46,7 +46,9 @@ export function toImportJson(o: GenOpening): string {
           text: b.text,
           ...(c.mode === 'reactions' ? { line: b.line ?? '' } : {}),
           arrows: b.arrows.map(exportArrow),
-          circles: b.circles.map(exportCircle)
+          circles: b.circles.map(exportCircle),
+          ...(b.rule ? { rule: b.rule } : {}),
+          ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {})
         }))
       }))
     },

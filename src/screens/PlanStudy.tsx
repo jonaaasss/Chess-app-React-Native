@@ -23,6 +23,7 @@ import { ARROW_COLOR_NAMES, ARROW_COLOR_ORDER, arrowColors, BASE_ARROW_COLORS, b
 import { ShieldBadges } from '../components/ShieldBadges';
 import { linkedArrows, RevealBadges, type RevealTarget } from '../components/RevealBadges';
 import { DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
+import { PieceRoutesLayer, RuleBox, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
 import { shieldsOn } from '../shields';
 import { BoardCoords, CirclesSvg, PieceGlyph, NumberedArrowsSvg, NumberedArrowBadges, arrowIsOpponent, effectiveArrowColor, isOpponentArrow, numberBadgeCenter, opponentTint, parallelOffsets, separateBadgeCenters, type NumberedArrow, type Point } from '../components/ChessBoard';
 import { PIECE_ANIM_DURATION_MS } from '../components/PieceAnimation';
@@ -258,12 +259,16 @@ export function PlanStudy({
     return { finalAnnotations: { arrows: colored.filter((x) => !isLinked(x)), circles: a.circles }, linked: links };
   }, [board, yourColor]);
   const [openReactions, setOpenReactions] = useState<Set<string>>(() => new Set());
+  // A Summary board's ghost pieces (where each piece goes, `pieceRoutes`).
+  const [routesShown, setRoutesShown] = useState(true);
   // Where your undeveloped knights and bishops go (src/development.ts).
   const devState = useMemo(
     () => (board ? { pieces: board.back.pieces, turn: board.back.turn, castling: board.back.castling, enPassant: board.back.enPassant } : null),
     [board]
   );
-  const devMarks = useDevelopmentMarks(devState, yourColor, !guideTargets);
+  const allDevMarks = useDevelopmentMarks(devState, yourColor, !guideTargets);
+  // A piece with routes of its own (design 5) shows those, not its pie.
+  const devMarks = board.pieceRoutes?.length ? allDevMarks.filter((m) => !board.pieceRoutes!.some((pr) => pr.square === m.square)) : allDevMarks;
   function toggleReactions(key: string) {
     setOpenReactions((prev) => {
       const next = new Set(prev);
@@ -833,23 +838,30 @@ export function PlanStudy({
         : "Draw the plan's arrows";
   const statusColor = activeThreat ? (wrongArrow ? colors.danger : arrowColors[THREAT_COLOR[activeThreat.kind]]) : boardDone ? colors.primary : wrongArrow ? colors.danger : activeGroup ? arrowColors[activeGroup.color] : colors.textSecondary;
 
+  const description = (
+    <CollapsibleDescription
+      text={textEdits[board.id] ?? board.back.text}
+      onEdit={
+        onCardSaved
+          ? async () => {
+              const current = textEdits[board.id] ?? board.back.text;
+              const text = await textDialog('Description', current, { moves: true });
+              if (text === null || text === current) return;
+              setTextEdits((m) => ({ ...m, [board.id]: text }));
+              const saved = await saveStudyBoard(card.id, { ...board, back: { ...board.back, text } });
+              if (saved) onCardSaved(saved);
+            }
+          : undefined
+      }
+    />
+  );
+
   return (
     <View ref={containerRef} collapsable={false} style={{ alignItems: 'center', gap: 10 }}>
-      <CollapsibleDescription
-        text={textEdits[board.id] ?? board.back.text}
-        onEdit={
-          onCardSaved
-            ? async () => {
-                const current = textEdits[board.id] ?? board.back.text;
-                const text = await textDialog('Description', current, { moves: true });
-                if (text === null || text === current) return;
-                setTextEdits((m) => ({ ...m, [board.id]: text }));
-                const saved = await saveStudyBoard(card.id, { ...board, back: { ...board.back, text } });
-                if (saved) onCardSaved(saved);
-              }
-            : undefined
-        }
-      />
+      {/* A rule board's question is its rule box: its description comes
+          under the board once you found the answer (no spoiler, the board
+          stays high on the screen). */}
+      {!board.rule && description}
       {noArrows ? (
         <View style={styles.warning}>
           <Text style={styles.warningTitle}>
@@ -869,6 +881,17 @@ export function PlanStudy({
           {boards.length > 1 ? `Board ${boardIdx + 1} / ${boards.length} — ` : ''}
           {statusText}
         </Text>
+      )}
+
+      {board.rule && (
+        // A rule of thumb (src/components/BoardRules.tsx): the opponent's move
+        // and the condition first, the answer and why once you found it.
+        <RuleBox
+          rule={board.rule}
+          done={boardDone}
+          color={ruleColorOf(board, finalAnnotations.arrows, yourColor)}
+          onContrast={() => openRuleContrast(board.rule!, flipped, boardStyle)}
+        />
       )}
 
       {board && !guideTargets && (
@@ -906,6 +929,7 @@ export function PlanStudy({
             <NumberedArrowsSvg arrows={numberedArrows} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} />
             <NumberedArrowBadges arrows={numberedArrows} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} centers={numberCenters} />
             {visibleCircles.length > 0 && <CirclesSvg circles={visibleCircles} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} />}
+            {boardDone && board.rule?.marks && <RuleMarksSvg marks={board.rule.marks} size={BOARD_SIZE} flipped={flipped} />}
           </View>
           {!guideTargets && (
             // Who takes back on your attacked pieces (src/shields.ts).
@@ -939,6 +963,19 @@ export function PlanStudy({
             <DevelopmentMarks marks={devMarks} size={BOARD_SIZE} flipped={flipped} onPress={openDevelopmentText} hitSlop={3} />
           </View>
         )}
+        {!guideTargets && board.pieceRoutes && board.pieceRoutes.length > 0 && (
+          // Where each piece goes: ghosts, and a badge on the piece that opens its list.
+          <View style={[StyleSheet.absoluteFill, { width: BOARD_SIZE, height: BOARD_SIZE }]} pointerEvents="box-none">
+            <PieceRoutesLayer
+              routes={board.pieceRoutes}
+              pieces={board.back.pieces}
+              size={BOARD_SIZE}
+              flipped={flipped}
+              ghosts={routesShown}
+              onOpen={(pr) => openPieceRoutes(pr, board.back.pieces[pr.square])}
+            />
+          </View>
+        )}
         {revealTargets.length > 0 && (
           // Above the board, so a tap reaches the badge and not the drawing.
           <View style={[StyleSheet.absoluteFill, { width: BOARD_SIZE, height: BOARD_SIZE }]} pointerEvents="box-none">
@@ -959,6 +996,15 @@ export function PlanStudy({
           />
         </View>
       )}
+
+      {!guideTargets && board.pieceRoutes && board.pieceRoutes.length > 0 && (
+        <View style={styles.onlyRow}>
+          <Text style={styles.onlyLabel}>Where each piece goes</Text>
+          <Switch value={routesShown} onValueChange={setRoutesShown} trackColor={{ false: colors.control, true: colors.primary }} thumbColor={colors.textPrimary} />
+        </View>
+      )}
+
+      {board.rule && boardDone && description}
 
       {preview && !noArrows && !pendingNote && (
         <View style={styles.navRow}>

@@ -202,6 +202,57 @@ export interface ReactionBoard {
   // Stockfish's choices and yours are stored; with a single recapture the
   // shield needs nothing stored. Optional: older boards have none.
   shields?: Record<string, ShieldMark[]>;
+  // Rules of thumb (Jonas, 2026-12-17, "Summary design 5"): this board is one
+  // rule "If !X => Y" — the position before the opponent's move, with that
+  // move and your answer as arrows — and its words (src/boardRules.ts).
+  // Optional: older boards have none.
+  rule?: BoardRule;
+  // Summary boards: per piece of yours where it goes and when (ghost pieces
+  // on the board; tap the piece's badge for the list). Optional.
+  pieceRoutes?: PieceRoute[];
+}
+
+// One rule of thumb on a board. `kind`: 'step' = part of the usual order
+// (numbered `n`), 'exception' = instead of the usual order, 'recapture' =
+// which piece or pawn takes back.
+export interface BoardRule {
+  kind: 'step' | 'exception' | 'recapture';
+  n?: number;
+  trigger: string; // the opponent's move (SAN), e.g. "Nc3"
+  answer: string; // your move (SAN), e.g. "Bb4"
+  when?: string; // the condition in words, shown before you answer ("while e4 still stands")
+  why?: string; // why the answer, shown once you found it ("pins the knight that defends e4")
+  share?: string; // how often players choose it ("75% of the players; Nd5 15%")
+  marks?: RuleMark[]; // drawn once you found the answer
+  contrast?: RuleContrast; // where the condition doesn't hold
+}
+
+// A pin (a line from the pinning piece to the piece behind), a threat (a
+// dotted arrow: what the move attacks or threatens) or a ring around a square.
+export interface RuleMark {
+  kind: 'pin' | 'threat' | 'ring';
+  from: string;
+  to?: string; // pin and threat
+  label?: string;
+}
+
+// The counterexample: another position (SAN from the standard start, before
+// the opponent's move), the opponent's move there and what players play
+// instead of the rule's answer, with the explanation.
+export interface RuleContrast {
+  moves: string;
+  trigger: string;
+  instead: string;
+  text: string;
+}
+
+// Where one of your pieces (or pawns) goes from `square`, and when.
+export interface PieceRoute {
+  square: string;
+  // `label`: the short condition on the board ("!Nc3"); `color`: the family
+  // (the arrow colour of the line it belongs to).
+  routes: { to: string; san: string; when: string; label?: string; share?: string; color?: ArrowColor }[];
+  note?: string; // "Otherwise it stays on d8."
 }
 
 // One shield on a position: the attacked square and the square of your piece

@@ -254,7 +254,9 @@ export function cloneReactionBoard(board: ReactionBoard, id: string): ReactionBo
     recording: board.recording.map(cloneMoveNode),
     front: cloneBoardFace(board.front),
     back: cloneBoardFace(board.back),
-    ...(board.shields ? { shields: Object.fromEntries(Object.entries(board.shields).map(([k, marks]) => [k, marks.map((m) => ({ ...m }))])) } : {})
+    ...(board.shields ? { shields: Object.fromEntries(Object.entries(board.shields).map(([k, marks]) => [k, marks.map((m) => ({ ...m }))])) } : {}),
+    ...(board.rule ? { rule: JSON.parse(JSON.stringify(board.rule)) } : {}),
+    ...(board.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(board.pieceRoutes)) } : {})
   };
 }
 
