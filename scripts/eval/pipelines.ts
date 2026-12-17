@@ -61,7 +61,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
     fastRevision: true,
     boards: c.boards.map((b) =>
       b.kind === 'plan'
-        ? { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: b.arrows.map(linkify), circles: b.circles }
+        ? { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: b.arrows.map(linkify), circles: b.circles, ...(b.rule ? { rule: b.rule } : {}), ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}) }
         : { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: [], circles: [], line: lineMovesText(b.line) }
     )
   }));

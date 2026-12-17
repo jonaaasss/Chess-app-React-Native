@@ -27,8 +27,11 @@ import type { EngineEval } from './ownMove';
 import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas } from './moveIdeas';
 import { DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findRulesOfThumb, findStockfishRules, stockfishRuleText } from './rulesOfThumb';
 import type { EngineLines } from './planMaker';
-import type { Arrow, ArrowColor, Circle } from './types';
+import type { Arrow, ArrowColor, BoardRule, Circle, PieceRoute, RuleMark } from './types';
 import { toFen } from './chess';
+import { findPieceRoutes, type RouteFamily } from './pieceRoutes';
+import { moveForSan } from './lichessExplorer';
+import type { RuleOfThumb, StockfishRule } from './rulesOfThumb';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
 const DARK: Record<string, ArrowColor> = { green: 'darkGreen', orange: 'darkOrange', red: 'darkRed', blue: 'darkBlue' };
@@ -38,7 +41,7 @@ const MAX_REACTIONS = 6;
 const NEXT_SHARE = 0.5;
 
 export type BoardSpec =
-  | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[] }
+  | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[] }
   | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[] };
 
 export type CardKind = 'summary' | 'line' | 'rules' | 'firstMove' | 'reaction';
@@ -294,6 +297,9 @@ export async function buildOpening(args: {
   for (const p of drawnRoot) [p.trigger, ...drawable(p.answers)].forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: p.color }));
   // Each group's pair: the opponent's move and your answer in one dark tint.
   const usedFamilies = new Set(drawnRoot.map((p) => COLORS.findIndex((c) => DARK[c] === p.color)));
+  // The opponent choices on the Summary with their dark tint: where your
+  // pieces go is told by them (design 5, pieceRoutes.ts).
+  const routeFamilies: RouteFamily[] = drawnRoot.map((p) => ({ moves: [p.trigger], color: p.color }));
   // A numbered move after a group's answer says "and then you play this":
   // only where it is your next move in at least half of the games after the
   // previous arrow, the opponent's replies in between weighted by their games
@@ -334,6 +340,7 @@ export async function buildOpening(args: {
     for (let k = 0; k < COLORS.length && usedFamilies.has(fam); k++) fam = (fam + 1) % COLORS.length;
     usedFamilies.add(fam);
     const dark = DARK[COLORS[fam]];
+    routeFamilies.push({ moves: d.moves, color: dark });
     d.moves.filter((m, j) => oppStartsRight(m, d.moves.slice(0, j))).forEach((m, j) => summaryArrows.push({ from: m.from, to: m.to, color: dark, ...(d.link && j === 0 ? { notes: { linkCardId: d.link } } : {}) }));
     answersOf(d).forEach((m) => summaryArrows.push({ from: m.from, to: m.to, color: dark }));
   }
@@ -355,11 +362,15 @@ export async function buildOpening(args: {
   // (Qd1 from an empty g4 in the Maróczy's 8.Qxg4 Nxd4 9.Qd1 is not one).
   const keyReactions = [...groupReactions, ...drawnRoot.map((p) => `!${p.trigger.san} => ${drawable(p.answers).map((a) => a.san).join(' / ')}`), ...exceptions];
 
+  // Where each of your pieces goes from the Summary's position (design 5).
+  const pieceRoutes = findPieceRoutes(result.root, yourColor, routeFamilies);
+
   // Rules of thumb → their own card, all of them: with Stockfish an answer
   // about its best wherever the opponent's move comes; without it the answer
   // most players choose wherever it comes (rulesOfThumb.ts).
   interface RuleBoard extends Reaction {
     text: string;
+    src?: StockfishRule | RuleOfThumb;
   }
   let ruleBoards: RuleBoard[] = [];
   if (engineLines) {
@@ -378,7 +389,7 @@ export async function buildOpening(args: {
     };
     groups.forEach(({ split }, i) => forcing[i] && addShown(split.at.state, lines[i]));
     const found = await findStockfishRules(result.root, yourColor, fetcher, engineLines, DEFAULT_STOCKFISH_RULE_OPTIONS, (t) => onProgress?.(`Rules of thumb: ${t}`), cancelled, (fen) => shownAnswers.get(fen));
-    ruleBoards = found.map((r) => ({ trigger: r.trigger, answer: r.answer, path: r.path, after: r.after, share: r.weight, fullPath: r.path, text: stockfishRuleText(r, source) }));
+    ruleBoards = found.map((r) => ({ trigger: r.trigger, answer: r.answer, path: r.path, after: r.after, share: r.weight, fullPath: r.path, text: stockfishRuleText(r, source), src: r }));
   } else {
     onProgress?.('Rules of thumb: reading the explorer…');
     const found = await findRulesOfThumb(result.root, yourColor, fetcher, DEFAULT_RULE_OPTIONS, cancelled);
@@ -389,6 +400,7 @@ export async function buildOpening(args: {
       after: r.after,
       share: r.weight,
       fullPath: r.path,
+      src: r,
       text: [
         `If !${r.trigger.san} => ${r.answer.san}`,
         `!${r.trigger.san} ${r.reason}. ${r.answer.san} is played in ${Math.round(r.answerShare * 100)}% of ${r.games} games (${r.positions} position${r.positions === 1 ? '' : 's'}).`,
@@ -436,10 +448,83 @@ export async function buildOpening(args: {
       circles: []
     };
   };
+  // A rule board as design 5 (BoardRules.tsx): what kind of rule, why (what
+  // the opponent's move does, what your answer does), how often it is
+  // played, marks for a pin or a threat, and a counterexample: the
+  // opponent's other move after which the answer is not about Stockfish's
+  // best, with what players play there instead.
+  const oppSide = yourColor === 'w' ? 'b' : 'w';
+  const sqIn = (text: string | null | undefined, verb: string) => text?.match(new RegExp(`${verb} the \\w+ on ([a-h][1-8])`))?.[1];
+  const ruleOf = async (r: Reaction, src: StockfishRule | RuleOfThumb, before: GameState): Promise<BoardRule | null> => {
+    const trigIdea = moveIdea({ ...before, turn: oppSide }, r.trigger, oppSide);
+    const ansIdea = moveIdea(r.after, r.answer, yourColor);
+    const strip = (t: string | null) => t?.replace(/^\S+\s/, '');
+    const parts = [trigIdea ? `!${r.trigger.san} ${strip(trigIdea)}` : src.reason ? `!${r.trigger.san} ${src.reason}` : '', ansIdea ? `${r.answer.san} ${strip(ansIdea)}` : ''].filter(Boolean);
+    const why = parts.length ? `${parts.join('; ')}.` : undefined;
+    const marks: RuleMark[] = [];
+    const hit = sqIn(trigIdea, 'attacks');
+    if (hit) marks.push({ kind: 'threat', from: r.trigger.to, to: hit, label: 'threat' });
+    const trigPin = sqIn(trigIdea, 'pins');
+    if (trigPin) marks.push({ kind: 'pin', from: r.trigger.to, to: trigPin, label: 'pin' });
+    const ansPin = sqIn(ansIdea, 'pins');
+    if (ansPin) marks.push({ kind: 'pin', from: r.answer.to, to: ansPin, label: 'pin' });
+    // Taking back on the square just taken; an exception when the piece goes
+    // where the Summary's routes never send it.
+    const takesYours = before.pieces[r.trigger.to]?.[0] === yourColor;
+    const routes = pieceRoutes.find((p) => p.square === r.answer.from && at.state.pieces[p.square] === before.pieces[r.answer.from]);
+    const kind: BoardRule['kind'] = takesYours && r.answer.to === r.trigger.to ? 'recapture' : routes && !routes.routes.some((x) => x.to === r.answer.to) ? 'exception' : 'step';
+    const sf = 'checked' in src ? src : undefined;
+    const share = sf ? `Played in ${Math.round(sf.played * 100)}% of the games there` : `Played in ${Math.round((src as RuleOfThumb).answerShare * 100)}% of the games there`;
+    let contrast: BoardRule['contrast'];
+    if (sf?.notAfter) {
+      const mv = moveForSan(before, sf.notAfter);
+      try {
+        if (mv) {
+          const next = makeMove(before, mv.from, mv.to, mv.promotion).next;
+          const res = await fetcher(toFen(next.pieces, next.turn, next.castling, next.enPassant));
+          const answerSan = r.answer.san.replace(/[+#]$/, '');
+          const other = res.moves.find((x) => x.san.replace(/[+#]$/, '') !== answerSan && moveForSan(next, x.san));
+          const total = res.moves.reduce((t, x) => t + x.games, 0);
+          if (other && total > 0) {
+            contrast = {
+              moves: [...setup, ...r.fullPath.slice(0, -1)].map((m) => m.san).join(' '),
+              trigger: sf.notAfter,
+              instead: other.san,
+              text: `After !${sf.notAfter} instead, ${r.answer.san} is not about Stockfish's best; most players play ${other.san} there (${Math.round((other.games / total) * 100)}%).`
+            };
+          }
+        }
+      } catch {
+        contrast = undefined;
+      }
+    }
+    return {
+      kind,
+      trigger: r.trigger.san,
+      answer: r.answer.san,
+      ...(sf?.condition ? { when: sf.condition } : {}),
+      ...(why ? { why: why.charAt(0) === '!' ? why : why.charAt(0).toUpperCase() + why.slice(1) } : {}),
+      share,
+      ...(marks.length ? { marks: marks.slice(0, 3) } : {}),
+      ...(contrast ? { contrast } : {})
+    };
+  };
   const threatsFrom: { r: Reaction; cardId: string; boardId: string; rule?: boolean }[] = [];
   if (ruleBoards.length > 0) {
     const cardId = newId();
+    // In the order they come in the game, so the steps are numbered that way.
+    ruleBoards.sort((a, b) => a.fullPath.length - b.fullPath.length);
     const boards = ruleBoards.map((r) => boardOf(r, r.text));
+    onProgress?.('Rules of thumb: their reasons and counterexamples…');
+    let step = 0;
+    for (const [k, r] of ruleBoards.entries()) {
+      const b = boards[k];
+      if (b.kind !== 'plan' || b.arrows.length !== 2 || !r.src) continue;
+      const rule = await ruleOf(r, r.src, b.final);
+      if (!rule) continue;
+      if (rule.kind === 'step') rule.n = ++step;
+      boards[k] = { ...b, rule };
+    }
     cards.push({ id: cardId, kind: 'rules', name: 'Rules of thumb', info: ruleBoards.map((r) => `!${r.trigger.san} => ${r.answer.san}`).join(', '), boards });
     ruleBoards.forEach((r, k) => threatsFrom.push({ r, cardId, boardId: boards[k].id, rule: true }));
   }
@@ -527,7 +612,7 @@ export async function buildOpening(args: {
     kind: 'summary',
     name: 'Summary',
     info: ['Your plan', groups.length ? `${groups.length} opponent choices` : '', letters ? `${letters} threats` : ''].filter(Boolean).join(', '),
-    boards: [{ id: newId(), kind: 'plan', path: at.path, final: at.state, text: summaryText, arrows: summaryArrows, circles: [] }]
+    boards: [{ id: newId(), kind: 'plan', path: at.path, final: at.state, text: summaryText, arrows: summaryArrows, circles: [], ...(pieceRoutes.length ? { pieceRoutes } : {}) }]
   });
   cards.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 

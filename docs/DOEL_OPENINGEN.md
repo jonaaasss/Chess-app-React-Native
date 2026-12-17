@@ -125,6 +125,7 @@ Each card is judged on a page with yes/no buttons; criterion J = share of "yes".
 | 31 | Jonas's second Scotch feedback (2026-12-12). New criteria b13 (a numbered dark follow-up on the Summary is your next move in ≥ 50% of the games), b14 (a hidden reaction is right on its board: answer within 0.1 pawn of the best, plan move ≥ 0.3 pawn worse) and b15 (a rule is THE move); round 30 rescored with them: 0.952 → 0.934 (b13 = b14 = 0 on the Scotch). Then the generator: Summary follow-ups only from 50% (`followUps`), hidden reactions only from lines where the plan move can still be played and only when Stockfish agrees (`reactionCheck`), rules only when the answer is the most played move or ≥ 0.3 pawn better | b13, b14, b15 | 0.934 | 0.947 | yes: the Scotch has no numbered d5, no !Ba3 => f6, !Nc3 => Be6 or !b3 => Bb7, no !Qf3 => Re8; but the Italian lost all its rules (d 0.50 → 0.37: !Bg5 => h6 next to d6 is only 0.2 pawn better) |
 | 32 | A rule's answer also counts as THE move when players choose it at least half as often as the most played move (`closeSecond`, b15 the same; "Players choose between d6 (38%) and h6 (35%) here."), and a rule the Summary already shows as a pair from the same position is left out (the Scotch's !Nc3 => Bb4) | d (0.37), b15 | 0.947 | 0.950 | yes: Italian d 0.43 (!Bg5 => h6 back), b15 = 1 everywhere; Scotch 4...Nf6 0.975 |
 | 33 | Measurement fix in b13 (2026-12-17, found with the Summary-board previews for the Scotch): a numbered move that is both your next move after the previous arrow (≥ 50%) and also played right after the opponent's move (6.e5 Nd5) now counts as a follow-up, so the next arrow is judged after it; before, the chain stopped and Ba6, g6, Bg7 and O-O were judged in the wrong position (0%). Tools: `scripts/eval/summarydata.ts` (the Scotch tree for the previews), `scripts/eval/summaryviews.ts` (scores a Summary design by putting its boards into a generated opening) | b13 | 0.950 | 0.950 | yes: r32 rescored, a, b, c, d, e and g identical for all 11 openings; only Summary designs with long dark chains are affected |
+| 34 | Design 5 (Jonas, 2026-12-17: "Ontwerp 5 bouwen"): the Summary board gets `pieceRoutes` (`src/pieceRoutes.ts`: from the scan's start every line is followed and per piece its first move counts, weighted by the games; per destination its share of the piece's lines (from 10%, at most 4), the opponent move that tells it apart (in ≥ 60% of these lines and ≥ 0.3 less in the piece's other lines: !e5 for ...Qe7, !Nc3 for ...Bb4), else the move right before it, plus what the move does; the colour of the Summary's family; pawns only when they move in ≥ 30% of their lines) and every Rules of thumb board a `rule` (steps numbered in the order they come, an exception when the answer sends a piece where its routes never go, taking back when it takes back on the square just taken; why from `moveIdeas`; pin/threat marks from those ideas; a counterexample from the rule's `notAfter` with what players play there instead) | a (the import checks both), new count of design-5 parts (below) | 0.950 | 0.950 | yes: a–g identical for all 11 openings and repeatable (r33 against a second run r33b); every Opening map opening gets routes (5–9 pieces, all with a move or castling as condition except one Scotch route) and every rule board a `rule` with why (Maróczy 2 of 3) and a counterexample (Maróczy 2 of 3) |
 
 ## Result after Phase 2
 
@@ -197,6 +198,23 @@ Delivered to Jonas as a copy page (PGN for a Lichess study, import text for the 
 What changed on the cards: the Summary has no light arrows (Black's next move depends on White's: ...bxc6 or ...Bb4), only dark green !Nxc6, bxc6 1, d5 2 and dark orange !Nc3, Bb4 1, d5 2, each linked to its Specific line, and no threat (!Nd2 threatens nothing). Rules of thumb, 8 boards, each the position before White's move with that move and the answer in dark green and "where the answer comes at that point, it comes right after !X in N% of the games": !Nc3 => Bb4 (99%), !Bg5 => Qb4+ (57%), !Qf3 => Re8 (59%), !Nd2 => Bc5 (7 times as often as after White's other moves), !h3 => c5 (60%), !Bf4 => Bd6 (73%), !Nf3 => Qb4+ (97%), !Bd2 => O-O (98%). Key plans and the Specific lines are unchanged: 5 cards, 14 boards, 17 PGN chapters. In the app the board editor now shows the link icon on an arrow's note badge, and every board in the editor and in Study has "Moves from the start".
 
 Known gaps: b1 as before (O-O red on Key plans board 2, green on board 3); g: after 7.Qe2 Nd5 8.h4 a5 9.c4 (5%) players choose Ba6 (70%) or Nb6 (25%), the opening says nothing.
+
+### Design 5 (2026-12-17, run `r33`)
+
+Same scores as `r32` (a–g unchanged; the new fields pass the app's own import check). New on the cards: the Summary shows where each of your pieces goes, from the scan (`pieceRoutes`): ...Bb4 after !Nc3 (pins the knight on c3, 44% of the bishop's lines), ...Bg7 after !c4 (29%), ...Be7 after !exd5 (14%); ...Qe7 after !e5 (66%); ...Nd5 after !Qe2 (64%); ...Ba6 after !Qe2 and !c4 (60%); ...O-O (54%); bxc6 after !Nxc6 (100%), d5 after !Bd3 (68%), g6 after !Qe2 and !b3 (53%). The three Rules of thumb boards ask the rule first and then show why and a counterexample: !Nd2 => Bc5 is an exception (the f8-bishop's routes are b4, g7 and e7; after !e5 instead most players play Qe7, 82%), !Bg5 => Qb4+ (step 1, the threat on the queen marked), !Bd2 => O-O (step 2).
+
+Count of the design-5 parts in `r33` (`pieces` = pieces with routes):
+
+| Opening | pieces | routes | with a move as condition | rule boards | with why | with marks | with counterexample |
+|---|---|---|---|---|---|---|---|
+| Italian (Black), Map + plans | 9 | 14 | 14 | 4 | 4 | 2 | 4 |
+| Scotch (Black), Map + plans | 8 | 9 | 8 | 5 | 5 | 3 | 5 |
+| Scotch 4...Nf6 (Black), Map + plans | 8 | 10 | 10 | 3 | 3 | 1 | 3 |
+| Maróczy (White), Map + plans | 5 | 7 | 7 | 3 | 2 | 1 | 2 |
+
+Known gaps: the rule finder itself is unchanged, so the hand-checked rules of the design-5 preview (!Qe2 => Nd5, !c4 => Ba6, !Qf2 => Nb6, the dxc6 exception) appear as routes on the Summary, not as rule boards; a rule's "why" is sometimes only "develops the bishop".
+
+Delivered: the same copy page, version 4: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
 ### Update after Jonas's second feedback (2026-12-12, run `r32`)
 
