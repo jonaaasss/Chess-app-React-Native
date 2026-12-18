@@ -19,11 +19,15 @@ import { fetchExplorer, getExplorerDb, getLichessToken, onExplorerDbChange } fro
 import { alertDialog } from '../overlay';
 import { cloudThenPhone, type EngineLines } from '../planMaker';
 
-export function openDevelopmentText(mark: DevMark): void {
+// `after`: the moves the marks were worked out after, when that is not the
+// position on the board (a rule board in Study: "!e5 Qe7").
+export function openDevelopmentText(mark: DevMark, after?: string): void {
+  const from = after ? `the position after ${after}` : 'this position';
+  const head = after ? `After ${after}:\n\n` : '';
   void alertDialog(
     mark.kick
-      ? `${kickText(mark)}\n\nFrom the Lichess explorer's lines from this position and Stockfish.`
-      : `${developmentText(mark)}\n\nFrom the Lichess explorer's lines from this position.`
+      ? `${head}${kickText(mark)}\n\nFrom the Lichess explorer's lines from ${from} and Stockfish.`
+      : `${head}${developmentText(mark)}\n\nFrom the Lichess explorer's lines from ${from}.`
   );
 }
 

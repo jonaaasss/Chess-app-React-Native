@@ -25,6 +25,8 @@ import { linkedArrows, RevealBadges, type RevealTarget } from '../components/Rev
 import { DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
 import { PieceRoutesLayer, RuleBox, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
 import { shieldsOn } from '../shields';
+import { makeMove, type GameState } from '../chessEngine';
+import { moveForSan } from '../lichessExplorer';
 import { BoardCoords, CirclesSvg, PieceGlyph, NumberedArrowsSvg, NumberedArrowBadges, arrowIsOpponent, effectiveArrowColor, isOpponentArrow, numberBadgeCenter, opponentTint, parallelOffsets, separateBadgeCenters, type NumberedArrow, type Point } from '../components/ChessBoard';
 import { PIECE_ANIM_DURATION_MS } from '../components/PieceAnimation';
 import type { GuideTargets } from '../components/GuideCoach';
@@ -262,10 +264,35 @@ export function PlanStudy({
   // A Summary board's ghost pieces (where each piece goes, `pieceRoutes`).
   const [routesShown, setRoutesShown] = useState(true);
   // Where your undeveloped knights and bishops go (src/development.ts).
+  // On a rule board they follow the rule: worked out after the opponent's
+  // move and your answer (!e5 Qe7) and shown once the board is done (Jonas,
+  // 2026-12-18: from the position before !e5 the pie mixed every opponent
+  // move, Bg7 after !e5 and Bc5 after !Nd2). None when the rule's moves
+  // can't be played on the board.
+  const ruleAfter = useMemo((): GameState | null => {
+    if (!board?.rule) return null;
+    let st: GameState = { pieces: board.back.pieces, turn: board.back.turn, castling: board.back.castling, enPassant: board.back.enPassant };
+    for (const san of [board.rule.trigger, board.rule.answer]) {
+      const mv = moveForSan(st, san);
+      if (!mv) return null;
+      try {
+        st = makeMove(st, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        return null;
+      }
+    }
+    return st;
+  }, [board]);
   const devState = useMemo(
-    () => (board ? { pieces: board.back.pieces, turn: board.back.turn, castling: board.back.castling, enPassant: board.back.enPassant } : null),
-    [board]
+    () =>
+      board?.rule
+        ? ruleAfter
+        : board
+        ? { pieces: board.back.pieces, turn: board.back.turn, castling: board.back.castling, enPassant: board.back.enPassant }
+        : null,
+    [board, ruleAfter]
   );
+  const devAfter = board?.rule ? `!${board.rule.trigger} ${board.rule.answer}` : undefined;
   const allDevMarks = useDevelopmentMarks(devState, yourColor, !guideTargets);
   // A piece with routes of its own (design 5) shows those, not its pie.
   const devMarks = board.pieceRoutes?.length ? allDevMarks.filter((m) => !board.pieceRoutes!.some((pr) => pr.square === m.square)) : allDevMarks;
@@ -957,10 +984,10 @@ export function PlanStudy({
             positions={linkNotePositions}
           />
         )}
-        {devMarks.length > 0 && (
+        {devMarks.length > 0 && (!board.rule || boardDone) && (
           // Above the board, so a tap reaches the mark and not the drawing.
           <View style={[StyleSheet.absoluteFill, { width: BOARD_SIZE, height: BOARD_SIZE }]} pointerEvents="box-none">
-            <DevelopmentMarks marks={devMarks} size={BOARD_SIZE} flipped={flipped} onPress={openDevelopmentText} hitSlop={3} />
+            <DevelopmentMarks marks={devMarks} size={BOARD_SIZE} flipped={flipped} onPress={(m) => openDevelopmentText(m, devAfter)} hitSlop={3} />
           </View>
         )}
         {!guideTargets && board.pieceRoutes && board.pieceRoutes.length > 0 && (
