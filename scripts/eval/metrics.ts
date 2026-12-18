@@ -850,7 +850,12 @@ function jonasRulesFound(o: GenOpening, rules: JonasRule[], notes: string[]): nu
   const texts = o.cards.flatMap((c) => c.boards.flatMap((b) => [b.text, b.rule?.why ?? '', b.rule?.contrast?.text ?? '']));
   const pairs = pairsOf(o, false);
   const ruleBoards = o.cards.filter((c) => /^Rules of thumb/i.test(c.name)).flatMap((c) => c.boards.filter((b) => b.rule));
-  const routes = o.cards.find((c) => /^Summary/i.test(c.name))?.boards[0]?.pieceRoutes ?? [];
+  const summaryBoard = o.cards.find((c) => /^Summary/i.test(c.name))?.boards[0];
+  // Where a piece goes: the ghost pieces (design 5), or the sheet's "Per piece" (design B2).
+  const routes = [
+    ...(summaryBoard?.pieceRoutes ?? []).map((p) => ({ square: p.square, to: p.routes.map((x) => x.to) })),
+    ...(summaryBoard?.sheet?.pieces ?? []).map((p) => ({ square: p.square, to: p.moves.map((x) => x.to) }))
+  ];
   const ok = rules.filter((r) => {
     if (r.pair) {
       const [t, a] = r.pair.map(normSan);
@@ -858,7 +863,7 @@ function jonasRulesFound(o: GenOpening, rules: JonasRule[], notes: string[]): nu
       if (r.on === 'rule') return !!onRule && (!r.why || r.why.test(onRule.rule!.why ?? ''));
       return !!onRule || pairs.has(`${t}>${a}`);
     }
-    if (r.route) return routes.some((p) => p.square === r.route![0] && p.routes.some((x) => x.to === r.route![1]));
+    if (r.route) return routes.some((p) => p.square === r.route![0] && p.to.includes(r.route![1]));
     if (r.text) return texts.some((t) => r.text!.test(t));
     return false;
   });

@@ -5,6 +5,7 @@
 import { faceBaseState, sansForBoardMoves } from './chessEngine';
 import { faceAnnotations, toFen } from './chess';
 import { getCards, getOpenings, getRepertoire } from './storage';
+import { sheetLines } from './sheetText';
 import type { Arrow, BoardRule, Circle, MoveNode, PieceRoute } from './types';
 
 // Each arrow with its notes (and, for Summary arrows, the linked card's name).
@@ -134,6 +135,7 @@ export async function buildRepertoireExportText(repertoireId: string): Promise<s
           lines.push(`Text: ${board.back.text || '(none)'}`);
           if (board.rule) lines.push(`Rule: ${ruleLine(board.rule)}`);
           if (board.pieceRoutes?.length) lines.push(`Piece routes: ${board.pieceRoutes.map(routesLine).join(' | ')}`);
+          if (board.sheet) lines.push(...sheetLines(board.sheet, rep.group === 'black' ? 'b' : 'w'));
         }
       });
     }

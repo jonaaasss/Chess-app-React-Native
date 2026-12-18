@@ -31,6 +31,29 @@ Read this before creating, importing or reviewing opening cards. The app checks 
   - `contrast` (optional, a counterexample): `{ "moves": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nxc6 Qf6", "trigger": "Qd2", "instead": "dxc6", "text": "When the queens can't trade, dxc6 is fine: …" }`. `moves` from the standard start, then the opponent's `trigger` and what players play `instead`; a "Counterexample" button opens it on a small board.
   - `"pieceRoutes"` (mostly on a Summary board): where each of your pieces goes, `[{ "square": "f8", "routes": [{ "to": "b4", "san": "Bb4", "label": "!Nc3", "when": "after !Nc3 while e4 stands (pins the defender of e4)", "share": "75%", "color": "darkGreen" }], "note": "Otherwise it stays." }]`. At most 16 pieces and 6 routes each; a piece must stand on `square` in the board's position. `label` is the short chip under the ghost piece (keep it under 9 characters), `color` the dark tint of the family the route belongs to (default `darkBlue`). Pawn routes are listed in the piece's window only (no ghost). In Study and the board editor a badge on the piece opens the list; "Where each piece goes" switches the ghosts off.
 
+- **Summary sheet** (design B2, only on the Summary card's board): `"sheet"` holds the Summary as a sheet of rules of thumb, shown in Study instead of drawing the arrows (only to read, never scored). Every path is SAN from the board's own position (the opening's start), as text (`"Nxc6 bxc6 e5"`) or a list; each move must be legal, and each `answer` legal right after its path.
+  ```json
+  "sheet": {
+    "families": [
+      { "title": "Mieses Variation", "label": "!Nxc6 !e5", "share": 0.41, "path": "Nxc6 bxc6 e5",
+        "steps": [
+          { "kind": "if", "answer": "bxc6", "triggers": [{ "san": "Nxc6", "share": 1 }], "path": "Nxc6", "why": "bxc6 takes back.", "recapture": true,
+            "note": "bxc6, not dxc6 (3% of the players): after dxc6, !Qxd8+ trades the queens and only your king can take back, so you can no longer castle." },
+          { "kind": "then", "answer": "g6", "triggers": [{ "san": "b3", "share": 0.4 }, { "san": "Nd2", "share": 0.3 }], "path": "Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3", "why": "Makes room for the bishop on g7." }
+        ],
+        "exceptions": [
+          { "at": 2, "trigger": "Qf2", "answer": "Nb6", "share": 0.2, "path": "…", "why": "!Qf2 threatens cxd5; Nb6 moves the knight away." },
+          { "at": 2, "trigger": "h4", "answer": "a5", "rejoins": true, "share": 0.13, "path": "…" }
+        ] }
+    ],
+    "pieces": [ { "square": "f6", "moves": [ { "san": "Nd5", "to": "d5", "families": [0], "step": 3, "cond": "If !Qe2" } ] } ]
+  }
+  ```
+  - A family: `title` (its chip, e.g. the last part of Lichess's name, else the opponent's move "5.Nc3"), `label` (the opponent's choices that make it), `share` (0–1 of all games), `path` (to the family's position), 1–12 `steps` and 0–8 `exceptions`. At most 8 families.
+  - A step (numbered in the order given): `kind` `"if"` = your answer to the opponent's move just before it (its `triggers` must name that move; shown "If !e5") or `"then"` = your next move whatever comes (`triggers` = the opponent's usual moves before it, at most 6; shown "Then (usually after !b3, !Nd2)"); `answer`; `path` = the most played line to the position before your move; optional `why`, `recapture` and `note` (the taking-back note, shown with a shield).
+  - An exception: `at` = the step it replaces (1 = the first step), `trigger` (and `triggers` when the same answer follows several moves), optional `context` (an earlier move that makes the difference: `"!h3"`, `"!Ng4 Qxg4"`), `rejoins` (an extra move, then the same order), `anyTime` (the same answer at two or more steps), `answer`, `share` (0–1 of the family's games), `path`, `why`.
+  - `pieces` (at most 16, for "Per piece"): `square` = where the piece stands on the board's position; `moves` (1–12): `san`, `to`, `families` (indexes into `families`, from 0), `step`, `exception`, `cond` (`"If !e5"`, `"then"`, `"first"`).
+
 ## Opening summary syntax (`opening.summary`)
 
 - Tables use pipes. The header row starts with `#`. Put a blank line between tables. A new line inside a cell is `\n` (in JSON: `\\n`).

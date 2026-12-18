@@ -256,7 +256,8 @@ export function cloneReactionBoard(board: ReactionBoard, id: string): ReactionBo
     back: cloneBoardFace(board.back),
     ...(board.shields ? { shields: Object.fromEntries(Object.entries(board.shields).map(([k, marks]) => [k, marks.map((m) => ({ ...m }))])) } : {}),
     ...(board.rule ? { rule: JSON.parse(JSON.stringify(board.rule)) } : {}),
-    ...(board.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(board.pieceRoutes)) } : {})
+    ...(board.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(board.pieceRoutes)) } : {}),
+    ...(board.sheet ? { sheet: JSON.parse(JSON.stringify(board.sheet)) } : {})
   };
 }
 
@@ -320,6 +321,34 @@ export function toFen(
   let castlingField = `${castling.wK ? 'K' : ''}${castling.wQ ? 'Q' : ''}${castling.bK ? 'k' : ''}${castling.bQ ? 'q' : ''}`;
   if (!castlingField) castlingField = '-';
   return `${rows.join('/')} ${turn} ${castlingField} ${enPassant ?? '-'} 0 1`;
+}
+
+// The other way round (the Summary sheet stores its start as a FEN); null
+// for text that isn't a position.
+export function fromFen(fen: string): { pieces: Partial<Record<string, PieceCode>>; turn: 'w' | 'b'; castling: CastlingRights; enPassant: string | null } | null {
+  const [placement, turn, castlingField = '-', ep = '-'] = fen.trim().split(/\s+/);
+  const rows = placement?.split('/') ?? [];
+  if (rows.length !== 8 || (turn !== 'w' && turn !== 'b')) return null;
+  const pieces: Partial<Record<string, PieceCode>> = {};
+  for (let r = 0; r < 8; r++) {
+    let file = 0;
+    for (const ch of rows[r]) {
+      if (/[1-8]/.test(ch)) file += Number(ch);
+      else {
+        const kind = ch.toUpperCase();
+        if (!'KQRBNP'.includes(kind) || file > 7) return null;
+        pieces[`${FILES[file]}${8 - r}`] = `${ch === kind ? 'w' : 'b'}${kind}` as PieceCode;
+        file += 1;
+      }
+    }
+    if (file !== 8) return null;
+  }
+  return {
+    pieces,
+    turn,
+    castling: { wK: castlingField.includes('K'), wQ: castlingField.includes('Q'), bK: castlingField.includes('k'), bQ: castlingField.includes('q') },
+    enPassant: /^[a-h][36]$/.test(ep) ? ep : null
+  };
 }
 
 // squareIndex/squareFromIndex stay in White's canonical orientation (used

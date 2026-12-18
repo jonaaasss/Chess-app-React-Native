@@ -5,7 +5,7 @@
 import { startingPosition } from '../../src/chess';
 import { createGameState, makeMove, type GameState } from '../../src/chessEngine';
 import type { LineMove } from '../../src/importOpening';
-import type { Arrow, BoardRule, Circle, PieceRoute } from '../../src/types';
+import type { Arrow, BoardRule, BoardSheet, Circle, PieceRoute } from '../../src/types';
 
 export type GenArrow = Arrow & { link?: string; linkBoard?: number };
 
@@ -17,6 +17,7 @@ export interface GenBoard {
   line?: string; // Reactions boards: the recorded line, PGN-style with (variations)
   rule?: BoardRule; // design 5: the board is one rule of thumb
   pieceRoutes?: PieceRoute[]; // design 5: where each piece goes
+  sheet?: BoardSheet; // design B2: the Summary as a sheet of rules of thumb
 }
 
 export interface GenCard {

@@ -68,7 +68,7 @@ export interface MapOptions {
   gambitShare?: number; // a gambit is followed (and can be a group) from this share
 }
 
-export const DEFAULT_MAP_OPTIONS: MapOptions = { depth: 6, lookahead: 3, minShare: 0.15, minGames: 30, maxRequests: 260, gambitShare: 0.1 };
+export const DEFAULT_MAP_OPTIONS: MapOptions = { depth: 7, lookahead: 3, minShare: 0.15, minGames: 30, maxRequests: 260, gambitShare: 0.1 };
 
 // A gambit: after the opponent's move the piece or pawn it moved can be
 // taken and nothing of the opponent's defends it (4.b4 in the Italian). A

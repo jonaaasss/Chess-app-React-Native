@@ -229,6 +229,7 @@ function CardViewerOverlay({
             boardRef={studyBoardRef}
             viewer
             onCardSaved={setCard}
+            onScrollTop={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
           />
         )}
       </ScrollView>

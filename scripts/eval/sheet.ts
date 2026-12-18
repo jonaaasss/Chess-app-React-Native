@@ -44,7 +44,7 @@ async function main() {
     }
     for (const e of f.exceptions) console.log(`  ! at ${e.at}: If ${e.context ? `${e.context} … ` : ''}${(e.triggers ?? [e.trigger]).map((x) => `!${x}`).join('/')} => ${e.answer.san}${e.rejoins ? ' (then same)' : ''}${e.anyTime ? ' (any time)' : ''} (${Math.round(e.share * 100)}%) | ${e.why ?? ''}`);
   }
-  for (const p of sheet.pieces) console.log(`  ${p.piece}${p.square}: ${p.moves.map((m) => `${m.san}${m.exception ? '*' : ''} [${m.when}]`).join(' | ')}`);
+  for (const p of sheet.pieces) console.log(`  ${p.piece}${p.square}: ${p.moves.map((m) => `${m.san}${m.exception ? '*' : ''} [${m.cond} · ${m.families.map((i) => sheet.families[i].label).join(', ')}]`).join(' | ')}`);
   if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify({ id, title: tc.title, color: tc.color, start: tc.startSans, startPly: start.setupMoves.length, startPieces: start.pieces, sheet }, null, 1));
   snap.save();
   eng.stop();

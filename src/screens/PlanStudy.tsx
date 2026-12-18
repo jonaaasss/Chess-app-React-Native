@@ -33,6 +33,7 @@ import type { GuideTargets } from '../components/GuideCoach';
 import type { CoachEvent } from '../guideContent';
 import { ArrowLinkNoteBadges, hasNoteText, pointOn } from './SummaryBoard';
 import { openCardViewer } from './CardViewerOverlay';
+import { SummarySheetView } from '../components/SummarySheetView';
 
 // Same pace as ReactionStudy's opponent/preview moves, so an arrow appearing
 // here and a piece sliding there feel like the same tempo.
@@ -176,7 +177,8 @@ export function PlanStudy({
   onGuideEvent,
   onCardSaved,
   viewer,
-  onLinkedCardDone
+  onLinkedCardDone,
+  onScrollTop
 }: {
   card: Card;
   yourColor: 'w' | 'b';
@@ -200,6 +202,8 @@ export function PlanStudy({
   viewer?: boolean;
   // A card opened from a link and gone through to its end, whole.
   onLinkedCardDone?: (cardId: string) => void;
+  // Back to the top of the screen (a Summary sheet: after tapping a rule under the board).
+  onScrollTop?: () => void;
 }) {
   // Descriptions edited here, by board id, shown at once.
   const [textEdits, setTextEdits] = useState<Record<string, string>>({});
@@ -293,7 +297,8 @@ export function PlanStudy({
     [board, ruleAfter]
   );
   const devAfter = board?.rule ? `!${board.rule.trigger} ${board.rule.answer}` : undefined;
-  const allDevMarks = useDevelopmentMarks(devState, yourColor, !guideTargets);
+  // A Summary sheet (design B2) shows no board of its own to mark.
+  const allDevMarks = useDevelopmentMarks(devState, yourColor, !guideTargets && !board?.sheet);
   // A piece with routes of its own (design 5) shows those, not its pie.
   const devMarks = board.pieceRoutes?.length ? allDevMarks.filter((m) => !board.pieceRoutes!.some((pr) => pr.square === m.square)) : allDevMarks;
   function toggleReactions(key: string) {
@@ -882,6 +887,32 @@ export function PlanStudy({
       }
     />
   );
+
+  if (board.sheet && !guideTargets) {
+    // The Summary as a sheet of rules of thumb (design B2): to read, never
+    // scored; Continue goes on.
+    const isLast = boardIdx >= boards.length - 1;
+    return (
+      <View ref={containerRef} collapsable={false} style={{ alignItems: 'center', gap: 10 }}>
+        <SummarySheetView
+          key={board.id}
+          sheet={board.sheet}
+          yourColor={yourColor}
+          boardStyle={boardStyle}
+          boardSize={BOARD_SIZE}
+          onScrollTop={onScrollTop}
+          footer={
+            <>
+              {description}
+              <Pressable onPress={() => (isLast ? onResult(true) : continueToNextBoard())} style={styles.continueBtn}>
+                <Text style={styles.continueText}>Continue</Text>
+              </Pressable>
+            </>
+          }
+        />
+      </View>
+    );
+  }
 
   return (
     <View ref={containerRef} collapsable={false} style={{ alignItems: 'center', gap: 10 }}>

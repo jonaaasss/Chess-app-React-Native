@@ -184,7 +184,7 @@ function OpeningMapOverlay({
         boards: c.boards.map((b, i) => {
           const board =
             b.kind === 'plan'
-              ? makePlanBoard(i, history(b.path), b.final, b.text, b.arrows.map(unlink), b.circles, { rule: b.rule, pieceRoutes: b.pieceRoutes })
+              ? makePlanBoard(i, history(b.path), b.final, b.text, b.arrows.map(unlink), b.circles, { rule: b.rule, pieceRoutes: b.pieceRoutes, sheet: b.sheet })
               : makeReactionsBoard(i, history(b.path), b.start, b.text, b.line);
           return { ...board, id: b.id };
         }),

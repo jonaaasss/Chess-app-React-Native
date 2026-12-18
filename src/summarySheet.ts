@@ -11,6 +11,7 @@
 // weighted by how often they are played.
 import { toFen } from './chess';
 import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
+import type { BoardSheet, PieceCode } from './types';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import type { MapMove, MapNode, MapResult, MapSplit } from './openingMap';
 import { moveIdea, threatAnswer, threatsMade } from './moveIdeas';
@@ -60,11 +61,12 @@ export interface SheetFamily {
   exceptions: SheetException[];
 }
 
-// Per piece of yours: every square it goes to in the sheet, and when.
+// Per piece of yours: every square it goes to in the sheet, and when
+// (`cond`: "If !e5", "then", "first"; `families`: the families it is in).
 export interface SheetPiece {
   square: string;
-  piece: string; // "bB"
-  moves: { san: string; to: string; family: number; step: number; exception?: boolean; when: string }[];
+  piece: PieceCode; // "bB"
+  moves: { san: string; to: string; families: number[]; step: number; exception?: boolean; cond: string }[];
 }
 
 export interface SummarySheet {
@@ -338,22 +340,19 @@ function sheetPieces(start: GameState, families: SheetFamily[], you: 'w' | 'b'):
     }
     return at.get(from) ?? null;
   };
-  const add = (path: MapMove[], ref: SheetMoveRef, family: number, step: number, when: string, exception?: boolean) => {
+  const add = (path: MapMove[], ref: SheetMoveRef, family: number, step: number, cond: string, exception?: boolean) => {
     const origin = originOf(path, ref.from);
     if (!origin) return;
     const p = out.get(origin) ?? { square: origin, piece: start.pieces[origin]!, moves: [] };
-    const same = p.moves.find((m) => m.san.replace(/[+#]$/, '') === ref.san.replace(/[+#]$/, '') && m.to === ref.to && !!m.exception === !!exception);
+    const same = p.moves.find((m) => m.san.replace(/[+#]$/, '') === ref.san.replace(/[+#]$/, '') && m.to === ref.to && !!m.exception === !!exception && m.cond === cond);
     if (same) {
-      if (!same.when.includes(families[family].label)) same.when += ` · ${families[family].label}`;
-    } else p.moves.push({ san: ref.san, to: ref.to, family, step, when, ...(exception ? { exception: true } : {}) });
+      if (!same.families.includes(family)) same.families.push(family);
+    } else p.moves.push({ san: ref.san, to: ref.to, families: [family], step, cond, ...(exception ? { exception: true } : {}) });
     out.set(origin, p);
   };
   families.forEach((f, fi) => {
-    for (const s of f.steps) {
-      const when = s.kind === 'if' && s.triggers[0] ? `If !${s.triggers[0].san}` : s.triggers[0] ? `then (usually after !${s.triggers[0].san})` : 'first';
-      add(s.path, s.answer, fi, s.n, `${f.label ? `${f.label}: ` : ''}${when}`);
-    }
-    for (const e of f.exceptions) add(e.path, e.answer, fi, e.at, `${f.label ? `${f.label}: ` : ''}If !${e.trigger}${e.context ? ` (after ${e.context})` : ''}`, true);
+    for (const s of f.steps) add(s.path, s.answer, fi, s.n, s.kind === 'if' && s.triggers[0] ? `If !${s.triggers[0].san}` : s.path.length > 0 ? 'then' : 'first');
+    for (const e of f.exceptions) add(e.path, e.answer, fi, e.at, `If !${e.trigger}${e.context ? ` (after ${e.context})` : ''}`, true);
   });
   const order = 'NBQKRP';
   return [...out.values()].sort((a, b) => order.indexOf(a.piece[1]) - order.indexOf(b.piece[1]) || a.square.localeCompare(b.square));
@@ -442,4 +441,61 @@ export async function recaptureNote(
     what = idea ? idea.replace(/^\S+\s/, '') : 'is the answer Stockfish gives';
   }
   return `${reply.san}, not ${altSan} (${Math.round((alt.m.games / Math.max(1, total)) * 100)}% of the players): after ${altSan}, !${r3.san} ${what}.`;
+}
+
+// The sheet as stored on the Summary board (types.ts BoardSheet): moves as
+// SAN from the opening's start (`ply` half-moves from the standard start),
+// each family named by Lichess's name of its position (its last part:
+// "Mieses Variation"), else by the opponent's move that makes it ("5.Nc3").
+export function toBoardSheet(sheet: SummarySheet, start: GameState, ply: number): BoardSheet {
+  const sans = (p: MapMove[]) => p.map((m) => m.san);
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  const numbered = (f: SheetFamily): string | null => {
+    const d = f.decisions[f.decisions.length - 1];
+    if (!d) return null;
+    const abs = ply + d.ply;
+    return `${Math.floor(abs / 2) + 1}.${abs % 2 === 0 ? '' : '..'}${d.san}`;
+  };
+  const named = (f: SheetFamily): string | null => {
+    if (!f.name || !f.name.includes(':')) return null;
+    return f.name.split(': ').pop()!.split(', ').pop()!;
+  };
+  const titles = sheet.families.map((f) => named(f) ?? numbered(f) ?? f.name ?? 'All lines');
+  // Two families with the same name: their own moves tell them apart.
+  titles.forEach((t, i) => {
+    if (titles.indexOf(t) !== i || titles.lastIndexOf(t) !== i) titles[i] = numbered(sheet.families[i]) ?? t;
+  });
+  return {
+    fen: toFen(start.pieces, start.turn, start.castling, start.enPassant),
+    ply,
+    families: sheet.families.map((f, i) => ({
+      title: titles[i],
+      label: f.label,
+      share: r3(f.share),
+      path: sans(f.path),
+      steps: f.steps.map((s) => ({
+        n: s.n,
+        kind: s.kind,
+        answer: s.answer.san,
+        triggers: s.triggers.slice(0, 6).map((t) => ({ san: t.san, share: r3(t.share) })),
+        path: sans(s.path),
+        ...(s.why ? { why: s.why } : {}),
+        ...(s.recapture ? { recapture: true } : {}),
+        ...(s.note ? { note: s.note } : {})
+      })),
+      exceptions: f.exceptions.map((e) => ({
+        at: e.at,
+        trigger: e.trigger,
+        ...(e.triggers ? { triggers: e.triggers } : {}),
+        ...(e.context ? { context: e.context } : {}),
+        ...(e.rejoins ? { rejoins: true } : {}),
+        ...(e.anyTime ? { anyTime: true } : {}),
+        answer: e.answer.san,
+        share: r3(e.share),
+        path: sans(e.path),
+        ...(e.why ? { why: e.why } : {})
+      }))
+    })),
+    pieces: sheet.pieces.map((p) => ({ square: p.square, piece: p.piece, moves: p.moves.map((m) => ({ ...m, families: [...m.families] })) }))
+  };
 }

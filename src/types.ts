@@ -210,6 +210,58 @@ export interface ReactionBoard {
   // Summary boards: per piece of yours where it goes and when (ghost pieces
   // on the board; tap the piece's badge for the list). Optional.
   pieceRoutes?: PieceRoute[];
+  // Summary boards: the sheet of rules of thumb (design B2, Jonas
+  // 2026-12-18; src/summarySheet.ts): per family of the opening the order of
+  // your moves with its exceptions and the taking back, and per piece where
+  // it goes. In Study it replaces the drawing exercise. Optional.
+  sheet?: BoardSheet;
+}
+
+// The Summary sheet as stored on the board. Moves are SAN; every path starts
+// at `fen` (the opening's start position), so the sheet doesn't depend on
+// what the board itself shows.
+export interface BoardSheet {
+  fen: string;
+  ply: number; // half-moves from the standard start to `fen` (for move numbers)
+  families: BoardSheetFamily[];
+  pieces: BoardSheetPiece[];
+}
+export interface BoardSheetFamily {
+  title: string; // "Mieses Variation", "5.Nc3"
+  label: string; // the opponent's choices that make the family, "!Nxc6 !e5"
+  share: number; // of all games (0–1)
+  path: string[]; // to the family's position
+  steps: BoardSheetStep[];
+  exceptions: BoardSheetException[];
+}
+export interface BoardSheetStep {
+  n: number;
+  // 'if': your answer to the opponent's move just before it ("If !e5 → Qe7");
+  // 'then': your next move whatever comes (`triggers`: their usual moves before it).
+  kind: 'if' | 'then';
+  answer: string;
+  triggers: { san: string; share: number }[];
+  path: string[]; // to the position before your move (its most played line)
+  why?: string;
+  recapture?: boolean; // takes back on the square the opponent just took on
+  note?: string; // which piece takes back and why ("bxc6, not dxc6 (3% …): after dxc6, !Qxd8+ …")
+}
+export interface BoardSheetException {
+  at: number; // the step it replaces
+  trigger: string; // the opponent's move
+  triggers?: string[]; // all of them, when the same answer follows several
+  context?: string; // an earlier move that makes the difference ("!h3", "!Ng4 Qxg4")
+  rejoins?: boolean; // an extra move, then the same order again
+  anyTime?: boolean; // the same answer to the same move at two or more steps
+  answer: string;
+  share: number; // of the family's games (0–1)
+  path: string[];
+  why?: string;
+}
+export interface BoardSheetPiece {
+  square: string; // on `fen`
+  piece: PieceCode;
+  moves: { san: string; to: string; families: number[]; step: number; exception?: boolean; cond: string }[];
 }
 
 // One rule of thumb on a board. `kind`: 'step' = part of the usual order

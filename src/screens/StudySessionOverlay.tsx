@@ -839,6 +839,7 @@ function StudySessionOverlay({
               onGuideEvent={item?.guide ? handleGuideEvent : undefined}
               onCardSaved={item?.guide ? undefined : setCard}
               onLinkedCardDone={item?.guide ? undefined : linkedCardDone}
+              onScrollTop={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
             />
           </View>
         ) : previewing ? (

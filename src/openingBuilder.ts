@@ -27,7 +27,8 @@ import type { EngineEval } from './ownMove';
 import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas, threatAnswer, threatsMade } from './moveIdeas';
 import { DEFAULT_LINE_RULE_OPTIONS, DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findLineRules, findRulesOfThumb, findStockfishRules, lineRuleText, stockfishRuleText } from './rulesOfThumb';
 import { engineLinesFor, type EngineLines } from './planMaker';
-import type { Arrow, ArrowColor, BoardRule, Circle, PieceRoute, RuleMark } from './types';
+import type { Arrow, ArrowColor, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
+import { annotateSheet, buildSummarySheet, toBoardSheet } from './summarySheet';
 import { toFen } from './chess';
 import { findPieceRoutes, type RouteFamily } from './pieceRoutes';
 import { moveForSan } from './lichessExplorer';
@@ -41,7 +42,7 @@ const MAX_REACTIONS = 6;
 const NEXT_SHARE = 0.5;
 
 export type BoardSpec =
-  | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[] }
+  | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet }
   | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[] };
 
 export type CardKind = 'summary' | 'line' | 'rules' | 'firstMove' | 'reaction';
@@ -741,12 +742,20 @@ export async function buildOpening(args: {
   ]
     .filter(Boolean)
     .join('\n');
+  // The Summary as a sheet of rules of thumb (design B2, summarySheet.ts):
+  // per family the order of your moves, the exceptions and the taking back.
+  // In Study it replaces the drawing exercise, and its "Per piece" tab
+  // replaces the ghost pieces.
+  onProgress?.('Summary: the order of your moves…');
+  const rawSheet = buildSummarySheet(result, yourColor);
+  await annotateSheet(rawSheet, at.state, yourColor, fetcher, engineLines);
+  const sheet = rawSheet.families.some((f) => f.steps.length > 0) ? toBoardSheet(rawSheet, at.state, startPly) : null;
   cards.push({
     id: newId(),
     kind: 'summary',
     name: 'Summary',
     info: ['Your plan', groups.length ? `${groups.length} opponent choices` : '', letters ? `${letters} threats` : ''].filter(Boolean).join(', '),
-    boards: [{ id: newId(), kind: 'plan', path: at.path, final: at.state, text: summaryText, arrows: summaryArrows, circles: [], ...(pieceRoutes.length ? { pieceRoutes } : {}) }]
+    boards: [{ id: newId(), kind: 'plan', path: at.path, final: at.state, text: summaryText, arrows: summaryArrows, circles: [], ...(sheet ? { sheet } : pieceRoutes.length ? { pieceRoutes } : {}) }]
   });
   cards.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 

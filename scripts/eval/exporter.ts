@@ -2,7 +2,7 @@
 // (a) can run it through the app's own checker, parseOpeningImport.
 // `belongsTo` (Generate plan's hidden reactions) is kept: the import checks
 // it against a plan arrow on the same board.
-import type { Circle } from '../../src/types';
+import type { BoardSheet, Circle } from '../../src/types';
 import type { GenArrow, GenOpening } from './spec';
 
 function exportArrow(a: GenArrow): Record<string, unknown> {
@@ -48,11 +48,26 @@ export function toImportJson(o: GenOpening): string {
           arrows: b.arrows.map(exportArrow),
           circles: b.circles.map(exportCircle),
           ...(b.rule ? { rule: b.rule } : {}),
-          ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {})
+          ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}),
+          ...(b.sheet ? { sheet: exportSheet(b.sheet) } : {})
         }))
       }))
     },
     null,
     1
   );
+}
+
+// The sheet in the import format: paths as moves text, no fen/ply (the
+// importer takes them from the board's own position).
+function exportSheet(sh: BoardSheet): unknown {
+  return {
+    families: sh.families.map((f) => ({
+      ...f,
+      path: f.path.join(' '),
+      steps: f.steps.map((s) => ({ ...s, path: s.path.join(' ') })),
+      exceptions: f.exceptions.map((e) => ({ ...e, path: e.path.join(' ') }))
+    })),
+    pieces: sh.pieces.map(({ square, moves }) => ({ square, moves }))
+  };
 }
