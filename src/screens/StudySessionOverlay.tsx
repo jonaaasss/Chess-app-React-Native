@@ -5,7 +5,7 @@ import { Text } from '../components/AppText';
 import { Icon } from '../components/Icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { getBoardStyle, getCard, getCards, getOpening, getRepertoire, getSetting, restoreCard, saveCard } from '../storage';
+import { getBoardStyle, getCard, getCards, getOpening, getRepertoire, getSetting, recordStudyResult, restoreCard, saveCard } from '../storage';
 import { defaultOverviewText, descriptionFace, faceAnnotations, isPlanLike, mainLineLeaf } from '../chess';
 import { choiceDialog, confirmDialog, showOverlay, showSnackbar, SnackbarLayer, useOverlayBack } from '../overlay';
 import type { Arrow, Card, CardMode, Circle, ReactionBoard } from '../types';
@@ -509,6 +509,14 @@ function StudySessionOverlay({
     }
   }
 
+  // A card studied to its end. Round 1 is remembered on the card (Known /
+  // Shaky on the Cards screen, src/cardProgress.ts); a retry round, the
+  // preview, the guide and Skip are not.
+  function finishCard(correct: boolean) {
+    if (item && !item.guide && roundNumber === 1) recordStudyResult(item.cardId, correct);
+    maybeShowOverview(() => advance(correct ? null : item));
+  }
+
   // A card gone through to its end from a Summary link (the whole card, not
   // a link to one of its boards) leaves the rest of this session: it was
   // just studied (Jonas, 2026-12-12). It does not count as wrong.
@@ -813,7 +821,7 @@ function StudySessionOverlay({
               card={card}
               yourColor={yourColor}
               boardStyle={boardStyle}
-              onResult={previewing ? () => maybeShowOverview(advancePreview) : (correct) => maybeShowOverview(() => advance(correct ? null : item))}
+              onResult={previewing ? () => maybeShowOverview(advancePreview) : finishCard}
               boardRef={currentBoardRef}
               cursorRef={currentCursorRef}
               paused={previewing ? previewPaused : Boolean(visibleCoachStep?.pause)}
@@ -832,7 +840,7 @@ function StudySessionOverlay({
               card={card}
               yourColor={yourColor}
               boardStyle={boardStyle}
-              onResult={previewing ? () => maybeShowOverview(advancePreview) : (correct) => maybeShowOverview(() => advance(correct ? null : item))}
+              onResult={previewing ? () => maybeShowOverview(advancePreview) : finishCard}
               boardRef={currentBoardRef}
               onEditBoard={item?.guide ? undefined : handleEditCard}
               preview={previewing}
@@ -890,7 +898,7 @@ function StudySessionOverlay({
           <View style={styles.evalRow}>
             <Pressable
               disabled={!flipped}
-              onPress={() => maybeShowOverview(() => advance(item))}
+              onPress={() => finishCard(false)}
               style={[styles.evalBtn, { backgroundColor: colors.evalWrong, opacity: flipped ? 1 : 0.4 }]}
             >
               <Icon name="close" size={20} color="#ffffff" />
@@ -898,7 +906,7 @@ function StudySessionOverlay({
             </Pressable>
             <Pressable
               disabled={!flipped}
-              onPress={() => maybeShowOverview(() => advance(null))}
+              onPress={() => finishCard(true)}
               style={[styles.evalBtn, { backgroundColor: colors.evalRight, opacity: flipped ? 1 : 0.4 }]}
             >
               <Icon name="check" size={20} color="#ffffff" />

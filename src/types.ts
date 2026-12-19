@@ -396,4 +396,15 @@ export interface Card {
   fastRevision?: boolean;
   // The level this card belongs to; unset = no level, always studied.
   level?: CardLevel;
+  // How the last Study session went for this card (round 1 only, so a retry
+  // round never hides a mistake); unset = never studied. Drives Known /
+  // Shaky / New on the Cards screen (src/cardProgress.ts).
+  lastStudy?: CardStudyResult;
+}
+
+export interface CardStudyResult {
+  // When it was studied (ms since 1970).
+  at: number;
+  // Right first time in that session.
+  correct: boolean;
 }
