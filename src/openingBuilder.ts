@@ -16,6 +16,22 @@
 // - Reactions: first move (Plan, one board per reaction, at most 6): the
 //   plans' own reactions, drawn the same way.
 // - The opening summary tables (Start, Reply, Piece).
+// With levels (Jonas, 2026-12-19, the default; levels.ts) the cards are
+// those of the levels of understanding instead:
+// 1 "The moves" (the moves to the opening's start, from the standard start);
+// 2 "Summary: <variation>" (the Summary sheet of the most played variation
+//   only, without its exceptions) and "In order: <variation>" (its most
+//   played line, played through);
+// 3a the Specific lines, now followed while one move of yours is clearly
+//   the best (criticalLine.ts), "Rules of thumb" (the rules, the steps along
+//   the lines whose opponent move confronts you, the most played variation's
+//   exceptions to a confronting move; 8 boards a card) and "Reactions: first
+//   move";
+// 3b "Your threats" (ownThreats.ts);
+// 4 "Other variations" (the sheet of the other variations with at least 10%
+//   of the games, what differs from level 2 marked, and the most played
+//   variation's exceptions to a quiet move), "In order: other variations"
+//   and the "Reaction: !X" cards. No Summary of all variations.
 // Plain data only (no storage), so it can be tested on its own; the Opening
 // map screen turns it into cards.
 import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
@@ -33,6 +49,12 @@ import { toFen } from './chess';
 import { findPieceRoutes, type RouteFamily } from './pieceRoutes';
 import { moveForSan } from './lichessExplorer';
 import type { LineRule, RuleOfThumb, StockfishRule } from './rulesOfThumb';
+import type { CardLevel } from './types';
+import { createGameState } from './chessEngine';
+import { startingPosition } from './chess';
+import { criticalLine, DEFAULT_CRITICAL_OPTIONS, stopText } from './criticalLine';
+import { DEFAULT_OWN_THREAT_OPTIONS, findOwnThreats, ownThreatText } from './ownThreats';
+import { confronting, lineOf, markDifferences, sheetWith, theName } from './levelCards';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
 const DARK: Record<string, ArrowColor> = { green: 'darkGreen', orange: 'darkOrange', red: 'darkRed', blue: 'darkBlue' };
@@ -40,12 +62,19 @@ const LETTERS = 'ABCDEFGHIJ';
 const MAX_REACTIONS = 6;
 // A numbered follow-up on the Summary: your next move in at least this share.
 const NEXT_SHARE = 0.5;
+// Level 4: the other variations with at least this share of all games.
+const OTHER_SHARE = 0.1;
+// Boards per card (the app's limit) and drills on level 4.
+const MAX_CARD_BOARDS = 8;
+const MAX_OTHER_DRILLS = 4;
 
 export type BoardSpec =
   | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet }
-  | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[] };
+  | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[]; fromStandard?: boolean };
+// `fromStandard`: the board starts at the standard start, not at the
+// opening's start (level 1: the moves to the opening's start).
 
-export type CardKind = 'summary' | 'line' | 'rules' | 'firstMove' | 'reaction';
+export type CardKind = 'moves' | 'summary' | 'sheet' | 'drill' | 'line' | 'rules' | 'firstMove' | 'threats' | 'reaction';
 
 export interface CardSpec {
   id: string;
@@ -53,6 +82,7 @@ export interface CardSpec {
   name: string;
   info: string; // one line for the list on screen
   boards: BoardSpec[];
+  level?: CardLevel; // with levels: the level of understanding the card belongs to
 }
 
 export interface BuiltOpening {
@@ -66,7 +96,10 @@ interface Reaction extends PlanReaction {
 }
 
 const keyOf = (m: { from: string; to: string }) => `${m.from}${m.to}`;
-const KIND_ORDER: Record<CardKind, number> = { summary: 0, line: 1, rules: 2, firstMove: 3, reaction: 4 };
+const KIND_ORDER: Record<CardKind, number> = { moves: 0, summary: 1, sheet: 2, drill: 3, line: 4, rules: 5, firstMove: 6, threats: 7, reaction: 8 };
+const LEVEL_OF: Record<CardKind, CardLevel> = { moves: '1', summary: '2', sheet: '4', drill: '2', line: '3a', rules: '3a', firstMove: '3a', threats: '3b', reaction: '4' };
+const LEVEL_RANK: Record<CardLevel, number> = { '1': 0, '2': 1, '3a': 2, '3b': 3, '4': 4 };
+const bare = (san: string) => san.replace(/[+#]$/, '');
 
 export async function buildOpening(args: {
   result: MapResult;
@@ -79,8 +112,10 @@ export async function buildOpening(args: {
   cancelled?: () => boolean;
   engineEval?: EngineEval; // Stockfish as referee between your popular moves (ownMove.ts)
   engineLines?: EngineLines; // Stockfish's best moves (Lichess cloud, else the phone) for the rules of thumb
+  levels?: boolean; // the cards per level of understanding (default); false = the older set with one Summary
 }): Promise<BuiltOpening> {
   const { result, yourColor, setup, fetcher, source, newId, onProgress, cancelled, engineEval, engineLines } = args;
+  const levels = args.levels !== false;
   const startPly = setup.length;
   // The Summary is at the opening's start, so every branch is on it; the
   // groups are those of the first split in each branch (e.g. after 4.c3 Nf6
@@ -117,6 +152,32 @@ export async function buildOpening(args: {
     });
   lines.forEach((l, i) => forcing[i] && collectOpp(l));
   const forcingGroupMoves = groups.flatMap(({ g }, i) => (forcing[i] ? g.moves.map((m) => m.move) : []));
+  // With levels (3a) a forcing try's line goes on while one move of yours is
+  // clearly the best (criticalLine.ts: Stockfish at least 0.3 pawn better
+  // than every other move played in 10% of the games there), not just 4 of
+  // your moves; the text says where and why it ends.
+  // When not even your first answer is clearly the best, the try is no
+  // level 3a line (no Specific line card): its setup is a level 4 variation.
+  const shown: LineMove[][] = [...lines];
+  const lineEnds: string[][] = lines.map(() => []);
+  const noLine: boolean[] = lines.map(() => false);
+  if (levels)
+    for (const [i, { split, g }] of groups.entries()) {
+      if (!forcing[i] || cancelled?.()) continue;
+      onProgress?.(`Specific line ${label(g.moves[0].move)}: following it…`);
+      const c = await criticalLine(split.at.state, g.moves.map((m) => m.move), split.at.weight, yourColor, fetcher, engineLines, DEFAULT_CRITICAL_OPTIONS, cancelled);
+      if (!c.line.some((n) => n.children.length > 0)) {
+        noLine[i] = c.stops.length > 0 && c.stops.every((x) => x.reason === 'close');
+        continue;
+      }
+      shown[i] = c.line;
+      const base = startPly + split.at.path.length;
+      lineEnds[i] = c.stops
+        .filter((x) => x.reason === 'close')
+        .slice(0, 2)
+        .map((x) => stopText(x, (k) => moveNumber(base + k)))
+        .filter(Boolean);
+    }
   const groupMoves = [...outer, ...groups.flatMap(({ g }) => g.moves.map((m) => m.move))];
 
   const cards: CardSpec[] = [];
@@ -157,16 +218,16 @@ export async function buildOpening(args: {
     let rowExcept: string[] = [];
     let groupKeys = new Set<string>();
 
-    const line = lines[i];
+    const line = shown[i];
     if (forcing[i]) {
       // A forcing try: its own recorded line with the variations.
       const { own, variations } = describeLine(line, yourColor);
-      link = newId();
-      cards.push({
+      if (!noLine[i]) link = newId();
+      if (link) cards.push({
         id: link,
         kind: 'line',
         name: uniqueName(`Specific line: ${label(opp)}`, split),
-        info: `Forcing line (captures and checks), ${pct}`,
+        info: levels ? `Forcing line (captures and checks), followed while one move is clearly best, ${pct}` : `Forcing line (captures and checks), ${pct}`,
         boards: [
           {
             id: newId(),
@@ -177,6 +238,7 @@ export async function buildOpening(args: {
               own.length ? `Key moves: ${own.join(' ')}` : '',
               variations.length ? `Key reactions: ${variations.join(', ')}` : '',
               ideasLine(lineIdeas(split.at.state, line, yourColor)),
+              ...lineEnds[i],
               `Source: ${source}`
             ]
               .filter(Boolean)
@@ -397,6 +459,7 @@ export async function buildOpening(args: {
       }
       recaptureWhy.set(`${keyOf(trig)}>${keyOf(d.reply)}`, `${d.reply.san}, not ${altSan} (${Math.round((alt.m.games / Math.max(1, total)) * 100)}% of the players): after ${altSan}, !${r3.san} ${what}.`);
     }
+  const drawColor = new Map<(typeof draws)[number], ArrowColor>(); // each pair's dark tint (levels: per variation)
   for (const d of draws) {
     // A move you play anyway is already on the Summary in a light colour.
     if (!d.link && answersOf(d).length === 0) continue;
@@ -404,6 +467,7 @@ export async function buildOpening(args: {
     for (let k = 0; k < COLORS.length && usedFamilies.has(fam); k++) fam = (fam + 1) % COLORS.length;
     usedFamilies.add(fam);
     const dark = DARK[COLORS[fam]];
+    drawColor.set(d, dark);
     routeFamilies.push({ moves: d.moves, color: dark });
     d.moves.filter((m, j) => oppStartsRight(m, d.moves.slice(0, j))).forEach((m, j) => summaryArrows.push({ from: m.from, to: m.to, color: dark, ...(d.link && j === 0 ? { notes: { linkCardId: d.link } } : {}) }));
     answersOf(d).forEach((m) => {
@@ -432,6 +496,34 @@ export async function buildOpening(args: {
   // Where each of your pieces goes from the Summary's position (design 5).
   const pieceRoutes = findPieceRoutes(result.root, yourColor, routeFamilies);
 
+  // The Summary as a sheet of rules of thumb (design B2, summarySheet.ts):
+  // per family the order of your moves, the exceptions and the taking back.
+  // In Study it replaces the drawing exercise, and its "Per piece" tab
+  // replaces the ghost pieces. With levels the most played family (the
+  // first: at each decision the most played branch first) is level 2, the others level 4.
+  onProgress?.('Summary: the order of your moves…');
+  const rawSheet = buildSummarySheet(result, yourColor);
+  await annotateSheet(rawSheet, at.state, yourColor, fetcher, engineLines);
+  const sheet = rawSheet.families.some((f) => f.steps.length > 0) ? toBoardSheet(rawSheet, at.state, startPly) : null;
+  const mainIdx = sheet ? rawSheet.families.findIndex((f) => f.steps.length > 0) : -1;
+  const shownFamilies = rawSheet.families.filter((f, i) => f.steps.length > 0 && (i === mainIdx || f.share >= OTHER_SHARE));
+  // A pair a level 2 or level 4 sheet already shows (a step or an exception).
+  const inSheet = (trigger: string, answer: string) =>
+    shownFamilies.some(
+      (f) =>
+        f.steps.some((st) => bare(st.answer.san) === bare(answer) && st.triggers.some((t) => bare(t.san) === bare(trigger))) ||
+        f.exceptions.some((e) => bare(e.answer.san) === bare(answer) && [e.trigger, ...(e.triggers ?? [])].some((t) => bare(t) === bare(trigger)))
+    );
+  const playFrom = (path: Move[]): GameState | null => {
+    let st = at.state;
+    try {
+      for (const m of path) st = makeMove(st, m.from, m.to, m.promotion).next;
+    } catch {
+      return null;
+    }
+    return st;
+  };
+
   // Rules of thumb → their own card, all of them: with Stockfish an answer
   // about its best wherever the opponent's move comes; without it the answer
   // most players choose wherever it comes (rulesOfThumb.ts).
@@ -454,7 +546,7 @@ export async function buildOpening(args: {
       }
       list.forEach((n) => addShown(n.after, n.children));
     };
-    groups.forEach(({ split }, i) => forcing[i] && addShown(split.at.state, lines[i]));
+    groups.forEach(({ split }, i) => forcing[i] && addShown(split.at.state, shown[i]));
     const found = await findStockfishRules(result.root, yourColor, fetcher, engineLines, DEFAULT_STOCKFISH_RULE_OPTIONS, (t) => onProgress?.(`Rules of thumb: ${t}`), cancelled, (fen) => shownAnswers.get(fen));
     ruleBoards = found.map((r) => ({ trigger: r.trigger, answer: r.answer, path: r.path, after: r.after, share: r.weight, fullPath: r.path, text: stockfishRuleText(r, source), src: r }));
     // And the rules along the opening's own lines (design 5: !Qe2 => Nd5,
@@ -606,6 +698,13 @@ export async function buildOpening(args: {
   // A rule along a line belongs to its line's position, not to the Summary's:
   // it only gets a row in the Piece table.
   const threatsFrom: { r: Reaction; cardId: string; boardId: string; rule?: boolean; line?: boolean }[] = [];
+  // Levels: the most played variation's exceptions to a confronting move
+  // (indices into its exceptions) go on the Rules of thumb cards (3a); its
+  // exceptions to a quiet move stay on the level 4 sheet.
+  const confrontingEx = new Set<number>();
+  const rawMain = mainIdx >= 0 ? rawSheet.families[mainIdx] : null;
+  const mainTitle = mainIdx >= 0 && sheet ? sheet.families[mainIdx].title : '';
+  const levelRules: { board: BoardSpec; r?: RuleBoard; line?: boolean }[] = [];
   if (ruleBoards.length > 0) {
     // In the order they come in the game, so the steps are numbered that
     // way: line by line (the scan's lines, most played first), each line's
@@ -651,15 +750,86 @@ export async function buildOpening(args: {
     // Two cards (at most 8 boards each): the rules that hold wherever the
     // move comes, and the steps along the opening's lines.
     const isLine = (r: RuleBoard) => !!r.src && 'line' in r.src;
-    for (const [name, line] of [
-      ['Rules of thumb', false],
-      ['Rules of thumb: step by step', true]
-    ] as const) {
-      const ks = ruleBoards.map((r, k) => k).filter((k) => isLine(ruleBoards[k]) === line);
-      if (ks.length === 0) continue;
+    if (levels) {
+      // Level 3a: the rules that hold wherever the move comes, and the steps
+      // along the lines whose opponent move confronts you; a quiet one is a
+      // step of your setup (levels 2 and 4), unless no sheet shows it.
+      const kept: typeof levelRules = [];
+      for (const [k, r] of ruleBoards.entries()) {
+        const before = r.fullPath.length > rootLen ? beforeOf(r.fullPath) : null;
+        if (isLine(r) && before && !confronting(before, r.trigger, yourColor) && inSheet(r.trigger.san, r.answer.san)) continue;
+        kept.push({ board: boards[k], r, line: isLine(r) });
+      }
+      // A rule that holds wherever the move comes gives way to a step along
+      // a line with the same opponent move when its answer can be played
+      // there too: two answers to !c4 on one card read as a contradiction
+      // (Nb6 "when your knight is on d5" next to the step !c4 => Ba6, with
+      // the knight on d5 as well; both are about Stockfish's best there).
+      const steps = kept.filter((x) => x.line);
+      for (const x of kept) {
+        const clash = !x.line && x.r && steps.some((l) => {
+          const a = l.r!;
+          const b = x.r!;
+          if (bare(a.trigger.san) !== bare(b.trigger.san) || keyOf(a.answer) === keyOf(b.answer)) return false;
+          return a.after.pieces[b.answer.from] === b.after.pieces[b.answer.from] && legalMovesFrom(a.after, b.answer.from).includes(b.answer.to);
+        });
+        if (!clash) levelRules.push(x);
+      }
+    } else
+      for (const [name, line] of [
+        ['Rules of thumb', false],
+        ['Rules of thumb: step by step', true]
+      ] as const) {
+        const ks = ruleBoards.map((r, k) => k).filter((k) => isLine(ruleBoards[k]) === line);
+        if (ks.length === 0) continue;
+        const cardId = newId();
+        cards.push({ id: cardId, kind: 'rules', name, info: ks.map((k) => `!${ruleBoards[k].trigger.san} => ${ruleBoards[k].answer.san}`).join(', '), boards: ks.map((k) => boards[k]) });
+        ks.forEach((k) => threatsFrom.push({ r: ruleBoards[k], cardId, boardId: boards[k].id, rule: true, line }));
+      }
+  }
+  if (levels) {
+    // The most played variation's exceptions to a confronting move: a rule
+    // board each (an exception, gold "!"), the position before the move.
+    const pairsShown = new Set(levelRules.flatMap((x) => (x.r ? [`${bare(x.r.trigger.san)}>${bare(x.r.answer.san)}`] : [])));
+    for (const [ei, e] of (rawMain?.exceptions ?? []).entries()) {
+      const trig = e.path[e.path.length - 1];
+      const before = trig ? playFrom(e.path.slice(rootLen, -1)) : null;
+      if (!trig || !before || bare(trig.san) !== bare(e.trigger) || before.pieces[trig.from]?.[0] === yourColor) continue;
+      if (!confronting(before, trig, yourColor)) continue;
+      confrontingEx.add(ei);
+      if (pairsShown.has(`${bare(e.trigger)}>${bare(e.answer.san)}`)) continue;
+      pairsShown.add(`${bare(e.trigger)}>${bare(e.answer.san)}`);
+      const pct = Math.round(e.share * 100);
+      levelRules.push({
+        board: {
+          id: newId(),
+          kind: 'plan',
+          path: e.path.slice(0, -1),
+          final: before,
+          text: [`If !${e.trigger} => ${e.answer.san} (an exception in ${theName(mainTitle)}${e.context ? `, after ${e.context}` : ''})`, e.why ?? '', `${pct}% of the games of ${theName(mainTitle)} go this way.`, `Source: ${source}`].filter(Boolean).join('\n'),
+          arrows: [
+            { from: trig.from, to: trig.to, color: 'darkGreen' },
+            { from: e.answer.from, to: e.answer.to, color: 'darkGreen' }
+          ],
+          circles: [],
+          rule: {
+            kind: 'exception',
+            trigger: e.trigger,
+            answer: e.answer.san,
+            ...(e.context ? { when: `after ${e.context}` } : {}),
+            ...(e.why ? { why: e.why } : {}),
+            share: `${pct}% of the games of ${theName(mainTitle)} go this way`
+          }
+        }
+      });
+    }
+    // At most 8 boards a card: "Rules of thumb", "Rules of thumb (2)" …
+    for (let c = 0; c * MAX_CARD_BOARDS < levelRules.length; c++) {
+      const part = levelRules.slice(c * MAX_CARD_BOARDS, (c + 1) * MAX_CARD_BOARDS);
       const cardId = newId();
-      cards.push({ id: cardId, kind: 'rules', name, info: ks.map((k) => `!${ruleBoards[k].trigger.san} => ${ruleBoards[k].answer.san}`).join(', '), boards: ks.map((k) => boards[k]) });
-      ks.forEach((k) => threatsFrom.push({ r: ruleBoards[k], cardId, boardId: boards[k].id, rule: true, line }));
+      const named = (x: (typeof part)[number]) => (x.r ? `!${x.r.trigger.san} => ${x.r.answer.san}` : x.board.kind === 'plan' && x.board.rule ? `!${x.board.rule.trigger} => ${x.board.rule.answer}` : '');
+      cards.push({ id: cardId, kind: 'rules', name: c === 0 ? 'Rules of thumb' : `Rules of thumb (${c + 1})`, info: part.map(named).filter(Boolean).join(', '), boards: part.map((x) => x.board), level: '3a' });
+      part.forEach((x) => x.r && threatsFrom.push({ r: x.r, cardId, boardId: x.board.id, rule: true, line: x.line }));
     }
   }
 
@@ -742,22 +912,246 @@ export async function buildOpening(args: {
   ]
     .filter(Boolean)
     .join('\n');
-  // The Summary as a sheet of rules of thumb (design B2, summarySheet.ts):
-  // per family the order of your moves, the exceptions and the taking back.
-  // In Study it replaces the drawing exercise, and its "Per piece" tab
-  // replaces the ghost pieces.
-  onProgress?.('Summary: the order of your moves…');
-  const rawSheet = buildSummarySheet(result, yourColor);
-  await annotateSheet(rawSheet, at.state, yourColor, fetcher, engineLines);
-  const sheet = rawSheet.families.some((f) => f.steps.length > 0) ? toBoardSheet(rawSheet, at.state, startPly) : null;
-  cards.push({
+  const oldSummary = (): CardSpec => ({
     id: newId(),
     kind: 'summary',
     name: 'Summary',
     info: ['Your plan', groups.length ? `${groups.length} opponent choices` : '', letters ? `${letters} threats` : ''].filter(Boolean).join(', '),
     boards: [{ id: newId(), kind: 'plan', path: at.path, final: at.state, text: summaryText, arrows: summaryArrows, circles: [], ...(sheet ? { sheet } : pieceRoutes.length ? { pieceRoutes } : {}) }]
   });
-  cards.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+  if (!levels) cards.push(oldSummary());
+  else {
+    const numbered = (sans: string[], ply0: number) => sans.map((san, i) => `${(ply0 + i) % 2 === 0 ? `${(ply0 + i) / 2 + 1}.` : i === 0 ? `${Math.floor((ply0 + i) / 2) + 1}...` : ''}${san}`).join(' ');
+    // Level 1: the moves to the opening's start, played from the standard
+    // start, with how often the opponent plays each of its moves there.
+    if (setup.length > 0) {
+      const std = createGameState(startingPosition(), 'w');
+      const line = lineOf(std, setup);
+      if (line) {
+        const shares: string[] = [];
+        let st = std;
+        try {
+          for (const [i, m] of setup.entries()) {
+            if (st.turn !== yourColor) {
+              const res = await fetcher(toFen(st.pieces, st.turn, st.castling, st.enPassant)).catch(() => null);
+              const total = res?.moves.reduce((t, x) => t + x.games, 0) ?? 0;
+              const games = res?.moves.find((x) => bare(x.san) === bare(m.san))?.games ?? 0;
+              if (total > 0) shares.push(`${numbered([m.san], i)} ${Math.round((games / total) * 100)}%`);
+            }
+            st = makeMove(st, m.from, m.to, m.promotion).next;
+          }
+        } catch {
+          shares.length = 0;
+        }
+        cards.push({
+          id: newId(),
+          kind: 'moves',
+          name: 'The moves',
+          level: '1',
+          info: `The moves to the opening's start, ${numbered(setup.map((m) => m.san), 0)}`,
+          boards: [
+            {
+              id: newId(),
+              kind: 'reactions',
+              fromStandard: true,
+              path: [],
+              start: std,
+              line,
+              text: [`The moves to the opening's start: ${numbered(setup.map((m) => m.san), 0)}.`, shares.length ? `How often the opponent plays them: ${shares.join(', ')}.` : '', `Source: ${source}`].filter(Boolean).join('\n')
+            }
+          ]
+        });
+      }
+    }
+    // A variation's most played line through its steps (the step whose line
+    // covers most of them), for the "In order" drills.
+    const drillOf = (f: (typeof rawSheet.families)[number]): { line: LineMove[]; own: string[] } | null => {
+      let best: { line: LineMove[]; own: string[]; covered: number; len: number } | null = null;
+      for (const st of f.steps) {
+        const moves = [...st.path.slice(rootLen), st.answer];
+        const line = lineOf(at.state, moves);
+        if (!line) continue;
+        const own: string[] = [];
+        for (let n: LineMove | undefined = line[0]; n; n = n.children[0]) if (n.after.turn !== yourColor) own.push(n.san);
+        const covered = f.steps.filter((x) => own.some((o) => bare(o) === bare(x.answer.san))).length;
+        if (!best || covered > best.covered || (covered === best.covered && moves.length < best.len)) best = { line, own, covered, len: moves.length };
+      }
+      return best && { line: best.line, own: best.own };
+    };
+    // A family's rules in order: "!Nxc6 => bxc6, !e5 => Qe7, g6, Bg7".
+    const orderOf = (f: (typeof rawSheet.families)[number]) => f.steps.map((st) => (st.kind === 'if' && st.triggers[0] ? `!${st.triggers[0].san} => ${st.answer.san}` : st.answer.san));
+    // Only a Summary card's arrows can link to another card.
+    const unlinked = (a: Arrow): Arrow => {
+      if (!a.notes || (a.notes.linkCardId === undefined && a.notes.linkBoardId === undefined)) return a;
+      const { linkCardId: _c, linkBoardId: _b, ...rest } = a.notes;
+      const { notes: _n, ...bare } = a;
+      return Object.keys(rest).length ? { ...bare, notes: rest } : bare;
+    };
+    const isThreatArrow = (a: Arrow) => a.notes?.threat !== undefined || a.notes?.myThreat !== undefined || a.color === 'purple' || a.color === 'teal';
+    const darkOf = (f: (typeof rawSheet.families)[number]): ArrowColor | undefined => {
+      const d = draws.find((x) => f.decisions.some((dm) => x.moves.some((m) => keyOf(m) === keyOf(dm) && (m as Partial<MapMove>).ply === dm.ply)));
+      return d ? drawColor.get(d) : undefined;
+    };
+    if (sheet && rawMain && mainIdx >= 0) {
+      // Level 2: the most played variation as a whole, without exceptions.
+      const mainFam = sheet.families[mainIdx];
+      const pct = Math.round(mainFam.share * 100);
+      const several = sheet.families.length > 1;
+      const s2 = sheetWith(sheet, [{ fi: mainIdx, exceptions: () => false }]);
+      const mainDark = darkOf(rawMain);
+      const order = orderOf(rawMain);
+      const notes = [...new Set(rawMain.steps.flatMap((st) => (st.note ? [st.note] : [])))];
+      cards.push({
+        id: newId(),
+        kind: 'summary',
+        name: several ? `Summary: ${mainFam.title}` : 'Summary',
+        level: '2',
+        info: `Your setup${several ? ` in ${theName(mainFam.title)}, ${pct}% of the games` : ''}: ${order.length} moves in order`,
+        boards: [
+          {
+            id: newId(),
+            kind: 'plan',
+            path: at.path,
+            final: at.state,
+            text: [
+              several ? `Your setup in the most played variation, ${theName(mainFam.title)} (${pct}% of the games).` : 'Your setup.',
+              `In order: ${order.join(', ')}.`,
+              ...notes.map((t) => `Taking back: ${t}`),
+              `Source: ${source}`
+            ].join('\n'),
+            arrows: summaryArrows.filter((a) => !isThreatArrow(a) && (!a.color.startsWith('dark') || a.color === mainDark)),
+            circles: [],
+            ...(s2 ? { sheet: s2 } : {})
+          }
+        ]
+      });
+      const drill = drillOf(rawMain);
+      if (drill)
+        cards.push({
+          id: newId(),
+          kind: 'drill',
+          name: several ? `In order: ${mainFam.title}` : 'In order',
+          level: '2',
+          info: `Your setup move by move: ${drill.own.join(' ')}`,
+          boards: [
+            {
+              id: newId(),
+              kind: 'reactions',
+              path: at.path,
+              start: at.state,
+              line: drill.line,
+              text: [`Your setup${several ? ` in ${theName(mainFam.title)}` : ''}, one move after the other, in its most played line: ${drill.own.join(' ')}.`, `Source: ${source}`].join('\n')
+            }
+          ]
+        });
+    } else cards.push({ ...oldSummary(), level: '2' });
+
+    // Level 3b: your own threats and when they work (ownThreats.ts).
+    if (engineLines) {
+      onProgress?.('Your threats: asking Stockfish…');
+      const threats = await findOwnThreats(result, yourColor, engineLines, DEFAULT_OWN_THREAT_OPTIONS, cancelled, fetcher);
+      if (threats.length > 0)
+        cards.push({
+          id: newId(),
+          kind: 'threats',
+          name: 'Your threats',
+          level: '3b',
+          info: threats.map((t) => `${t.san}${t.condition ? ` ${t.condition}` : t.notWhen ? ` (${t.notWhen})` : ''}`).join(', '),
+          boards: threats.map((t) => {
+            const head = t.works[0];
+            return {
+              id: newId(),
+              kind: 'plan' as const,
+              path: head.node.path,
+              final: head.node.state,
+              text: [ownThreatText(t, (p) => (p.length ? label(p[p.length - 1]) : 'the start')), `Source: ${source} and Stockfish`].join('\n'),
+              arrows: [{ from: t.move.from, to: t.move.to, color: 'green' as const }],
+              circles: []
+            };
+          })
+        });
+    }
+
+    // Level 4: the other variations (at least 10% of the games) with what
+    // differs from level 2, and the most played variation's exceptions to a
+    // quiet move.
+    if (sheet && rawMain && mainIdx >= 0) {
+      const mainFam = sheet.families[mainIdx];
+      const others = rawSheet.families.map((_, i) => i).filter((i) => i !== mainIdx && rawSheet.families[i].steps.length > 0 && rawSheet.families[i].share >= OTHER_SHARE);
+      const quiet = rawMain.exceptions.map((_, ei) => ei).filter((ei) => !confrontingEx.has(ei));
+      const marked = markDifferences(sheet, mainIdx);
+      // The other variations first (the card opens on one), the most played
+      // variation's other replies last: its steps are level 2's.
+      const s4 = sheetWith(marked, [
+        ...others.map((fi) => ({ fi, exceptions: () => true })),
+        ...(quiet.length ? [{ fi: mainIdx, title: `${mainFam.title}: other replies`, exceptions: (k: number) => quiet.includes(k) }] : [])
+      ]);
+      const sheetShown = !!s4 && (others.length > 0 || quiet.length > 0);
+      if (s4 && (others.length > 0 || quiet.length > 0)) {
+        const diffs = others.flatMap((fi) => marked.families[fi].steps.filter((st) => st.vsMain).map((st) => `${st.answer} instead of ${st.vsMain!.replace(/ in .*$/, '')} (${marked.families[fi].title})`));
+        cards.push({
+          id: newId(),
+          kind: 'sheet',
+          name: 'Other variations',
+          level: '4',
+          info: [...others.map((fi) => `${sheet.families[fi].title} ${Math.round(sheet.families[fi].share * 100)}%`), quiet.length ? `${quiet.length} other replies in ${theName(mainFam.title)}` : ''].filter(Boolean).join(', '),
+          boards: [
+            {
+              id: newId(),
+              kind: 'plan',
+              path: at.path,
+              final: at.state,
+              text: [
+                others.length ? `The other variations: ${others.map((fi) => `${sheet.families[fi].title} (${Math.round(sheet.families[fi].share * 100)}% of the games)`).join(', ')}.` : '',
+                ...others.map((fi) => `${sheet.families[fi].title}: ${orderOf(rawSheet.families[fi]).join(', ')}.`),
+                diffs.length ? `Different from your setup in ${theName(mainFam.title)}: ${diffs.join('; ')}.` : '',
+                quiet.length ? `In ${theName(mainFam.title)}, after a quiet move: ${quiet.map((ei) => `!${rawMain.exceptions[ei].trigger} => ${rawMain.exceptions[ei].answer.san}`).join(', ')}.` : '',
+                `Source: ${source}`
+              ]
+                .filter(Boolean)
+                .join('\n'),
+              // No arrows: an answer such as bxc6 means nothing on the start
+              // position without the opponent's move before it, and a Plan
+              // card shows only your own moves; the sheet shows them all.
+              arrows: [],
+              circles: [],
+              sheet: s4
+            }
+          ]
+        });
+      }
+      const drills = others.slice(0, MAX_OTHER_DRILLS).flatMap((fi): BoardSpec[] => {
+        const d = drillOf(rawSheet.families[fi]);
+        if (!d) return [];
+        const f = sheet.families[fi];
+        return [
+          {
+            id: newId(),
+            kind: 'reactions',
+            path: at.path,
+            start: at.state,
+            line: d.line,
+            text: [`${theName(f.title).replace(/^t/, 'T')} (${Math.round(f.share * 100)}% of the games): your setup one move after the other, in its most played line: ${d.own.join(' ')}.`, `Source: ${source}`].join('\n')
+          }
+        ];
+      });
+      if (drills.length > 0)
+        cards.push({ id: newId(), kind: 'drill', name: 'In order: other variations', level: '4', info: others.slice(0, MAX_OTHER_DRILLS).map((fi) => sheet.families[fi].title).join(', '), boards: drills });
+      // A quiet group's "Reaction: !X" card shows where your pieces go after
+      // !X: level 2 does that for the most played variation and the Other
+      // variations sheet for the others, so such a card is left out (and the
+      // links to it).
+      const shownFams = [mainIdx, ...(sheetShown ? others : [])].map((fi) => rawSheet.families[fi]);
+      const covered = (d: (typeof draws)[number]) => shownFams.some((f) => f.decisions.some((dm) => d.moves.some((m) => keyOf(m) === keyOf(dm) && (m as Partial<MapMove>).ply === dm.ply)));
+      const gone = new Set(draws.filter((d) => d.link && covered(d) && cards.find((c) => c.id === d.link)?.kind === 'reaction').map((d) => d.link!));
+      if (gone.size > 0) {
+        for (let i = cards.length - 1; i >= 0; i--) if (gone.has(cards[i].id)) cards.splice(i, 1);
+        for (const c of cards) for (const b of c.boards) if (b.kind === 'plan') b.arrows = b.arrows.map((a) => (a.notes?.linkCardId && gone.has(a.notes.linkCardId) ? unlinked(a) : a));
+      }
+    }
+    for (const c of cards) if (!c.level) c.level = LEVEL_OF[c.kind];
+  }
+  cards.sort((a, b) => (levels ? LEVEL_RANK[a.level ?? '4'] - LEVEL_RANK[b.level ?? '4'] : 0) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 
   // The opening summary tables.
   const startSans = [...setup, ...at.path].map((m) => m.san);

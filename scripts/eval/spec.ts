@@ -5,7 +5,7 @@
 import { startingPosition } from '../../src/chess';
 import { createGameState, makeMove, type GameState } from '../../src/chessEngine';
 import type { LineMove } from '../../src/importOpening';
-import type { Arrow, BoardRule, BoardSheet, Circle, PieceRoute } from '../../src/types';
+import type { Arrow, BoardRule, BoardSheet, CardLevel, Circle, PieceRoute } from '../../src/types';
 
 export type GenArrow = Arrow & { link?: string; linkBoard?: number };
 
@@ -24,6 +24,7 @@ export interface GenCard {
   name: string;
   mode: 'summary' | 'plan' | 'reactions';
   fastRevision?: boolean;
+  level?: CardLevel; // the level of understanding (levels.ts)
   boards: GenBoard[];
 }
 

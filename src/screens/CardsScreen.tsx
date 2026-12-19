@@ -86,8 +86,10 @@ function CardRow({
   useEffect(() => setPendingName(null), [card.name]);
   const shownName = pendingName ?? card.name;
   const label = shownName || cardPreviewText(card);
-  // "Summary · Summary" says it twice: a Summary card named Summary is just "Summary".
-  const title = prefix === 'Summary ·' && (!shownName || shownName.trim().toLowerCase() === 'summary') ? 'Summary' : `${prefix} ${label}`;
+  // "Summary · Summary" says it twice: a Summary card named Summary is just
+  // "Summary", one named "Summary: Mieses Variation" "Summary · Mieses Variation".
+  const summaryRest = prefix === 'Summary ·' ? shownName.trim().replace(/^summary\s*(:\s*|$)/i, '') : null;
+  const title = summaryRest === null ? `${prefix} ${label}` : summaryRest ? `${prefix} ${summaryRest}` : 'Summary';
   const mode = modeColors[card.mode] ?? modeColors.others;
   const modeIcon = <IconTile name={MODE_ICONS[card.mode]} color={mode.fg} background={mode.bg} size={44} />;
 

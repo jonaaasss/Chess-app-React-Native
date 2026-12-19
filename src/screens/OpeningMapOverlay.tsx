@@ -18,6 +18,7 @@ import { DB_LABEL, fetchExplorer, getExplorerDb } from '../lichessExplorer';
 import { DEFAULT_MAP_OPTIONS, moveLabel, scanOpening, type MapNode, type MapResult } from '../openingMap';
 import { buildOpening, type BuiltOpening, type CardSpec } from '../openingBuilder';
 import type { Move } from '../planGenerator';
+import { levelTitle } from '../levels';
 import { useStockfishEngine } from '../engine/useStockfishEngine';
 import { engineEvaluator, type EngineEval } from '../ownMove';
 import { cloudThenPhone } from '../planMaker';
@@ -28,7 +29,7 @@ import { allowScreenOff, keepScreenOn } from '../keepAwake';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from '../storage';
 import type { Arrow, BoardMove, Card, CardMode, OpeningStartPosition } from '../types';
 
-const MODE: Record<CardSpec['kind'], CardMode> = { summary: 'summary', line: 'reactions', rules: 'plan', firstMove: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
 
 function OpeningMapOverlay({
   repertoireId,
@@ -152,8 +153,9 @@ function OpeningMapOverlay({
   if (result) collectChoices(result.root);
   const label = (path: Move[]) => path.map((m, i) => moveLabel({ ...m, ply: i }, startPly)).join(' ');
 
-  function history(path: Move[]): BoardMove[] {
+  function history(path: Move[], fromStandard = false): BoardMove[] {
     let st = startState;
+    if (fromStandard) return [];
     const out: BoardMove[] = start.setupMoves.map((m) => ({ ...m, piecesAfter: { ...m.piecesAfter }, castlingAfter: { ...m.castlingAfter }, arrowsAfter: [], circlesAfter: [] }));
     for (const m of path) {
       const r = makeMove(st, m.from, m.to, m.promotion);
@@ -185,10 +187,11 @@ function OpeningMapOverlay({
           const board =
             b.kind === 'plan'
               ? makePlanBoard(i, history(b.path), b.final, b.text, b.arrows.map(unlink), b.circles, { rule: b.rule, pieceRoutes: b.pieceRoutes, sheet: b.sheet })
-              : makeReactionsBoard(i, history(b.path), b.start, b.text, b.line);
+              : makeReactionsBoard(i, history(b.path, b.fromStandard), b.start, b.text, b.line);
           return { ...board, id: b.id };
         }),
-        fastRevision: true
+        fastRevision: true,
+        ...(c.level ? { level: c.level } : {})
       }));
       await setOpeningSummary(opening.id, built.openingSummary);
       for (const card of cards) await saveCard(card);
@@ -219,7 +222,7 @@ function OpeningMapOverlay({
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.intro}>
-          Cards made from the Lichess explorer, in the style of your Italian. Tick the ones you want; nothing is saved before Create.
+          Cards made from the Lichess explorer, one or more per level: 1 the moves, 2 your setup, 3a reactions, 3b your threats, 4 other variations. Tick the ones you want; nothing is saved before Create.
         </Text>
         {status && (
           <View style={styles.statusRow}>
@@ -261,29 +264,32 @@ function OpeningMapOverlay({
             </View>
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Cards</Text>
-              {built!.cards.map((c) => {
+              {built!.cards.map((c, ci) => {
                 const on = selected.has(c.id);
+                const header = c.level && c.level !== built!.cards[ci - 1]?.level ? levelTitle(c.level) : null;
                 return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() =>
-                      setSelected((prev) => {
-                        const n = new Set(prev);
-                        if (n.has(c.id)) n.delete(c.id);
-                        else n.add(c.id);
-                        return n;
-                      })
-                    }
-                    style={styles.leaf}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                  >
-                    <View style={[styles.box, on && styles.boxOn]}>{on && <Icon name="check" size={18} color={colors.onPrimary} />}</View>
-                    <View style={styles.leafBody}>
-                      <Text style={styles.leafText}>{c.boards.length > 1 ? `${c.name} (${c.boards.length} boards)` : c.name}</Text>
-                      {!!c.info && <Text style={styles.leafInfo}>{c.info}</Text>}
-                    </View>
-                  </Pressable>
+                  <React.Fragment key={c.id}>
+                    {header && <Text style={styles.levelHeader}>{header}</Text>}
+                    <Pressable
+                      onPress={() =>
+                        setSelected((prev) => {
+                          const n = new Set(prev);
+                          if (n.has(c.id)) n.delete(c.id);
+                          else n.add(c.id);
+                          return n;
+                        })
+                      }
+                      style={styles.leaf}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                    >
+                      <View style={[styles.box, on && styles.boxOn]}>{on && <Icon name="check" size={18} color={colors.onPrimary} />}</View>
+                      <View style={styles.leafBody}>
+                        <Text style={styles.leafText}>{c.boards.length > 1 ? `${c.name} (${c.boards.length} boards)` : c.name}</Text>
+                        {!!c.info && <Text style={styles.leafInfo}>{c.info}</Text>}
+                      </View>
+                    </Pressable>
+                  </React.Fragment>
                 );
               })}
             </View>
@@ -324,6 +330,7 @@ const styles = StyleSheet.create({
   leafBody: { flex: 1, gap: 2 },
   leafText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   leafInfo: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
+  levelHeader: { color: colors.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 12, marginBottom: 2 },
   choice: { gap: 6, marginBottom: 6 },
   choiceText: { color: colors.textPrimary, fontSize: 14, lineHeight: 20 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -275,6 +275,7 @@ function StepRow({ s, card, selected, onPress }: { s: BoardSheetStep; card?: boo
           {h.head}
           {h.usual ? <Text style={styles.dim}>{` (${h.usual})`}</Text> : null}
         </Text>
+        {s.vsMain ? <Text style={styles.vsMain}>{`Instead of ${s.vsMain}`}</Text> : null}
         {s.why ? <Text style={styles.why}>{s.why}</Text> : null}
         {s.note ? (
           <View style={styles.note}>
@@ -449,6 +450,7 @@ const styles = StyleSheet.create({
   head: { color: colors.textPrimary, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   dim: { color: colors.textSecondary, fontWeight: '500' },
   why: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
+  vsMain: { color: colors.cream, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   note: { flexDirection: 'row', gap: 8, marginTop: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: radius.sm, backgroundColor: colors.field },
   noteIcon: { marginTop: 1 },
   noteText: { flex: 1, color: colors.textSecondary, fontSize: 13, lineHeight: 18 },

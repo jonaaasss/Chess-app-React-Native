@@ -245,6 +245,7 @@ export interface BoardSheetStep {
   why?: string;
   recapture?: boolean; // takes back on the square the opponent just took on
   note?: string; // which piece takes back and why ("bxc6, not dxc6 (3% …): after dxc6, !Qxd8+ …")
+  vsMain?: string; // another variation (level 4): what the most played one plays instead ("Bg7 in the Mieses Variation")
 }
 export interface BoardSheetException {
   at: number; // the step it replaces

@@ -73,9 +73,9 @@ const fmt = (x: number | null) => (x === null ? '–' : x.toFixed(2));
 const mark = (c: Criterion) => (c.pass === null ? '' : c.pass ? ' ✓' : ' ✗');
 
 function table(rows: Scores[]): string {
-  const head = '| Opening | a Technical | b Content | c Source | d Like Jonas | e Usable | f Repeatable | g Covers | Total |\n|---|---|---|---|---|---|---|---|---|';
+  const head = '| Opening | a Technical | b Content | c Source | d Like Jonas | e Usable | f Repeatable | g Covers | h Levels | Total |\n|---|---|---|---|---|---|---|---|---|---|';
   const line = (s: Scores) =>
-    `| ${s.title} | ${(['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const).map((k) => fmt(s[k].score) + mark(s[k])).join(' | ')} | ${s.total.toFixed(2)} |`;
+    `| ${s.title} | ${(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const).map((k) => fmt(s[k]?.score ?? null) + (s[k] ? mark(s[k]) : '')).join(' | ')} | ${s.total.toFixed(2)} |`;
   return [head, ...rows.map(line)].join('\n');
 }
 
@@ -83,8 +83,9 @@ function details(rows: Scores[]): string {
   const out: string[] = [];
   for (const s of rows) {
     out.push(`\n### ${s.title}`);
-    for (const k of ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const) {
+    for (const k of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const) {
       const c = s[k];
+      if (!c) continue;
       const parts = Object.entries(c.parts)
         .map(([n, v]) => `${n} ${fmt(v)}`)
         .join(', ');
@@ -177,7 +178,7 @@ async function score() {
         r.f.score = (r.f.score + ec.same / ec.total) / 2;
         r.f.pass = r.f.score >= THRESHOLDS.f;
         r.f.notes.push(engineLine);
-        const crit = [r.a, r.b, r.c, r.d, r.e, r.f, r.g];
+        const crit = [r.a, r.b, r.c, r.d, r.e, r.f, r.g, r.h];
         const v = crit.map((c) => c.score).filter((x): x is number => x !== null);
         r.total = v.reduce((t, x) => t + x, 0) / v.length;
         r.allPass = crit.every((c) => c.pass !== false);
@@ -185,12 +186,18 @@ async function score() {
   }
   const generated = rows.filter((r) => r.id !== 'italian-gold');
   const avg = generated.length ? generated.reduce((t, r) => t + r.total, 0) / generated.length : 0;
+  // The same mean without h (levels, 2026-12-19), to compare with older runs.
+  const withoutH = (r: Scores) => {
+    const v = [r.a, r.b, r.c, r.d, r.e, r.f, r.g].map((c) => c.score).filter((x): x is number => x !== null);
+    return v.length ? v.reduce((t, x) => t + x, 0) / v.length : 0;
+  };
+  const avgAG = generated.length ? generated.reduce((t, r) => t + withoutH(r), 0) / generated.length : 0;
   const report = [
     `# Evaluation ${path.basename(run)}`,
     '',
     table(rows),
     '',
-    `Mean total of the generated openings: **${avg.toFixed(3)}**. ${engineLine} Thresholds: ${JSON.stringify(THRESHOLDS)}`,
+    `Mean total of the generated openings: **${avg.toFixed(3)}** (a–g only: ${avgAG.toFixed(3)}). ${engineLine} Thresholds: ${JSON.stringify(THRESHOLDS)}`,
     details(rows),
     '',
     '## For Jonas to judge',

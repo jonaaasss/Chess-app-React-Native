@@ -29,7 +29,7 @@ const DB = 'lichess' as const;
 const SOURCE = `Lichess explorer (${DB_LABEL[DB]})`;
 const fetcher = (fen: string) => fetchExplorer(fen, DB);
 const stateOf = (s: OpeningStartPosition): GameState => ({ pieces: s.pieces, turn: s.turn, castling: s.castling, enPassant: s.enPassant });
-const MODE: Record<CardSpec['kind'], GenCard['mode']> = { summary: 'summary', line: 'reactions', rules: 'plan', firstMove: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], GenCard['mode']> = { moves: 'reactions', summary: 'summary', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
 
 export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
   const start = startFromSans(tc.startSans);
@@ -59,10 +59,11 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
     name: c.name,
     mode: MODE[c.kind],
     fastRevision: true,
+    ...(c.level ? { level: c.level } : {}),
     boards: c.boards.map((b) =>
       b.kind === 'plan'
         ? { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: b.arrows.map(linkify), circles: b.circles, ...(b.rule ? { rule: b.rule } : {}), ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}), ...(b.sheet ? { sheet: b.sheet } : {}) }
-        : { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: [], circles: [], line: lineMovesText(b.line) }
+        : { moves: b.fromStandard ? [] : [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: [], circles: [], line: lineMovesText(b.line) }
     )
   }));
   return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves: played.sans, summary: built.openingSummary, cards, problems: [] };
@@ -281,7 +282,7 @@ export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpe
   // Plan-like cards only: a Rules of thumb or Reactions: first move board
   // holds one answer, not a plan (the Scotch's Mieses plan after 8.c4 lost its
   // board to "If !c4 => …").
-  for (const c of map.cards.filter((x) => !/^Rules of thumb|^Reactions: first move/.test(x.name)))
+  for (const c of map.cards.filter((x) => !/^Rules of thumb|^Reactions: first move|^Your threats/.test(x.name)))
     for (const b of c.boards) {
       const p = playLine(b.moves);
       if (!p) continue;
@@ -294,11 +295,15 @@ export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpe
   const vars = await runVariations({ ...tc, names: undefined }, eng, skip, lines);
   const boards = vars.cards.flatMap((c) => c.boards);
   const cards = [...map.cards];
-  if (boards.length) {
+  const levels = cards.some((c) => c.level);
+  // With levels, where your pieces go in the other variations is the
+  // Opening map's level 4 ("Other variations"): no Key plans card, only the
+  // any-time rules from Variations.
+  if (boards.length && !levels) {
     const at = cards.findIndex((c) => c.mode === 'summary') + 1;
     cards.splice(at, 0, { name: 'Key plans', mode: 'plan', fastRevision: true, boards });
   }
-  addAnyTime(cards, vars.anyTime ?? [], tc.color);
+  addAnyTime(cards, vars.anyTime ?? [], tc.color, levels);
   return { ...map, pipeline: tc.pipeline, cards, problems: [...map.problems, ...vars.problems] };
 }
 
@@ -308,17 +313,18 @@ export async function runCombo(tc: TestCase, eng: NodeStockfish): Promise<GenOpe
 // when both moves can be played from the Summary's position (the opponent's
 // piece on its square, your answer legal right after it).
 const MAX_RULE_BOARDS = 8; // a card holds at most 8 boards (MAX_BOARDS)
-function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b') {
+function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b', levels = false) {
   if (found.length === 0) return;
   // The card of rules that hold wherever the move comes (not the steps along a line).
   let first = cards.find((c) => c.name === 'Rules of thumb');
   if (!first) {
-    first = { name: 'Rules of thumb', mode: 'plan', fastRevision: true, boards: [] };
-    const at = cards.findIndex((c) => /^Rules of thumb: step by step|^Reactions: first move|^Reaction: /.test(c.name));
+    first = { name: 'Rules of thumb', mode: 'plan', fastRevision: true, ...(levels ? { level: '3a' as const } : {}), boards: [] };
+    const at = levels ? cards.findIndex((c) => c.level === '3b' || c.level === '4' || /^Reactions: first move/.test(c.name)) : cards.findIndex((c) => /^Rules of thumb: step by step|^Reactions: first move|^Reaction: /.test(c.name));
     cards.splice(at < 0 ? cards.length : at, 0, first);
   }
   const allBoards = cards.filter((c) => /^Rules of thumb|^Reactions: first move/.test(c.name)).flatMap((c) => c.boards);
-  const summary = cards.find((c) => c.mode === 'summary')?.boards[0];
+  // With levels the Summary (level 2) shows no threats: they are level 3a.
+  const summary = levels ? undefined : cards.find((c) => c.mode === 'summary')?.boards[0];
   const sumPlayed = summary ? playLine(summary.moves) : null;
   const sumState = sumPlayed ? sumPlayed.states[sumPlayed.states.length - 1] : null;
   const opp = you === 'w' ? 'b' : 'w';

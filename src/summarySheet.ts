@@ -146,22 +146,36 @@ export function buildSummarySheet(result: MapResult, yourColor: 'w' | 'b', opts:
   };
   walk(result.root, [], 1);
 
-  // The families: one per path of groups through the splits.
+  // The families: one per path of groups through the splits. A group that
+  // splits again further on (4.c3, then 5.d4 or 5.d3) only splits under its
+  // main move, so its other moves (4.O-O, 4.d3: the same plan by the
+  // signature) get a family of their own. The label names every move of a
+  // decision ("!O-O / !d3").
   type Check = { at: MapNode; keys: Set<string> };
-  const fams: { decisions: MapMove[]; checks: Check[]; share: number; node: MapNode }[] = [];
-  const collect = (list: MapSplit[], decisions: MapMove[], checks: Check[]) => {
+  const fams: { decisions: MapMove[]; labels: string[]; checks: Check[]; share: number; node: MapNode }[] = [];
+  const weightOf = (at: MapNode, keys: Set<string>) => at.children.filter((k) => keys.has(keyOf(k.move))).reduce((s, k) => s + k.node.weight, 0);
+  const named = (moves: MapMove[]) => moves.map((m) => `!${m.san}`).join(' / ');
+  const collect = (list: MapSplit[], decisions: MapMove[], labels: string[], checks: Check[]) => {
     for (const sp of list) {
       for (const g of sp.groups) {
         const d = [...decisions, g.moves[0].move];
-        const keys = new Set(g.moves.map((m) => keyOf(m.move)));
-        const c = [...checks, { at: sp.at, keys }];
-        if (g.splits.length > 0) collect(g.splits, d, c);
-        else fams.push({ decisions: d, checks: c, share: sp.at.children.filter((k) => keys.has(keyOf(k.move))).reduce((s, k) => s + k.node.weight, 0), node: g.main });
+        if (g.splits.length > 0) {
+          const mainKey = new Set([keyOf(g.moves[0].move)]);
+          collect(g.splits, d, [...labels, named([g.moves[0].move])], [...checks, { at: sp.at, keys: mainKey }]);
+          const others = g.moves.slice(1).map((m) => m.move);
+          const keys = new Set(others.map(keyOf));
+          const node = sp.at.children.find((k) => keyOf(k.move) === keyOf(others[0] ?? g.moves[0].move))?.node;
+          if (others.length > 0 && node && weightOf(sp.at, keys) > 0)
+            fams.push({ decisions: [...decisions, others[0]], labels: [...labels, named(others)], checks: [...checks, { at: sp.at, keys }], share: weightOf(sp.at, keys), node });
+        } else {
+          const keys = new Set(g.moves.map((m) => keyOf(m.move)));
+          fams.push({ decisions: d, labels: [...labels, named(g.moves.map((m) => m.move))], checks: [...checks, { at: sp.at, keys }], share: weightOf(sp.at, keys), node: g.main });
+        }
       }
     }
   };
-  collect(result.splits, [], []);
-  if (fams.length === 0) fams.push({ decisions: [], checks: [], share: 1, node: result.root });
+  collect(result.splits, [], [], []);
+  if (fams.length === 0) fams.push({ decisions: [], labels: [], checks: [], share: 1, node: result.root });
 
   const families: SheetFamily[] = fams.map((f) => {
     const decisionKeys = new Set(f.decisions.map(keyOf));
@@ -296,15 +310,26 @@ export function buildSummarySheet(result: MapResult, yourColor: 'w' | 'b', opts:
     exceptions.sort((a, b) => b.share - a.share);
     return {
       decisions: f.decisions,
-      label: f.decisions.map((d) => `!${d.san}`).join(' '),
+      label: f.labels.join(' '),
       share: f.share,
       path: f.node.path,
       steps,
       exceptions: exceptions.slice(0, opts.maxExceptions)
     };
   });
-  families.sort((a, b) => b.share - a.share);
-  return { families, pieces: sheetPieces(result.root.state, families, yourColor) };
+  // In the order of the tree: at each decision the most played branch first
+  // (4.c3 before 4.O-O, then 5.d4 before 5.d3), so the first family is the
+  // most played variation by the moves that make it, also when a family
+  // that splits no further holds more games than each half of one that does.
+  const rank = fams.map((f) => f.checks.map((c) => weightOf(c.at, c.keys)));
+  const order = families
+    .map((_, i) => i)
+    .sort((a, b) => {
+      for (let k = 0; k < Math.min(rank[a].length, rank[b].length); k++) if (Math.abs(rank[a][k] - rank[b][k]) > 1e-9) return rank[b][k] - rank[a][k];
+      return families[b].share - families[a].share;
+    });
+  const sorted = order.map((i) => families[i]);
+  return { families: sorted, pieces: sheetPieces(result.root.state, sorted, yourColor) };
 }
 
 // Per piece: where the sheet sends it (steps and exceptions), named by its
@@ -450,13 +475,19 @@ export async function recaptureNote(
 export function toBoardSheet(sheet: SummarySheet, start: GameState, ply: number): BoardSheet {
   const sans = (p: MapMove[]) => p.map((m) => m.san);
   const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  // The moves of a family's last decision ("!O-O / !d3" → O-O, d3).
+  const lastMoves = (f: SheetFamily): string[] => (f.label.match(/!\S+(?: \/ !\S+)*/g)?.pop() ?? '').split(' / ').map((x) => x.slice(1)).filter(Boolean);
   const numbered = (f: SheetFamily): string | null => {
     const d = f.decisions[f.decisions.length - 1];
     if (!d) return null;
     const abs = ply + d.ply;
-    return `${Math.floor(abs / 2) + 1}.${abs % 2 === 0 ? '' : '..'}${d.san}`;
+    const no = `${Math.floor(abs / 2) + 1}.${abs % 2 === 0 ? '' : '..'}`;
+    const moves = lastMoves(f);
+    return (moves.length > 1 ? moves : [d.san]).map((m) => `${no}${m}`).join(' / ');
   };
   const named = (f: SheetFamily): string | null => {
+    // Several moves make the family: Lichess's name of one would mislead.
+    if (lastMoves(f).length > 1) return null;
     if (!f.name || !f.name.includes(':')) return null;
     return f.name.split(': ').pop()!.split(', ').pop()!;
   };

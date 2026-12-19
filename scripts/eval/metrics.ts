@@ -13,6 +13,7 @@ import { coverage, isObvious } from './coverage';
 import { checkPgn, toLichessPgn } from './pgn';
 import { moveIdea } from '../../src/moveIdeas';
 import { engineLinesFor, type EngineLines } from '../../src/planMaker';
+import { linePaths } from './pipelines';
 
 // Stockfish for b14/b15 (the same source as the generators: Lichess cloud,
 // else Node Stockfish), set by main.ts before scoring.
@@ -28,7 +29,8 @@ export const THRESHOLDS = {
   d: 0.6,
   e: { cards: 10, boards: 24, arrowsSummary: 16, arrowsBoard: 10, boardsWithinArrows: 0.9 },
   f: 1,
-  g: 0.8
+  g: 0.8,
+  h: 0.8
 };
 
 export interface Criterion {
@@ -48,6 +50,7 @@ export interface Scores {
   e: Criterion;
   f: Criterion;
   g: Criterion;
+  h: Criterion;
   total: number;
   allPass: boolean;
 }
@@ -75,7 +78,8 @@ function stateOf(b: GenBoard): GameState | null {
 }
 
 // Cards by role (names as the generators and Jonas's Italian use them).
-const isFirstMoveStyle = (c: GenCard) => /^Reactions: first move|^Rules of thumb/i.test(c.name) || /^No |^Leaves your variations/.test(c.name);
+// "Your threats" (level 3b) holds one move per board, like the rule cards.
+const isFirstMoveStyle = (c: GenCard) => /^Reactions: first move|^Rules of thumb|^Your threats/i.test(c.name) || /^No |^Leaves your variations/.test(c.name);
 const isReactionCard = (c: GenCard) => /^Reaction: /i.test(c.name);
 const isKeyLike = (c: GenCard) => c.mode === 'plan' && !isFirstMoveStyle(c) && !isReactionCard(c);
 
@@ -404,6 +408,11 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
       const st = stateOf(b);
       if (!st) continue;
       planAll += 1;
+      // A Summary sheet (level 4's "Other variations") shows the plan as its steps.
+      if (b.sheet) {
+        if (b.sheet.families.every((f) => f.steps.length >= 2)) planOk += 1;
+        continue;
+      }
       const mine = b.arrows.filter((a) => !isThreat(a) && !a.belongsTo && own(a, st, o.color));
       if (mine.length >= 2) planOk += 1;
     }
@@ -850,12 +859,13 @@ function jonasRulesFound(o: GenOpening, rules: JonasRule[], notes: string[]): nu
   const texts = o.cards.flatMap((c) => c.boards.flatMap((b) => [b.text, b.rule?.why ?? '', b.rule?.contrast?.text ?? '']));
   const pairs = pairsOf(o, false);
   const ruleBoards = o.cards.filter((c) => /^Rules of thumb/i.test(c.name)).flatMap((c) => c.boards.filter((b) => b.rule));
-  const summaryBoard = o.cards.find((c) => /^Summary/i.test(c.name))?.boards[0];
-  // Where a piece goes: the ghost pieces (design 5), or the sheet's "Per piece" (design B2).
-  const routes = [
-    ...(summaryBoard?.pieceRoutes ?? []).map((p) => ({ square: p.square, to: p.routes.map((x) => x.to) })),
-    ...(summaryBoard?.sheet?.pieces ?? []).map((p) => ({ square: p.square, to: p.moves.map((x) => x.to) }))
-  ];
+  // Where a piece goes: the ghost pieces (design 5), or the sheet's "Per piece"
+  // (design B2), on any card (with levels the other variations' sheet is level 4).
+  const sheetBoards = o.cards.flatMap((c) => c.boards.filter((b) => b.sheet || b.pieceRoutes?.length));
+  const routes = sheetBoards.flatMap((b) => [
+    ...(b.pieceRoutes ?? []).map((p) => ({ square: p.square, to: p.routes.map((x) => x.to) })),
+    ...(b.sheet?.pieces ?? []).map((p) => ({ square: p.square, to: p.moves.map((x) => x.to) }))
+  ]);
   const ok = rules.filter((r) => {
     if (r.pair) {
       const [t, a] = r.pair.map(normSan);
@@ -937,6 +947,204 @@ function criterionE(o: GenOpening): Criterion {
   return { score: mean(Object.values(parts)), pass, parts, notes };
 }
 
+// --- (h) levels of understanding (Jonas, 2026-12-19) --------------------------
+// Only for openings whose cards have levels (the Opening map and combo):
+// h1 level 1 "The moves" replays exactly the opening's start moves;
+// h2 level 2 is one variation (one family on its sheet) and its "In order"
+//    line plays every step of that sheet;
+// h3 level 3a: at each of your moves in the Specific lines one move is
+//    clearly the best (Stockfish at least NEED better than every other move
+//    played in 10% of the games there and its top lines), the rule the
+//    lines are followed by;
+// h4 level 3b: each threat move is about Stockfish's best (MARGIN) on its
+//    board and the text says when it works (or that players miss it);
+// h5 level 4: every opponent move with at least 10% of the games at the
+//    first opponent decision has a variation on a level 2 or 4 sheet or a
+//    Specific line;
+// h6 every card has a level.
+const LINE_SHARE = 0.1;
+async function criterionH(o: GenOpening): Promise<Criterion> {
+  if (!o.cards.some((c) => c.level)) return { score: null, pass: null, parts: {}, notes: [] };
+  const notes: string[] = [];
+  const you = o.color;
+  const read = async (st: GameState) => {
+    try {
+      return await fetchExplorer(fenOf(st), 'lichess');
+    } catch {
+      return null;
+    }
+  };
+  const tokens = (line: string) => line.replace(/[()]/g, ' ').split(/\s+/).filter(Boolean).map((t) => t.replace(/^\d+\.+/, '')).filter(Boolean);
+  // h1
+  let h1: number | null = null;
+  if (o.startMoves.length) {
+    const c = o.cards.find((x) => x.level === '1' && x.mode === 'reactions');
+    const b = c?.boards[0];
+    const ok = !!b && b.moves.length === 0 && tokens(b.line ?? '').map(normSan).join(' ') === o.startMoves.map(normSan).join(' ');
+    h1 = ok ? 1 : 0;
+    if (!ok) notes.push(c ? 'level 1: its line is not the start moves' : 'level 1: no "The moves" card');
+  }
+  // h2
+  const parts2: number[] = [];
+  const sum2 = o.cards.find((x) => x.level === '2' && x.mode === 'summary');
+  const sheet2 = sum2?.boards[0]?.sheet;
+  if (sheet2) {
+    parts2.push(sheet2.families.length === 1 ? 1 : 0);
+    if (sheet2.families.length !== 1) notes.push(`level 2: ${sheet2.families.length} variations on its sheet`);
+    const drill = o.cards.find((x) => x.level === '2' && x.mode === 'reactions');
+    const fam = sheet2.families[0];
+    if (drill && fam) {
+      const b = drill.boards[0];
+      const all = [...b.moves, ...tokens(b.line ?? '')];
+      const p = playLine(all);
+      const mine = p ? p.sans.filter((_, i) => p.states[i].turn === you).map(normSan) : [];
+      const hit = fam.steps.filter((st) => mine.includes(normSan(st.answer))).length;
+      parts2.push(fam.steps.length ? hit / fam.steps.length : 1);
+      if (hit < fam.steps.length) notes.push(`level 2: the In order line plays ${hit} of ${fam.steps.length} steps`);
+    } else {
+      parts2.push(0);
+      notes.push('level 2: no In order card');
+    }
+  } else if (sum2) parts2.push(1);
+  else notes.push('level 2: no Summary');
+  const h2 = sum2 ? mean(parts2) : 0;
+  // h3
+  let h3: number | null = null;
+  if (engine) {
+    let ok = 0;
+    let all = 0;
+    const seen = new Set<string>();
+    for (const c of o.cards.filter((x) => x.level === '3a' && x.mode === 'reactions'))
+      for (const b of c.boards) {
+        if (!b.line) continue;
+        for (const path of linePaths(b.moves, b.line)) {
+          const p = playLine(path);
+          if (!p) continue;
+          for (let i = b.moves.length; i < p.sans.length; i++) {
+            const st = p.states[i];
+            if (st.turn !== you) continue;
+            const key = `${fenOf(st)} ${p.sans[i]}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const verdict = await clearlyBestHere(st, p.sans[i], you, read);
+            if (verdict === null) continue;
+            all += 1;
+            if (verdict.ok) ok += 1;
+            else if (notes.length < 16) notes.push(`level 3a: ${c.name}: ${p.sans[i]} is not clearly best (${verdict.why})`);
+          }
+        }
+      }
+    h3 = ratio(ok, all);
+  }
+  // h4
+  let h4: number | null = null;
+  if (engine) {
+    let ok = 0;
+    let all = 0;
+    for (const c of o.cards.filter((x) => x.level === '3b'))
+      for (const [bi, b] of c.boards.entries()) {
+        const st = stateOf(b);
+        const a = b.arrows.find((x) => st && own(x, st, you));
+        if (!st || !a) continue;
+        const top = await engineLinesFor(engine, st);
+        if (!top || top.length === 0) continue;
+        const forYou = (cp: number) => (you === 'w' ? cp : -cp);
+        const best = Math.max(...top.map((l) => forYou(l.cp)));
+        const key = `${a.from}${a.to}`;
+        let cp = top.find((l) => `${l.from}${l.to}` === key)?.cp;
+        if (cp === undefined) cp = (await engineLinesFor(engine, st, [key]))?.find((l) => `${l.from}${l.to}` === key)?.cp;
+        if (cp === undefined) continue;
+        all += 1;
+        const sound = best - forYou(cp) <= MARGIN;
+        const says = /It works|It does not work|most players choose/.test(b.text);
+        if (sound && says) ok += 1;
+        else if (notes.length < 16) notes.push(`level 3b: ${c.name} board ${bi + 1}: ${sound ? 'no condition in the text' : `${((best - forYou(cp)) / 100).toFixed(1)} pawn from Stockfish's best`}`);
+      }
+    h4 = ratio(ok, all);
+  }
+  // h5
+  let h5: number | null = null;
+  {
+    const start = playLine(o.startMoves);
+    let st = start ? start.states[start.states.length - 1] : null;
+    const pre: string[] = [];
+    for (let k = 0; st && st.turn === you && k < 3; k++) {
+      const res = await read(st);
+      const mv = res?.moves[0] ? moveForSan(st, res.moves[0].san) : null;
+      if (!mv) {
+        st = null;
+        break;
+      }
+      const r = makeMove(st, mv.from, mv.to, mv.promotion);
+      pre.push(r.san);
+      st = r.next;
+    }
+    const res = st ? await read(st) : null;
+    const total = res ? res.moves.reduce((t, m) => t + m.games, 0) : 0;
+    if (st && res && total > 0) {
+      const wanted = res.moves.filter((m) => m.games / total >= LINE_SHARE).map((m) => normSan(m.san));
+      const k = pre.length;
+      const paths: string[][] = [];
+      // A family made of several moves names them all in its label
+      // ("!O-O / !d3"); a sheet without splits (one family, no moves in
+      // front) covers every opponent move: they all share the setup.
+      const labelled = new Set<string>();
+      let all = false;
+      for (const c of o.cards) {
+        if (c.level !== '2' && c.level !== '4' && !(c.level === '3a' && c.mode === 'reactions')) continue;
+        for (const b of c.boards) {
+          for (const f of b.sheet?.families ?? []) {
+            paths.push(f.path.map(normSan));
+            for (const t of (f.label ?? '').match(/!\S+/g) ?? []) labelled.add(normSan(t.slice(1)));
+          }
+          if (b.sheet && b.sheet.families.length === 1 && b.sheet.families[0].path.length === 0) all = true;
+          if (c.mode === 'reactions' && b.line) paths.push([...b.moves.slice(o.startMoves.length), ...tokens(b.line)].map(normSan));
+        }
+      }
+      const found = wanted.filter((m) => all || labelled.has(m) || paths.some((p) => p[k] === m));
+      h5 = ratio(found.length, wanted.length);
+      const missing = wanted.filter((m) => !found.includes(m));
+      if (missing.length) notes.push(`level 4: no variation for ${missing.join(', ')}`);
+    }
+  }
+  const h6 = ratio(o.cards.filter((c) => c.level).length, o.cards.length);
+  const parts = { h1, h2, h3, h4, h5, h6 };
+  const score = mean(Object.values(parts));
+  return { score, pass: score === null ? null : score >= THRESHOLDS.h, parts, notes };
+}
+
+// Is `san` clearly the best move here (h3)? The moves played in at least 10%
+// of the games and Stockfish's top lines, judged by Stockfish.
+async function clearlyBestHere(st: GameState, san: string, you: 'w' | 'b', read: (st: GameState) => Promise<{ moves: { san: string; games: number }[] } | null>): Promise<{ ok: boolean; why: string } | null> {
+  if (!engine) return null;
+  const mv = moveForSan(st, san);
+  if (!mv) return null;
+  const res = await read(st);
+  const total = res ? res.moves.reduce((t, m) => t + m.games, 0) : 0;
+  const forYou = (cp: number) => (you === 'w' ? cp : -cp);
+  const keyOf = (m: { from: string; to: string; promotion?: string }) => `${m.from}${m.to}${m.promotion ? m.promotion.toLowerCase() : ''}`;
+  const cands = new Map<string, string>(); // key → SAN
+  cands.set(keyOf(mv), san);
+  for (const m of res?.moves ?? []) {
+    if (total <= 0 || m.games / total < LINE_SHARE) continue;
+    const x = moveForSan(st, m.san);
+    if (x) cands.set(keyOf(x), m.san);
+  }
+  const top = await engineLinesFor(engine, st);
+  if (!top || top.length === 0) return null;
+  const cp = new Map<string, number>();
+  for (const l of top.slice(0, 3)) {
+    cp.set(keyOf(l), forYou(l.cp));
+    if (!cands.has(keyOf(l))) cands.set(keyOf(l), sanAt(st, l.from, l.to, you) ?? keyOf(l));
+  }
+  const missing = [...cands.keys()].filter((k) => !cp.has(k));
+  if (missing.length) for (const l of (await engineLinesFor(engine, st, missing)) ?? []) if (!cp.has(keyOf(l))) cp.set(keyOf(l), forYou(l.cp));
+  const mine = cp.get(keyOf(mv));
+  if (mine === undefined) return null;
+  const close = [...cands.entries()].filter(([k]) => k !== keyOf(mv) && cp.has(k) && mine - cp.get(k)! < NEED);
+  return close.length === 0 ? { ok: true, why: '' } : { ok: false, why: close.map(([k, s]) => `${s} ${((cp.get(k)! - mine) / 100).toFixed(1)}`).join(', ') };
+}
+
 export async function scoreOpening(o: GenOpening, gold: GenOpening | null, repeatable: boolean | null, rules: JonasRule[] | null = null): Promise<Scores> {
   const a = criterionA(o);
   const b = await criterionB(o);
@@ -947,7 +1155,8 @@ export async function scoreOpening(o: GenOpening, gold: GenOpening | null, repea
   // (g) covers the opponent's usual moves (scripts/eval/coverage.ts).
   const cov = await coverage(o);
   const g: Criterion = { score: cov.score, pass: cov.score === null ? null : cov.score >= THRESHOLDS.g, parts: {}, notes: [`${cov.nodes} positions with your move`, ...cov.notes] };
-  const crit = [a, b, c, d, e, f, g];
+  const h = await criterionH(o);
+  const crit = [a, b, c, d, e, f, g, h];
   const total = mean(crit.map((x) => x.score)) ?? 0;
-  return { id: o.id, title: o.title, a, b, c, d, e, f, g, total, allPass: crit.every((x) => x.pass !== false) };
+  return { id: o.id, title: o.title, a, b, c, d, e, f, g, h, total, allPass: crit.every((x) => x.pass !== false) };
 }

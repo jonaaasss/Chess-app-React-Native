@@ -431,7 +431,7 @@ function parsePieceRoutes(v: unknown, where: string, final: GameState): PieceRou
 
 // "sheet": the Summary as a sheet of rules of thumb (types.ts BoardSheet):
 // { families: [{ title, label, share, path, steps: [{ n, kind, answer,
-// triggers: [{ san, share }], path, why, recapture, note }], exceptions: [{
+// triggers: [{ san, share }], path, why, recapture, note, vsMain }], exceptions: [{
 // at, trigger, triggers, context, rejoins, anyTime, answer, share, path, why
 // }] }], pieces: [{ square, moves: [{ san, to, families, step, exception,
 // cond }] }] }. Every path is SAN from the board's own position ("Nxc6 bxc6
@@ -481,6 +481,7 @@ function parseSheet(v: unknown, where: string, final: GameState, ply: number): B
       if (st.kind === 'if' && triggers.length === 0) return fail(`${sw}: an "if" step needs the opponent's move in "triggers".`);
       const why = text(st.why, `${sw} "why"`);
       const note = text(st.note, `${sw} "note"`);
+      const vsMain = text(st.vsMain, `${sw} "vsMain"`);
       return {
         n: si + 1,
         kind: st.kind,
@@ -489,7 +490,8 @@ function parseSheet(v: unknown, where: string, final: GameState, ply: number): B
         path: p.sans,
         ...(why ? { why } : {}),
         ...(st.recapture === true ? { recapture: true } : {}),
-        ...(note ? { note } : {})
+        ...(note ? { note } : {}),
+        ...(vsMain ? { vsMain } : {})
       };
     });
     const exceptions = (f.exceptions === undefined ? [] : list(f.exceptions, `${fw} "exceptions"`, 0, 8)).map((e: unknown, ei: number): BoardSheetException => {
@@ -612,13 +614,23 @@ export function parseOpeningImport(raw: string): ParseResult {
 // and where a new board starts): "opening.start" when given (every board must
 // start with those moves), else the moves all boards start with.
 function openingStart(cards: ParsedCard[], startText: string | undefined): OpeningStartPosition | undefined {
-  const histories = cards.flatMap((c) => c.boards.map((b) => b.history));
-  const same = (a: BoardMove, b: BoardMove) => a.from === b.from && a.to === b.to && a.promotion === b.promotion;
+  // A Reactions board without moves in front starts at the standard position
+  // and plays its way to the opening's start (a level 1 card "The moves"):
+  // its main line must go through the start instead.
+  const all = cards.flatMap((c) => c.boards.map((b) => ({ b, standard: c.mode === 'reactions' && b.history.length === 0 && b.line.length > 0 })));
+  const histories = all.filter((x) => !x.standard).map((x) => x.b.history);
+  const same = (a: { from: string; to: string; promotion?: PromotionPiece }, b: { from: string; to: string; promotion?: PromotionPiece }) => a.from === b.from && a.to === b.to && a.promotion === b.promotion;
+  const mainLine = (line: LineMove[]) => {
+    const out: LineMove[] = [];
+    for (let l = line; l.length > 0; l = l[0].children) out.push(l[0]);
+    return out;
+  };
   let moves: BoardMove[];
   if (startText) {
     moves = playMoves(startText, '"opening.start"').history;
-    histories.forEach((h, i) => {
-      if (h.length < moves.length || moves.some((m, k) => !same(m, h[k]))) fail(`"opening.start" must be where every board starts (board ${i + 1} of the import doesn't).`);
+    all.forEach(({ b, standard }, i) => {
+      const h: { from: string; to: string; promotion?: PromotionPiece }[] = standard ? mainLine(b.line) : b.history;
+      if (h.length < moves.length || moves.some((m, k) => !same(m, h[k]))) fail(`"opening.start" must be where every board starts (board ${i + 1} of the import doesn't${standard ? ': its moves from the standard start don\'t go through it' : ''}).`);
     });
   } else {
     moves = histories[0] ?? [];
