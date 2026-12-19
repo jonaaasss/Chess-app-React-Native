@@ -16,7 +16,13 @@
       "Bash(git push * --force*)",
       "Bash(git push -f*)",
       "Bash(git push * -f*)",
-      "Bash(git push * +*)"
+      "Bash(git push * +*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)",
+      "Read(**/*.p8)",
+      "Read(**/*.pem)"
     ]
   },
   "hooks": {
