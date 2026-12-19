@@ -13,6 +13,7 @@
 - Zeg na elke wijziging wat Jonas moet doen: alleen import = oude opening verwijderen en opnieuw importeren; DEV-app = `r` in Metro; permanente app = na de push enkele minuten wachten (GitHub publiceert een EAS Update), dan de app volledig sluiten en opnieuw openen, zo nodig twee keer; alleen bij een native wijziging (nieuwe native module, `assets/engine/`, plugins, app-icoon; dan ook `version` in `app.json` verhogen) `git pull`, `npm install` en `npm run android:permanent`. Nooit data wissen of de app verwijderen.
 - Controleer met `npx tsc --noEmit` en `npx expo export --platform android`, daarna `rm -rf dist`. Ik kan niet op het toestel testen en zeg dat eerlijk.
 - Commit en push na elke afgeronde wijziging naar de huidige branch (Jonas gaf daar blijvend toestemming voor); nooit force-pushen of geschiedenis herschrijven.
+- Leg elk Git-commando dat iets wijzigt (commit, push, merge, revert, ...) in één korte zin uit in gewone taal: Jonas leert Git. Vraag eerst zijn goedkeuring voor merge, rebase, reset --hard, clean, een branch geforceerd verwijderen en elke push naar account-backup.
 - Gebruik geen bash-heredocs met backticks: schrijf scripts met de Write-tool.
 - Lees bij het maken of importeren van openingen eerst `docs/IMPORT_REGELS.md`.
 - Lees bij het zoeken van bronnen (Lichess-studies, auteurs, explorer) eerst `docs/LICHESS_BRONNEN.md`.
