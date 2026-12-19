@@ -29,7 +29,7 @@ const DB = 'lichess' as const;
 const SOURCE = `Lichess explorer (${DB_LABEL[DB]})`;
 const fetcher = (fen: string) => fetchExplorer(fen, DB);
 const stateOf = (s: OpeningStartPosition): GameState => ({ pieces: s.pieces, turn: s.turn, castling: s.castling, enPassant: s.enPassant });
-const MODE: Record<CardSpec['kind'], GenCard['mode']> = { moves: 'reactions', summary: 'summary', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], GenCard['mode']> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
 
 export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
   const start = startFromSans(tc.startSans);

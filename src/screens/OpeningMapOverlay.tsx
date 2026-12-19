@@ -29,7 +29,7 @@ import { allowScreenOff, keepScreenOn } from '../keepAwake';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from '../storage';
 import type { Arrow, BoardMove, Card, CardMode, OpeningStartPosition } from '../types';
 
-const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
 
 function OpeningMapOverlay({
   repertoireId,

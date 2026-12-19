@@ -108,3 +108,28 @@ export function sheetWith(sheet: BoardSheet, keep: { fi: number; title?: string;
     .filter((p) => p.moves.length > 0);
   return { ...sheet, families, pieces };
 }
+
+// Level 2 and 4 "Setup" boards (Jonas, 2026-12-19, option A): one arrow per
+// piece (and pawn) from its square on the opening's start to the square it
+// ends on after your setup moves, in the order of its last move. A piece that
+// moves twice keeps one arrow (Nf6-d5-b6 is f6 to b6); a piece that comes
+// back to its square gets none; castling is the king's arrow.
+export function setupArrows(moves: { from: string; to: string }[]): { from: string; to: string }[] {
+  const origin = new Map<string, string>(); // square now -> square on the start
+  const out: { from: string; to: string }[] = [];
+  for (const m of moves) {
+    const o = origin.get(m.from) ?? m.from;
+    origin.delete(m.from);
+    const old = out.findIndex((a) => a.from === o);
+    if (old >= 0) out.splice(old, 1);
+    // A piece of yours that stood on the target is gone from the picture.
+    for (const [now, from] of origin) if (now === m.to) {
+      origin.delete(now);
+      const i = out.findIndex((a) => a.from === from);
+      if (i >= 0) out.splice(i, 1);
+    }
+    if (o !== m.to) out.push({ from: o, to: m.to });
+    origin.set(m.to, o);
+  }
+  return out;
+}
