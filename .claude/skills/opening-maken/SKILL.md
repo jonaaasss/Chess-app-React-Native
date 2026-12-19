@@ -12,7 +12,7 @@ The cards are never written by hand: the app's generators make them from the Lic
 - `docs/IMPORT_REGELS.md`: card styles, arrow colours, threats, rules of thumb, the import format.
 - `docs/DOEL_OPENINGEN.md`: the goal, criteria a–g (and the b-parts), the test set, the log of rounds and Jonas's feedback so far. Every round you run gets a log row there.
 - `docs/LICHESS_BRONNEN.md` when outside sources are needed.
-- PROJECT_CONTEXT.md → "Engine (Stockfish)" for how Generate plan, the Opening map, Variations and rules of thumb decide.
+- `docs/ENGINE.md` for how Generate plan, the Opening map, Variations and rules of thumb decide; `docs/DATAMODEL.md` → "Levels in the Opening map" and "Summary sheet" for the cards per level and the Summary sheet.
 
 ## 1. Put the opening in the test set
 

@@ -16,4 +16,7 @@
 - Gebruik geen bash-heredocs met backticks: schrijf scripts met de Write-tool.
 - Lees bij het maken of importeren van openingen eerst `docs/IMPORT_REGELS.md`.
 - Lees bij het zoeken van bronnen (Lichess-studies, auteurs, explorer) eerst `docs/LICHESS_BRONNEN.md`.
+- Lees eerst `docs/DATAMODEL.md` als je types, opslag, kaarten, borden, levels of de Study-schermen wijzigt of er een plan voor maakt.
+- Lees eerst `docs/ENGINE.md` als je Stockfish, de generatoren, de Opening map, Variations of vuistregels wijzigt of er een plan voor maakt.
+- Nieuwe details over deze onderwerpen komen in die twee bestanden, niet in PROJECT_CONTEXT.md.
 - Werk `STATUS.md` bij als Jonas dat vraagt (aan het eind van een chat).
