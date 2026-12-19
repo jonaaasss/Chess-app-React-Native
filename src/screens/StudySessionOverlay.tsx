@@ -29,7 +29,7 @@ import { openReactionBoardEditor } from './ReactionBoardEditorOverlay';
 import { ReactionStudy } from './ReactionStudy';
 import { ReactionModeSwitch } from '../components/ReactionModeSwitch';
 import { PlanStudy } from './PlanStudy';
-import { effectiveLevels, levelIncluded, orderByLevel } from '../levels';
+import { effectiveLevels, levelIncluded, levelTitle, openingHasLevels, orderByLevel } from '../levels';
 
 // Skip-to-next glyph, drawn (not a Unicode character) like the app's other icons.
 function SkipIcon({ size, color }: { size: number; color: string }) {
@@ -182,6 +182,7 @@ function CardsListScreen({
   onContinue: () => void;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const leveled = openingHasLevels(cards);
   function toggle(id: string) {
     setOpen((prev) => {
       const next = new Set(prev);
@@ -197,12 +198,21 @@ function CardsListScreen({
         {openingName ? <MoveText text={openingName} style={overviewStyles.headerSub} /> : null}
       </View>
       <ScrollView contentContainerStyle={overviewStyles.screenContent}>
-        {cards.map((c) => {
+        {cards.map((c, i) => {
           const isOpen = open.has(c.id);
+          // Level headers as on the Cards screen, when the opening has levels.
+          const header =
+            leveled && (i === 0 || cards[i - 1].level !== c.level) ? (
+              <Text key={`h-${c.id}`} style={cardListStyles.levelHeader}>
+                {c.level ? levelTitle(c.level) : 'No level'}
+              </Text>
+            ) : null;
           const isCurrent = c.id === currentId;
           const text = cardOverviewText(c);
           return (
-            <View key={c.id} style={[cardListStyles.item, isCurrent && cardListStyles.itemCurrent]}>
+            <React.Fragment key={c.id}>
+            {header}
+            <View style={[cardListStyles.item, isCurrent && cardListStyles.itemCurrent]}>
               <Pressable onPress={() => toggle(c.id)} style={cardListStyles.row}>
                 <MoveText
                   text={c.name || 'Untitled card'}
@@ -230,6 +240,7 @@ function CardsListScreen({
                 </View>
               ) : null}
             </View>
+            </React.Fragment>
           );
         })}
       </ScrollView>
@@ -354,7 +365,6 @@ function StudySessionOverlay({
   // per opening per session (`summaryShownRef`), so a retry round or a
   // second pass over the same opening never repeats it.
   const [pendingSummary, setPendingSummary] = useState<{ openingName: string; text: string } | null>(null);
-  const summaryShownRef = useRef<Set<string>>(new Set());
   // The Cards list shown in front of every card of round 1 / the preview (not
   // retry rounds, not the guide): every card of the card's opening.
   const [pendingCardList, setPendingCardList] = useState<Card[] | null>(null);
@@ -418,11 +428,8 @@ function StudySessionOverlay({
       const style = await getBoardStyle();
       // Everything is set together after the last await (batched), so the
       // card never flashes on screen for a frame before the summary takes over.
-      const summary = opening?.summary?.trim();
-      if (summary && !summaryShownRef.current.has(item.openingId)) {
-        summaryShownRef.current.add(item.openingId);
-        setPendingSummary({ openingName: opening?.name ?? '', text: summary });
-      }
+      // The opening's Summary text is no longer shown at the start (Jonas,
+      // 2026-12-19); it stays stored.
       if (roundNumber === 1) {
         // Only the cards of the levels you study (src/levels.ts).
         const levels = await effectiveLevels(item.openingId);
@@ -993,7 +1000,8 @@ const cardListStyles = StyleSheet.create({
   name: { flex: 1, color: colors.textSecondary, ...type.bodyStrong },
   nameCurrent: { color: colors.textPrimary, fontWeight: '700' },
   body: { paddingHorizontal: 14, paddingBottom: 14, gap: 12 },
-  empty: { color: colors.textSecondary, fontSize: 13 }
+  empty: { color: colors.textSecondary, fontSize: 13 },
+  levelHeader: { color: colors.textSecondary, ...type.label, marginTop: 8, marginBottom: -2, paddingHorizontal: 4 }
 });
 
 // The home screen's "Study Your First Opening": the bundled Italian Game

@@ -20,7 +20,7 @@ import { Screen, TopBar, Breadcrumb, BigButton, PieceBadge, rowStyles, RowMenu, 
 import { useTutorial, useTutorialTarget } from '../tutorial';
 import { colors, spacing, type } from '../theme';
 import { MoveText } from '../components/MoveText';
-import { askStudyOptions, startStudySession } from './StudySessionOverlay';
+import { startStudySession } from './StudySessionOverlay';
 import { openOpeningStartPositionPicker } from './OpeningStartPositionOverlay';
 import { openOpeningMap } from './OpeningMapOverlay';
 import { openVariationMap } from './VariationMapOverlay';
@@ -193,9 +193,8 @@ export function OpeningsScreen({
   async function handleStudy() {
     const openings = await getOpenings(repertoireId);
     if (openings.length === 0) return;
-    const options = await askStudyOptions();
-    if (!options) return;
-    await startStudySession(openings.map((o) => o.id), { shuffleOpenings: true, ...options });
+    // Straight into studying: no Full study / Fast Revision or preview question (Jonas, 2026-12-19).
+    await startStudySession(openings.map((o) => o.id), { shuffleOpenings: true, preview: false });
     load();
   }
 

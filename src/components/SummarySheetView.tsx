@@ -17,12 +17,11 @@ import { allSquares, flipIndex, fromFen, squareIndex } from '../chess';
 import { makeMove, type GameState } from '../chessEngine';
 import { moveForSan } from '../lichessExplorer';
 import { arrowColors, boardStyles, colors, radius, touchTarget, type } from '../theme';
-import { exceptionHead, exceptionLead, pct, pieceWhen, sheetMovesLine, stepHead } from '../sheetText';
+import { exceptionHead, exceptionLead, pct, stepHead } from '../sheetText';
 import { BoardCoords, NumberedArrowBadges, NumberedArrowsSvg, PieceGlyph, type NumberedArrow } from './ChessBoard';
 import { Icon } from './Icons';
 import type { BoardSheet, BoardSheetException, BoardSheetStep, PieceCode } from '../types';
 
-const PIECE_NAME: Record<string, string> = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 const STEP_COLOR = arrowColors.darkGreen;
 const EXCEPTION_COLOR = colors.gold;
 const LAST_MOVE = 'rgba(247,211,74,0.45)';
@@ -65,116 +64,55 @@ export function SummarySheetView({
   onScrollTop?: () => void;
   footer?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState<'fam' | 'piece'>('fam');
   const [fam, setFam] = useState(0);
-  const [step, setStep] = useState(0);
-  const [ex, setEx] = useState(-1);
-  const [pieceIdx, setPieceIdx] = useState(0);
+  // Where you are in the family: its steps in order, each followed by its
+  // exceptions (Jonas, 2026-12-19: only the current step is shown, ‹ › walk
+  // through them all).
+  const [at, setAt] = useState(0);
   const flipped = yourColor === 'b';
   const styleSet = boardStyles[boardStyle] ?? boardStyles[0];
   const start = useMemo((): GameState | null => fromFen(sheet.fen), [sheet.fen]);
 
   const family = sheet.families[Math.min(fam, sheet.families.length - 1)];
-  const stepAt = Math.min(step, Math.max(0, family.steps.length - 1));
-  const exception: BoardSheetException | undefined = ex >= 0 ? family.exceptions[ex] : undefined;
-  const item: BoardSheetStep | BoardSheetException | undefined = exception ?? family.steps[stepAt];
+  const seq = useMemo(() => {
+    const out: ({ step: number } | { ex: number })[] = [];
+    family.steps.forEach((st, i) => {
+      out.push({ step: i });
+      family.exceptions.forEach((e, j) => {
+        if (e.at === st.n) out.push({ ex: j });
+      });
+    });
+    return out;
+  }, [family]);
+  const pos = seq[Math.min(at, Math.max(0, seq.length - 1))];
+  const exception: BoardSheetException | undefined = pos && 'ex' in pos ? family.exceptions[pos.ex] : undefined;
+  const stepAt = pos && 'step' in pos ? pos.step : -1;
+  const item: BoardSheetStep | BoardSheetException | undefined = exception ?? (stepAt >= 0 ? family.steps[stepAt] : undefined);
   const shown = useMemo(() => (start && item ? play(start, item.path, item.answer) : null), [start, item]);
 
   if (!start || !item) return <Text style={styles.cap}>This Summary sheet can't be shown: its start position is missing.</Text>;
 
   const chooseFamily = (i: number) => {
-    setTab('fam');
     setFam(i);
-    setStep(0);
-    setEx(-1);
+    setAt(0);
   };
-  const back = () => {
-    if (exception) {
-      setStep(exception.at - 1);
-      setEx(-1);
-    } else setStep((s) => Math.max(0, s - 1));
-  };
-  const next = () => {
-    if (exception) {
-      setStep(exception.at - 1);
-      setEx(-1);
-    } else setStep((s) => Math.min(family.steps.length - 1, s + 1));
-  };
+  const back = () => setAt((a) => Math.max(0, a - 1));
+  const next = () => setAt((a) => Math.min(seq.length - 1, a + 1));
 
-  const familyChips = (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipsScroll}>
-      {sheet.families.map((f, i) => {
-        const on = tab === 'fam' && fam === i;
-        return (
-          <Pressable key={i} onPress={() => chooseFamily(i)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-            <Text style={[styles.chipTitle, on && styles.chipTitleOn]}>{f.title}</Text>
-            <Text style={[styles.chipSub, on && styles.chipSubOn]}>{pct(f.share)} of games</Text>
-          </Pressable>
-        );
-      })}
-      {sheet.pieces.length > 0 && (
-        <Pressable onPress={() => setTab('piece')} style={[styles.chip, tab === 'piece' && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: tab === 'piece' }}>
-          <Text style={[styles.chipTitle, tab === 'piece' && styles.chipTitleOn]}>Per piece</Text>
-          <Text style={[styles.chipSub, tab === 'piece' && styles.chipSubOn]}>where each goes</Text>
-        </Pressable>
-      )}
-    </ScrollView>
-  );
-
-  if (tab === 'piece') {
-    const p = sheet.pieces[Math.min(pieceIdx, sheet.pieces.length - 1)];
-    return (
-      <View style={styles.wrap}>
-        {familyChips}
-        <SheetBoard
-          pieces={start.pieces}
-          size={boardSize}
-          flipped={flipped}
-          styleSet={styleSet}
-          // An exception first, so a step's ghost on the same square stays on top.
-          ghosts={[...p.moves]
-            .sort((a, b) => Number(!!b.exception) - Number(!!a.exception))
-            .map((m) => ({ square: m.to, piece: p.piece, color: m.exception ? EXCEPTION_COLOR : STEP_COLOR }))}
-          label={`Where the ${PIECE_NAME[p.piece[1]].toLowerCase()} on ${p.square} goes`}
-        />
-        <Text style={styles.cap}>
-          <Text style={styles.capStrong}>{`${PIECE_NAME[p.piece[1]]} ${p.square}`}</Text>: its squares on the board. Gold: an exception.
-        </Text>
-        <View style={styles.rows}>
-          {sheet.pieces.map((pc, i) => {
-            const on = i === pieceIdx;
-            return (
-              <Pressable
-                key={pc.square}
-                onPress={() => {
-                  setPieceIdx(i);
-                  onScrollTop?.();
-                }}
-                style={[styles.pieceRow, on && styles.rowOn]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-              >
-                <PieceIcon code={pc.piece} />
-                <View style={styles.pieceBody}>
-                  <Text style={styles.pieceName}>{`${PIECE_NAME[pc.piece[1]]} ${pc.square}`}</Text>
-                  <View style={styles.dests}>
-                    {pc.moves.map((m, k) => (
-                      <View key={k} style={[styles.dest, m.exception && styles.destEx]}>
-                        <Text style={[styles.destText, m.exception && styles.destTextEx]}>
-                          {m.san} <Text style={styles.destWhen}>{pieceWhen(m, sheet.families)}</Text>
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-        {footer}
-      </View>
-    );
-  }
+  const familyChips =
+    sheet.families.length > 1 ? (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipsScroll}>
+        {sheet.families.map((f, i) => {
+          const on = fam === i;
+          return (
+            <Pressable key={i} onPress={() => chooseFamily(i)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Text style={[styles.chipTitle, on && styles.chipTitleOn]}>{f.title}</Text>
+              <Text style={[styles.chipSub, on && styles.chipSubOn]}>{pct(f.share)} of games</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    ) : null;
 
   const arrow: NumberedArrow[] =
     shown?.from && shown.to
@@ -197,7 +135,7 @@ export function SummarySheetView({
       />
       {exception ? <ExceptionRow e={exception} card /> : <StepRow s={item as BoardSheetStep} card />}
       <View style={styles.nav}>
-        <Pressable onPress={back} disabled={!exception && stepAt === 0} style={[styles.navBtn, !exception && stepAt === 0 && styles.navOff]} accessibilityLabel="Previous step">
+        <Pressable onPress={back} disabled={at === 0} style={[styles.navBtn, at === 0 && styles.navOff]} accessibilityLabel="Previous step">
           <Icon name="chevronLeft" size={26} color={colors.textPrimary} />
         </Pressable>
         <Text style={styles.navText}>
@@ -211,52 +149,9 @@ export function SummarySheetView({
             </>
           )}
         </Text>
-        <Pressable onPress={next} disabled={!exception && stepAt >= total - 1} style={[styles.navBtn, !exception && stepAt >= total - 1 && styles.navOff]} accessibilityLabel="Next step">
+        <Pressable onPress={next} disabled={at >= seq.length - 1} style={[styles.navBtn, at >= seq.length - 1 && styles.navOff]} accessibilityLabel="Next step">
           <Icon name="chevronRight" size={26} color={colors.textPrimary} />
         </Pressable>
-      </View>
-      <Text style={styles.famLine}>
-        <Text style={styles.famTitle}>{family.title}</Text>
-        {family.path.length ? ` · ${sheetMovesLine(family.path, sheet.ply, yourColor)}` : ''}
-      </Text>
-      <View style={styles.chain} accessibilityLabel={`Order: ${family.steps.map((s) => s.answer).join(', ')}`}>
-        {family.steps.map((s, i) => (
-          <React.Fragment key={i}>
-            {i > 0 && <Text style={styles.chainSep}>›</Text>}
-            <View style={[styles.chainItem, !exception && i === stepAt && styles.chainOn]}>
-              <Text style={styles.chainText}>{s.answer}</Text>
-            </View>
-          </React.Fragment>
-        ))}
-      </View>
-      <Text style={styles.section}>All rules of thumb, in order</Text>
-      <View style={styles.rows}>
-        {family.steps.map((s, i) => (
-          <React.Fragment key={i}>
-            <StepRow
-              s={s}
-              selected={!exception && i === stepAt}
-              onPress={() => {
-                setStep(i);
-                setEx(-1);
-                onScrollTop?.();
-              }}
-            />
-            {family.exceptions.map((e, j) =>
-              e.at === s.n ? (
-                <ExceptionRow
-                  key={j}
-                  e={e}
-                  selected={ex === j}
-                  onPress={() => {
-                    setEx(j);
-                    onScrollTop?.();
-                  }}
-                />
-              ) : null
-            )}
-          </React.Fragment>
-        ))}
       </View>
       {footer}
     </View>
@@ -329,14 +224,6 @@ function ExceptionRow({ e, card, selected, onPress }: { e: BoardSheetException; 
     <Pressable onPress={onPress} style={[styles.row, styles.rowEx, selected && styles.rowOn]} accessibilityRole="button" accessibilityState={{ selected: !!selected }}>
       {body}
     </Pressable>
-  );
-}
-
-function PieceIcon({ code }: { code: PieceCode }) {
-  return (
-    <View style={styles.pieceIcon}>
-      <PieceGlyph code={code} cell={40} />
-    </View>
   );
 }
 

@@ -11,7 +11,6 @@ import { colors, modeColors, radius, touchTarget, type } from '../theme';
 import { CARD_LEVELS, levelTitle } from '../levels';
 import { Icon } from '../components/Icons';
 import { BigButton } from '../components/Common';
-import { ToggleRow } from '../components/ToggleRow';
 import { MoveText } from '../components/MoveText';
 import { openMoveDuplicateDialog } from './MoveDuplicateOverlay';
 import { BoardsGrid } from './BoardsGrid';
@@ -339,14 +338,8 @@ function CardEditorOverlay({
       <ScrollHostContext.Provider value={scrollHost.host}>
       <ScrollView contentContainerStyle={styles.content} {...scrollHost.props}>
 
-        <View style={styles.fastRow}>
-          <ToggleRow
-            label="Fast Revision"
-            description="Include this card in the quick daily run-through."
-            value={card.fastRevision === true}
-            onToggle={() => setCard((prev) => (prev ? { ...prev, fastRevision: prev.fastRevision ? undefined : true } : prev))}
-          />
-        </View>
+        {/* Fast Revision is no longer offered (Jonas, 2026-12-19): Study always
+            runs every card of your levels; a stored value is kept. */}
 
         {/* Which level of the opening this card belongs to (src/levels.ts). */}
         <View style={styles.levelRow}>

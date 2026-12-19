@@ -9,8 +9,7 @@ import {
   renameCard,
   reorderCards,
   renameOpening,
-  restoreCard,
-  setOpeningSummary
+  restoreCard
 } from '../storage';
 import { promptDialog, showSnackbar } from '../overlay';
 import type { Card, GroupId, Opening, PieceCode, Repertoire } from '../types';
@@ -18,10 +17,8 @@ import { Screen, TopBar, Breadcrumb, BigButton, IconTile, PieceBadge, RowMenu, t
 import { Icon, type IconName } from '../components/Icons';
 import { colors, modeColors, radius, spacing, touchTarget, type } from '../theme';
 import { openCardEditor, openNewCardEditor } from './CardEditorOverlay';
-import { openOpeningSummaryDialog } from './OpeningSummaryOverlay';
 import { MoveText } from '../components/MoveText';
-import { summaryPreviewText } from '../components/SummaryText';
-import { askStudyOptions, startStudySession } from './StudySessionOverlay';
+import { startStudySession } from './StudySessionOverlay';
 import { useTutorial } from '../tutorial';
 import { isPlanLike } from '../chess';
 import { Reorderable } from '../components/Reorderable';
@@ -247,14 +244,6 @@ export function CardsScreen({
     load();
   }
 
-  async function handleEditSummary() {
-    if (!opening) return;
-    const result = await openOpeningSummaryDialog(opening.summary);
-    if (!result) return;
-    await setOpeningSummary(opening.id, result.summary);
-    load();
-  }
-
   async function handleLevels() {
     if (!opening) return;
     if (await openOpeningLevels(opening)) load();
@@ -262,9 +251,8 @@ export function CardsScreen({
 
   async function handleStudy() {
     if (cards.length === 0) return;
-    const options = await askStudyOptions();
-    if (!options) return;
-    await startStudySession([openingId], { shuffleOpenings: false, ...options });
+    // Straight into studying: no Full study / Fast Revision or preview question (Jonas, 2026-12-19).
+    await startStudySession([openingId], { shuffleOpenings: false, preview: false });
     load();
   }
 
@@ -387,21 +375,6 @@ export function CardsScreen({
         piece={cardPiece}
       />
       <TopBar title={opening.name} onBack={onBack} onRename={handleRenameOpening} backTargetId="cards.back" />
-
-      {opening.summary ? (
-        <Pressable onPress={handleEditSummary} style={({ pressed }) => [styles.summaryBox, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button">
-          <View style={styles.summaryHead}>
-            <Text style={styles.summaryLabel}>Opening summary</Text>
-            <Icon name="edit" size={16} color={colors.textTertiary} />
-          </View>
-          <MoveText markers text={summaryPreviewText(opening.summary)} style={styles.summaryText} numberOfLines={3} />
-        </Pressable>
-      ) : (
-        <Pressable onPress={handleEditSummary} style={({ pressed }) => [styles.summaryAdd, pressed && { backgroundColor: colors.surface }]} accessibilityRole="button">
-          <Icon name="add" size={18} color={colors.textSecondary} />
-          <Text style={styles.summaryAddText}>Add an opening summary (optional)</Text>
-        </Pressable>
-      )}
 
       <BigButton title="+ Add card" onPress={handleAddCard} targetId="cards.add" variant="secondary" />
       <View style={{ height: spacing.lg }} />

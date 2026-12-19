@@ -903,10 +903,10 @@ export function PlanStudy({
           onScrollTop={onScrollTop}
           footer={
             <>
-              {description}
               <Pressable onPress={() => (isLast ? onResult(true) : continueToNextBoard())} style={styles.continueBtn}>
                 <Text style={styles.continueText}>Continue</Text>
               </Pressable>
+              {description}
             </>
           }
         />
@@ -1114,6 +1114,30 @@ export function PlanStudy({
         </View>
       )}
 
+      {/* Continue sits right under the navigation buttons (Jonas, 2026-12-19). */}
+      {allDone ? (
+        <Pressable
+          ref={guideTargets?.continue}
+          collapsable={false}
+          onPress={() => {
+            onGuideEvent?.('continue');
+            onResult(preview || isSummary || viewer || mistakes === 0);
+          }}
+          style={styles.continueBtn}
+        >
+          {!(preview || isSummary || viewer) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
+          <Text style={styles.continueText}>
+            {preview || isSummary || viewer ? 'Continue' : mistakes === 0 ? 'Perfect — continue' : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
+          </Text>
+        </Pressable>
+      ) : noArrows || preview ? null : boardDone && boardIdx < boards.length - 1 ? (
+        <Pressable onPress={continueToNextBoard} style={styles.continueBtn}>
+          <Text style={styles.continueText}>Continue</Text>
+        </Pressable>
+      ) : isSummary || viewer ? null : (
+        <Text style={styles.slipNote}>› and » show arrows for you; each shown arrow counts as a slip once.</Text>
+      )}
+
       {summaryNote && (
         <View style={noteStyles.panel}>
           <View style={noteStyles.panelHeader}>
@@ -1177,29 +1201,6 @@ export function PlanStudy({
             </View>
           );
         })}
-
-      {allDone ? (
-        <Pressable
-          ref={guideTargets?.continue}
-          collapsable={false}
-          onPress={() => {
-            onGuideEvent?.('continue');
-            onResult(preview || isSummary || viewer || mistakes === 0);
-          }}
-          style={styles.continueBtn}
-        >
-          {!(preview || isSummary || viewer) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
-          <Text style={styles.continueText}>
-            {preview || isSummary || viewer ? 'Continue' : mistakes === 0 ? 'Perfect — continue' : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
-          </Text>
-        </Pressable>
-      ) : noArrows || preview ? null : boardDone && boardIdx < boards.length - 1 ? (
-        <Pressable onPress={continueToNextBoard} style={styles.continueBtn}>
-          <Text style={styles.continueText}>Continue</Text>
-        </Pressable>
-      ) : isSummary || viewer ? null : (
-        <Text style={styles.slipNote}>› and » show arrows for you; each shown arrow counts as a slip once.</Text>
-      )}
 
       {shownNotes.length > 0 && (
         <View style={noteStyles.list}>
