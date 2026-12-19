@@ -25,9 +25,10 @@ import { askStudyOptions, startStudySession } from './StudySessionOverlay';
 import { useTutorial } from '../tutorial';
 import { isPlanLike } from '../chess';
 import { Reorderable } from '../components/Reorderable';
-import { CARD_LEVELS, cleanLevelChoice, DEFAULT_LEVELS, effectiveLevels, levelChoiceLabel, levelState, levelTitle, openingHasLevels } from '../levels';
+import { CARD_LEVELS, cleanLevelChoice, DEFAULT_LEVELS, effectiveLevels, levelChoiceLabel, levelIncluded, levelState, levelTitle, openingHasLevels } from '../levels';
 import { openOpeningLevels } from './OpeningLevelsOverlay';
 import type { CardLevel, LevelChoice } from '../types';
+import { cardProgress, nextCardId, PROGRESS_LABEL, type CardProgress } from '../cardProgress';
 
 function cardPreviewText(card: Card): string {
   const firstBoard = [...card.boards].sort((a, b) => a.order - b.order)[0];
@@ -64,11 +65,14 @@ function CardRow({
   card,
   prefix,
   note,
+  isNext,
   onOpen,
   onRename,
   onDelete
 }: {
   card: Card;
+  // The card to study next (src/cardProgress.ts): gold outline and "Next".
+  isNext?: boolean;
   // Why it isn't studied ("Skipped", "Above your level"); the row is dimmed.
   note?: string;
   // Shown before the name: the card's number, or "Summary" for the summary.
@@ -121,7 +125,7 @@ function CardRow({
   const subtitle = note ? `${cardSubtitle(card)} · ${note}` : cardSubtitle(card);
 
   return (
-    <View style={[styles.row, note ? styles.rowDim : null]}>
+    <View style={[styles.row, note ? styles.rowDim : null, isNext && !note ? styles.rowNext : null]}>
       {editing ? (
         <View style={styles.main}>
           {modeIcon}
@@ -151,7 +155,42 @@ function CardRow({
           </View>
         </Pressable>
       )}
+      {note || editing ? null : isNext ? (
+        <View style={styles.nextLabel}>
+          <Text style={styles.nextLabelText}>Next</Text>
+        </View>
+      ) : (
+        <ProgressPill progress={cardProgress(card)} />
+      )}
       <RowMenu actions={actions} />
+    </View>
+  );
+}
+
+const PROGRESS_COLORS: Record<CardProgress, { fg: string; bg: string }> = {
+  known: { fg: colors.primaryText, bg: 'rgba(47,184,106,0.16)' },
+  shaky: { fg: colors.gold, bg: colors.goldSubtle },
+  new: { fg: colors.textSecondary, bg: colors.control }
+};
+
+// Known / Shaky / New: how the card went the last time you studied it.
+function ProgressPill({ progress }: { progress: CardProgress }) {
+  const c = PROGRESS_COLORS[progress];
+  return (
+    <View style={[styles.pill, { backgroundColor: c.bg }]}>
+      <Text style={[styles.pillText, { color: c.fg }]}>{PROGRESS_LABEL[progress]}</Text>
+    </View>
+  );
+}
+
+// One segment per card of a level, in its colour (grey when not studied).
+function LevelBar({ cards, dim }: { cards: Card[]; dim: boolean }) {
+  return (
+    <View style={styles.levelBar}>
+      {cards.map((c) => {
+        const p = cardProgress(c);
+        return <View key={c.id} style={[styles.levelBarSeg, { backgroundColor: dim || p === 'new' ? colors.control : PROGRESS_COLORS[p].fg }]} />;
+      })}
     </View>
   );
 }
@@ -278,6 +317,9 @@ export function CardsScreen({
   const summaryCard = cards.find((c) => c.mode === 'summary');
   const otherCards = cards.filter((c) => c.mode !== 'summary');
   const withLevels = openingHasLevels(cards);
+  const nextId = nextCardId(cards, levels);
+  const studied = cards.filter((c) => levelIncluded(c.level, levels));
+  const knownCount = studied.filter((c) => cardProgress(c) === 'known').length;
 
   // One list per level (and one for the cards without a level), each with
   // its own pinned Summary and drag-to-reorder; cards outside the levels you
@@ -296,13 +338,15 @@ export function CardsScreen({
       <View key={group.level ?? 'none'} style={styles.levelGroup}>
         <View style={styles.levelHead}>
           <Text style={[styles.levelTitle, note ? styles.levelTitleDim : null]}>{group.level ? levelTitle(group.level) : 'No level'}</Text>
-          {note ? <Text style={styles.levelNote}>{note}</Text> : null}
+          <Text style={styles.levelNote}>{note ?? `${group.cards.filter((c) => cardProgress(c) === 'known').length}/${group.cards.length} known`}</Text>
         </View>
+        <LevelBar cards={[...(pinned ? [pinned] : []), ...rest]} dim={!!note} />
         {pinned && (
           <CardRow
             card={pinned}
             prefix="Summary ·"
             note={note}
+            isNext={pinned.id === nextId}
             onOpen={() => handleOpenCard(pinned)}
             onRename={(name) => handleRenameCard(pinned, name)}
             onDelete={() => handleDeleteCard(pinned)}
@@ -320,6 +364,7 @@ export function CardsScreen({
               card={card}
               prefix={`${idx + 1}.`}
               note={note}
+              isNext={card.id === nextId}
               onOpen={guard(() => handleOpenCard(card))}
               onRename={(name) => handleRenameCard(card, name)}
               onDelete={() => handleDeleteCard(card)}
@@ -373,7 +418,7 @@ export function CardsScreen({
             <Icon name="layers" size={20} color={colors.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.levelsBtnTitle}>Levels · {levelChoiceLabel(levels)}</Text>
-              <Text style={styles.levelsBtnText}>{ownLevels ? 'Only for this opening' : 'The global setting'}</Text>
+              <Text style={styles.levelsBtnText}>{knownCount} of {studied.length} cards known · {ownLevels ? 'only this opening' : 'global setting'}</Text>
             </View>
             <Icon name="chevronRight" size={18} color={colors.textTertiary} />
           </Pressable>
@@ -387,6 +432,7 @@ export function CardsScreen({
             <CardRow
               card={summaryCard}
               prefix="Summary ·"
+              isNext={summaryCard.id === nextId}
               onOpen={() => handleOpenCard(summaryCard)}
               onRename={(name) => handleRenameCard(summaryCard, name)}
               onDelete={() => handleDeleteCard(summaryCard)}
@@ -406,6 +452,7 @@ export function CardsScreen({
               <CardRow
                 card={card}
                 prefix={`${idx + 1}.`}
+                isNext={card.id === nextId}
                 onOpen={guard(() => handleOpenCard(card))}
                 onRename={(name) => handleRenameCard(card, name)}
                 onDelete={() => handleDeleteCard(card)}
@@ -443,6 +490,13 @@ const styles = StyleSheet.create({
   },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingLeft: spacing.md, minHeight: 68 },
   rowDim: { opacity: 0.55 },
+  rowNext: { borderColor: colors.gold, borderWidth: 2 },
+  pill: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginLeft: spacing.xs },
+  pillText: { ...type.caption, fontWeight: '600' },
+  nextLabel: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, marginLeft: spacing.xs, backgroundColor: colors.gold },
+  nextLabelText: { ...type.caption, fontWeight: '700', color: colors.onCream },
+  levelBar: { flexDirection: 'row', gap: 2, height: 6, borderRadius: 3, overflow: 'hidden', marginBottom: spacing.sm, marginHorizontal: 2 },
+  levelBarSeg: { flex: 1, height: '100%' },
   levelsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -459,7 +513,7 @@ const styles = StyleSheet.create({
   levelsBtnTitle: { color: colors.textPrimary, ...type.bodyStrong },
   levelsBtnText: { color: colors.textSecondary, ...type.caption, marginTop: 2 },
   levelGroup: { marginBottom: spacing.md },
-  levelHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.sm, paddingHorizontal: 2 },
+  levelHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.xs, paddingHorizontal: 2 },
   levelTitle: { color: colors.textSecondary, ...type.micro },
   levelTitleDim: { color: colors.textTertiary },
   levelNote: { color: colors.textTertiary, ...type.caption },

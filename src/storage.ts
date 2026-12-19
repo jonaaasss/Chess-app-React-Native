@@ -50,6 +50,9 @@ function migrate(s: Store): void {
     delete legacy.reactionBoards;
     // Levels (src/levels.ts) came later; anything else is dropped.
     if (card.level !== undefined && !['1', '2', '3a', '3b', '4'].includes(card.level)) delete card.level;
+    // Study results (src/cardProgress.ts) came later too.
+    const ls = card.lastStudy as unknown as { at?: unknown; correct?: unknown } | undefined;
+    if (ls !== undefined && (typeof ls !== 'object' || ls === null || typeof ls.at !== 'number' || typeof ls.correct !== 'boolean')) delete card.lastStudy;
 
     // Backfills boards saved before the front/back split — both sides
     // start out identical to whatever the single board used to be, so
@@ -489,10 +492,22 @@ export async function saveCard(card: Card): Promise<void> {
   const s = await load();
   const idx = s.cards.findIndex((c) => c.id === card.id);
   if (idx >= 0) {
-    s.cards[idx] = card;
+    // A copy loaded before its study result was recorded (an editor opened
+    // in Study) keeps that result.
+    const kept = s.cards[idx].lastStudy;
+    s.cards[idx] = !card.lastStudy && kept ? { ...card, lastStudy: kept } : card;
   } else {
     s.cards.push(card);
   }
+  await persist();
+}
+
+// How a card went in round 1 of a Study session (src/cardProgress.ts).
+export async function recordStudyResult(cardId: string, correct: boolean): Promise<void> {
+  const s = await load();
+  const card = s.cards.find((c) => c.id === cardId);
+  if (!card) return;
+  card.lastStudy = { at: Date.now(), correct };
   await persist();
 }
 
