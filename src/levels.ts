@@ -1,0 +1,124 @@
+// Levels of understanding an opening (Jonas, 2026-12-19). A card can belong
+// to one level; a card without a level is always studied. Which levels you
+// study is one global choice (Settings → Study → Levels) that an opening can
+// override with its own (Cards screen → Levels).
+import { getOpening, getSetting, saveOpeningLevels, setSetting } from './storage';
+import type { Card, CardLevel, LevelChoice, Opening } from './types';
+
+export const CARD_LEVELS: CardLevel[] = ['1', '2', '3a', '3b', '4'];
+
+export const DEFAULT_LEVELS: LevelChoice = { upTo: 4, skip: [] };
+
+const NAMES: Record<CardLevel, string> = {
+  '1': 'The moves',
+  '2': 'Your setup',
+  '3a': 'Reactions',
+  '3b': 'Your threats',
+  '4': 'Other variations'
+};
+
+const EXPLAINED: Record<CardLevel, string> = {
+  '1': 'The moves up to the opening’s start position.',
+  '2': 'Where your pieces go in the most played variation, in order.',
+  '3a': 'Your answers to forcing moves, until the move you play no longer matters much.',
+  '3b': 'Your own threats and when they work.',
+  '4': 'Where your pieces go in the other variations.'
+};
+
+export function levelName(level: CardLevel): string {
+  return NAMES[level];
+}
+
+export function levelExplained(level: CardLevel): string {
+  return EXPLAINED[level];
+}
+
+// "Level 3a · Reactions"
+export function levelTitle(level: CardLevel): string {
+  return `Level ${level} · ${NAMES[level]}`;
+}
+
+export function levelNumber(level: CardLevel): 1 | 2 | 3 | 4 {
+  return level === '3a' || level === '3b' ? 3 : (Number(level) as 1 | 2 | 4);
+}
+
+export function isCardLevel(v: unknown): v is CardLevel {
+  return typeof v === 'string' && (CARD_LEVELS as string[]).includes(v);
+}
+
+// Position in the study order: level 1 first, cards without a level last.
+export function levelRank(level: CardLevel | undefined): number {
+  return level ? CARD_LEVELS.indexOf(level) : CARD_LEVELS.length;
+}
+
+// Anything stored (or imported) is cleaned to a valid choice.
+export function cleanLevelChoice(v: unknown): LevelChoice | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as { upTo?: unknown; skip?: unknown };
+  const upTo = o.upTo === 1 || o.upTo === 2 || o.upTo === 3 || o.upTo === 4 ? o.upTo : null;
+  if (upTo === null) return null;
+  const skip = Array.isArray(o.skip) ? CARD_LEVELS.filter((l) => (o.skip as unknown[]).includes(l)) : [];
+  return { upTo, skip };
+}
+
+export type LevelState = 'in' | 'above' | 'skipped';
+
+export function levelState(level: CardLevel | undefined, choice: LevelChoice): LevelState {
+  if (!level) return 'in';
+  if (levelNumber(level) > choice.upTo) return 'above';
+  if (choice.skip.includes(level)) return 'skipped';
+  return 'in';
+}
+
+export function levelIncluded(level: CardLevel | undefined, choice: LevelChoice): boolean {
+  return levelState(level, choice) === 'in';
+}
+
+// "Up to level 3" / "Up to level 4, level 1 skipped"
+export function levelChoiceLabel(choice: LevelChoice): string {
+  const skipped = choice.skip.filter((l) => levelNumber(l) <= choice.upTo);
+  const head = `Up to level ${choice.upTo}`;
+  if (skipped.length === 0) return head;
+  return `${head}, ${skipped.length === 1 ? 'level' : 'levels'} ${skipped.join(', ')} skipped`;
+}
+
+export async function getGlobalLevels(): Promise<LevelChoice> {
+  return cleanLevelChoice(await getSetting<unknown>('levels', null)) ?? DEFAULT_LEVELS;
+}
+
+export async function setGlobalLevels(choice: LevelChoice): Promise<void> {
+  await setSetting('levels', { upTo: choice.upTo, skip: [...choice.skip] });
+}
+
+// The opening's own choice when it has one, else the global one.
+export async function effectiveLevels(opening: Opening | string | undefined): Promise<LevelChoice> {
+  const o = typeof opening === 'string' ? await getOpening(opening) : opening;
+  return cleanLevelChoice(o?.levels) ?? (await getGlobalLevels());
+}
+
+// undefined = follow the global choice again.
+export async function setOpeningLevels(openingId: string, choice: LevelChoice | undefined): Promise<void> {
+  await saveOpeningLevels(openingId, choice ? { upTo: choice.upTo, skip: [...choice.skip] } : undefined);
+}
+
+// Study order: by level (cards without a level last); inside a level the
+// Summary first, then the card order (or shuffled when `shuffle` is given).
+export function orderByLevel(cards: Card[], shuffle?: <T>(xs: T[]) => T[]): Card[] {
+  const groups = new Map<number, Card[]>();
+  for (const c of cards) {
+    const r = levelRank(c.level);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r)!.push(c);
+  }
+  const out: Card[] = [];
+  for (const r of [...groups.keys()].sort((a, b) => a - b)) {
+    let g = groups.get(r)!;
+    if (shuffle) g = shuffle(g);
+    out.push(...g.filter((c) => c.mode === 'summary'), ...g.filter((c) => c.mode !== 'summary'));
+  }
+  return out;
+}
+
+export function openingHasLevels(cards: Card[]): boolean {
+  return cards.some((c) => !!c.level);
+}

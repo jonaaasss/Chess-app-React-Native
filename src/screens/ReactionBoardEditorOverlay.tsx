@@ -1920,7 +1920,8 @@ function ReactionBoardEditorOverlay({
   }
 
   async function handleSave() {
-    if (mode === 'plan' && faceAnnotations(board.back).arrows.length === 0) {
+    // A board with a Summary sheet (src/summarySheet.ts) is read, not drawn.
+    if (mode === 'plan' && !board.sheet && faceAnnotations(board.back).arrows.length === 0) {
       await alertDialog(
         'A Plan board needs at least one arrow on its back — that arrow is the plan you\'ll have to reproduce in Study. If you only want to show a position with its arrows, use a Summary card instead.'
       );

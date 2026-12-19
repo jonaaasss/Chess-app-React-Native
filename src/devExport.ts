@@ -7,6 +7,7 @@ import { faceAnnotations, toFen } from './chess';
 import { getCards, getOpenings, getRepertoire } from './storage';
 import { sheetLines } from './sheetText';
 import type { Arrow, BoardRule, Circle, MoveNode, PieceRoute } from './types';
+import { levelChoiceLabel } from './levels';
 
 // Each arrow with its notes (and, for Summary arrows, the linked card's name).
 function arrowsText(arrows: Arrow[], cardNames?: Map<string, string>): string {
@@ -92,11 +93,12 @@ export async function buildRepertoireExportText(repertoireId: string): Promise<s
 
   for (const opening of openings) {
     lines.push('', `=== Opening: ${opening.name} ===`);
+    if (opening.levels) lines.push(`Levels (this opening): ${levelChoiceLabel(opening.levels)}`);
     const cards = await getCards(opening.id);
     if (opening.summary?.trim()) lines.push('Opening summary text:', opening.summary.trim());
     const cardNames = new Map(cards.map((c) => [c.id, c.name || '(untitled)']));
     for (const card of cards) {
-      lines.push('', `--- Card: ${card.name || '(untitled)'} [${card.mode}]${card.fastRevision ? ' [fast revision]' : ''} ---`);
+      lines.push('', `--- Card: ${card.name || '(untitled)'} [${card.mode}]${card.level ? ` [level ${card.level}]` : ''}${card.fastRevision ? ' [fast revision]' : ''} ---`);
       if (card.overviewText?.trim()) lines.push(`Overview: ${card.overviewText.trim()}`);
       const boards = [...card.boards].sort((a, b) => a.order - b.order);
       if (boards.length === 0) {

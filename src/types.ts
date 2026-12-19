@@ -325,6 +325,17 @@ export interface ShieldMark {
 // to other cards. At most one per opening, always first (see getCards).
 export type CardMode = 'others' | 'reactions' | 'plan' | 'summary';
 
+// Levels of understanding an opening (src/levels.ts): 1 the moves to the
+// start, 2 your setup in the most played variation, 3a reactions to forcing
+// moves, 3b your own threats, 4 the other variations.
+export type CardLevel = '1' | '2' | '3a' | '3b' | '4';
+
+// Which levels to study: everything up to `upTo` (3 = 3a and 3b), minus `skip`.
+export interface LevelChoice {
+  upTo: 1 | 2 | 3 | 4;
+  skip: CardLevel[];
+}
+
 export interface Repertoire {
   id: string;
   group: GroupId;
@@ -361,6 +372,8 @@ export interface Opening {
   // Shown (blurred until "Show") as the first thing when you study the
   // opening. Unset/blank means no summary — nothing is shown.
   summary?: string;
+  // This opening's own level choice; unset = the global one (Settings).
+  levels?: LevelChoice;
 }
 
 export interface Card {
@@ -380,4 +393,6 @@ export interface Card {
   overviewText?: string;
   // On: this card is part of Fast Revision (the quick daily run-through).
   fastRevision?: boolean;
+  // The level this card belongs to; unset = no level, always studied.
+  level?: CardLevel;
 }

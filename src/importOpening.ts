@@ -27,7 +27,8 @@ import { MAX_BOARDS, startingPosition, toFen } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
+import { isCardLevel } from './levels';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
 const MAX_CARDS = 60;
@@ -72,6 +73,7 @@ interface ParsedCard {
   name: string;
   mode: 'plan' | 'reactions' | 'summary';
   fastRevision?: boolean;
+  level?: CardLevel;
   boards: ParsedBoard[];
 }
 export interface ParsedImport {
@@ -308,7 +310,7 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
   const { history, final } = playMoves(movesText, where);
   const arrowsRaw = v.arrows === undefined ? [] : v.arrows;
   if (!Array.isArray(arrowsRaw)) return fail(`${where}: "arrows" must be a list.`);
-  if (mode === 'plan' && arrowsRaw.length === 0) return fail(`${where}: a Plan board needs at least one arrow.`);
+  if (mode === 'plan' && arrowsRaw.length === 0 && v.sheet === undefined) return fail(`${where}: a Plan board needs at least one arrow (or a "sheet").`);
   if (arrowsRaw.length > MAX_ARROWS_PER_BOARD) return fail(`${where}: at most ${MAX_ARROWS_PER_BOARD} arrows per board.`);
   const arrows = arrowsRaw.map((a: unknown, i: number) => parseArrow(a, `${where}, arrow ${i + 1}`, mode));
   arrows.forEach((a, i) => {
@@ -325,7 +327,7 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
     line = parseLine(v.line, final, where);
   }
   if (mode === 'reactions' && (v.rule !== undefined || v.pieceRoutes !== undefined)) return fail(`${where}: "rule" and "pieceRoutes" are for Plan and Summary boards.`);
-  if (mode !== 'summary' && v.sheet !== undefined) return fail(`${where}: "sheet" is for the Summary board.`);
+  if (mode === 'reactions' && v.sheet !== undefined) return fail(`${where}: "sheet" is for Summary and Plan boards.`);
   const rule = v.rule === undefined ? undefined : parseRule(v.rule, `${where}, rule`, final, arrows);
   const pieceRoutes = v.pieceRoutes === undefined ? undefined : parsePieceRoutes(v.pieceRoutes, `${where}, pieceRoutes`, final);
   const sheet = v.sheet === undefined ? undefined : parseSheet(v.sheet, `${where}, sheet`, final, history.length);
@@ -577,7 +579,8 @@ export function parseOpeningImport(raw: string): ParseResult {
       const boards = c.boards.map((b: unknown, bi: number) => parseBoard(b, `${where} "${name}", board ${bi + 1}`, mode));
       boardCount += boards.length;
       if (c.fastRevision !== undefined && typeof c.fastRevision !== 'boolean') return fail(`${where} "${name}": "fastRevision" must be true or false.`);
-      return { name, mode, boards, fastRevision: c.fastRevision === true ? true : undefined };
+      if (c.level !== undefined && !isCardLevel(c.level)) return fail(`${where} "${name}": "level" must be "1", "2", "3a", "3b" or "4".`);
+      return { name, mode, boards, fastRevision: c.fastRevision === true ? true : undefined, ...(isCardLevel(c.level) ? { level: c.level } : {}) };
     });
     if (cards.filter((c) => c.mode === 'summary').length > 1) return fail('An opening can have only one Summary card.');
     // Every link must name another card of this import.
@@ -758,7 +761,8 @@ function buildCard(openingId: string, order: number, pc: ParsedCard): Card {
     name: pc.name,
     mode: pc.mode,
     boards: pc.boards.map((b, i) => (pc.mode === 'reactions' ? buildReactionsBoard(i, b) : buildBoard(i, b))),
-    ...(pc.fastRevision ? { fastRevision: true } : {})
+    ...(pc.fastRevision ? { fastRevision: true } : {}),
+    ...(pc.level ? { level: pc.level } : {})
   };
 }
 

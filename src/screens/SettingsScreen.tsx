@@ -22,6 +22,9 @@ import { UpdatesSection } from './UpdatesSection';
 import { LichessSection } from './LichessSection';
 import { openDevExportDialog } from './DevExportOverlay';
 import { ClaudeShareSection } from './ClaudeShareSection';
+import { LevelPicker } from '../components/LevelPicker';
+import { DEFAULT_LEVELS, getGlobalLevels, setGlobalLevels } from '../levels';
+import type { LevelChoice } from '../types';
 
 const DEV_EXPORT_DESCRIPTION =
   'Adds an "Export repertoire..." action below that dumps a repertoire as plain text, to copy out of the app.';
@@ -44,6 +47,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [showGuide, setShowGuide] = useState(true);
   const [boardStyle, setBoardStyleState] = useState(0);
   const [devExportOn, setDevExportOn] = useState(false);
+  const [levels, setLevels] = useState<LevelChoice>(DEFAULT_LEVELS);
 
   const load = useCallback(async () => {
     setShuffleOn(await getSetting<boolean>('shuffle', false));
@@ -51,6 +55,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     setShowMultiple(await getShowMultipleRepertoires());
     setBoardStyleState(await getBoardStyle());
     setDevExportOn(await getDevExportEnabled());
+    setLevels(await getGlobalLevels());
   }, []);
 
   useFocusEffect(
@@ -82,6 +87,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     await setBoardStyle(idx);
   }
 
+  async function changeLevels(next: LevelChoice) {
+    setLevels(next);
+    await setGlobalLevels(next);
+  }
+
   async function toggleDevExport() {
     const next = !devExportOn;
     setDevExportOn(next);
@@ -109,6 +119,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           onToggle={toggleShowGuide}
           description={FIRST_OPENING_DESCRIPTION}
         />
+      </Card>
+
+      <Card title="Levels">
+        <Text style={styles.boardStyleHint}>
+          Which levels of an opening you study. An opening can have its own choice under Levels on its Cards screen.
+        </Text>
+        <LevelPicker choice={levels} onChange={changeLevels} />
       </Card>
 
       <Card title="Board style">

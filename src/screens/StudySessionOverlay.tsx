@@ -29,6 +29,7 @@ import { openReactionBoardEditor } from './ReactionBoardEditorOverlay';
 import { ReactionStudy } from './ReactionStudy';
 import { ReactionModeSwitch } from '../components/ReactionModeSwitch';
 import { PlanStudy } from './PlanStudy';
+import { effectiveLevels, levelIncluded, orderByLevel } from '../levels';
 
 // Skip-to-next glyph, drawn (not a Unicode character) like the app's other icons.
 function SkipIcon({ size, color }: { size: number; color: string }) {
@@ -423,7 +424,9 @@ function StudySessionOverlay({
         setPendingSummary({ openingName: opening?.name ?? '', text: summary });
       }
       if (roundNumber === 1) {
-        const siblings = await getCards(item.openingId);
+        // Only the cards of the levels you study (src/levels.ts).
+        const levels = await effectiveLevels(item.openingId);
+        const siblings = (await getCards(item.openingId)).filter((x) => levelIncluded(x.level, levels));
         setPendingCardList(siblings.length > 0 ? siblings : null);
       }
       setCard(c);
@@ -1036,21 +1039,26 @@ export async function startStudySession(
   }
 
   const round1: QueueItem[] = [];
+  let leftOutByLevel = 0;
   for (const openingId of orderedOpenings) {
     let cards = await getCards(openingId);
     if (opts.fastRevision) cards = cards.filter((c) => c.fastRevision === true);
-    if (shuffleCards) {
-      cards = shuffleArray(cards);
-    }
-    // The Summary always opens its opening, even when cards are shuffled.
-    cards = [...cards.filter((c) => c.mode === 'summary'), ...cards.filter((c) => c.mode !== 'summary')];
+    // Only the levels chosen for this opening (or globally); cards without a
+    // level always count.
+    const levels = await effectiveLevels(openingId);
+    const kept = cards.filter((c) => levelIncluded(c.level, levels));
+    leftOutByLevel += cards.length - kept.length;
+    // Level by level; inside a level the Summary first, the rest shuffled
+    // when that is switched on.
+    cards = orderByLevel(kept, shuffleCards ? shuffleArray : undefined);
     for (const c of cards) {
       round1.push({ cardId: c.id, openingId });
     }
   }
 
   if (round1.length === 0) {
-    if (opts.fastRevision) showSnackbar({ message: "No cards are marked for Fast Revision yet. Switch it on in a card's editor." });
+    if (leftOutByLevel > 0) showSnackbar({ message: 'No cards in the levels you study. Change them under Levels on the Cards screen or in Settings.' });
+    else if (opts.fastRevision) showSnackbar({ message: "No cards are marked for Fast Revision yet. Switch it on in a card's editor." });
     return;
   }
 

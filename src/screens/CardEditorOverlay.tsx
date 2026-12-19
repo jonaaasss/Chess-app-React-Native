@@ -6,8 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { addCard, deleteCard, getBoardStyle, getCard, getCards, getOpening, getRepertoire, saveCard } from '../storage';
 import { descriptionFace, faceAnnotations, isPlanLike } from '../chess';
 import { confirmDialog, showOverlay, SnackbarLayer, useOverlayBack } from '../overlay';
-import type { BoardFace, Card, CardMode, OpeningStartPosition, ReactionBoard } from '../types';
-import { colors, modeColors, radius, type } from '../theme';
+import type { BoardFace, Card, CardLevel, CardMode, OpeningStartPosition, ReactionBoard } from '../types';
+import { colors, modeColors, radius, touchTarget, type } from '../theme';
+import { CARD_LEVELS, levelTitle } from '../levels';
 import { Icon } from '../components/Icons';
 import { BigButton } from '../components/Common';
 import { ToggleRow } from '../components/ToggleRow';
@@ -347,6 +348,35 @@ function CardEditorOverlay({
           />
         </View>
 
+        {/* Which level of the opening this card belongs to (src/levels.ts). */}
+        <View style={styles.levelRow}>
+          <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Level</Text>
+          <View style={styles.levelChips} accessibilityRole="radiogroup">
+            {([undefined, ...CARD_LEVELS] as (CardLevel | undefined)[]).map((l) => {
+              const on = card.level === l;
+              return (
+                <Pressable
+                  key={l ?? 'none'}
+                  onPress={() => setCard((prev) => {
+                    if (!prev) return prev;
+                    const next = { ...prev };
+                    if (l) next.level = l;
+                    else delete next.level;
+                    return next;
+                  })}
+                  style={[styles.levelChip, on && styles.levelChipOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={l ? levelTitle(l) : 'No level'}
+                >
+                  <Text style={[styles.levelChipText, on && styles.levelChipTextOn]}>{l ?? 'None'}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.levelHint}>{card.level ? levelTitle(card.level) : 'No level: always studied.'}</Text>
+        </View>
+
         <View style={styles.modeHeaderRow}>
           <Text style={[styles.fieldLabel, { marginTop: 0, marginBottom: 0 }]}>Boards</Text>
           {card.mode === 'summary' ? (
@@ -444,6 +474,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface
   },
+  levelRow: { marginBottom: 12 },
+  levelChips: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  levelChip: { flex: 1, minHeight: touchTarget, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  levelChipOn: { backgroundColor: colors.cream, borderColor: colors.cream },
+  levelChipText: { color: colors.textSecondary, ...type.label },
+  levelChipTextOn: { color: colors.onCream },
+  levelHint: { color: colors.textSecondary, ...type.caption, marginTop: 6 },
   modeHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 0, marginBottom: 10 },
   // Segmented control: the chosen card type in cream, like every segmented
   // control in the app.

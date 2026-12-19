@@ -25,6 +25,9 @@ import { askStudyOptions, startStudySession } from './StudySessionOverlay';
 import { useTutorial } from '../tutorial';
 import { isPlanLike } from '../chess';
 import { Reorderable } from '../components/Reorderable';
+import { CARD_LEVELS, cleanLevelChoice, DEFAULT_LEVELS, effectiveLevels, levelChoiceLabel, levelState, levelTitle, openingHasLevels } from '../levels';
+import { openOpeningLevels } from './OpeningLevelsOverlay';
+import type { CardLevel, LevelChoice } from '../types';
 
 function cardPreviewText(card: Card): string {
   const firstBoard = [...card.boards].sort((a, b) => a.order - b.order)[0];
@@ -60,11 +63,14 @@ function cardSubtitle(card: Card): string {
 function CardRow({
   card,
   prefix,
+  note,
   onOpen,
   onRename,
   onDelete
 }: {
   card: Card;
+  // Why it isn't studied ("Skipped", "Above your level"); the row is dimmed.
+  note?: string;
   // Shown before the name: the card's number, or "Summary" for the summary.
   prefix: string;
   onOpen: () => void;
@@ -110,8 +116,10 @@ function CardRow({
     { key: 'delete', icon: 'trash', label: 'Delete', onPress: onDelete }
   ];
 
+  const subtitle = note ? `${cardSubtitle(card)} · ${note}` : cardSubtitle(card);
+
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, note ? styles.rowDim : null]}>
       {editing ? (
         <View style={styles.main}>
           {modeIcon}
@@ -126,7 +134,7 @@ function CardRow({
               returnKeyType="done"
             />
             <Text style={styles.subtitle} numberOfLines={1}>
-              {cardSubtitle(card)}
+              {subtitle}
             </Text>
           </View>
         </View>
@@ -136,7 +144,7 @@ function CardRow({
           <View style={styles.mainCol}>
             <MoveText text={title} style={styles.mainText} numberOfLines={1} />
             <Text style={styles.subtitle} numberOfLines={1}>
-              {cardSubtitle(card)}
+              {subtitle}
             </Text>
           </View>
         </Pressable>
@@ -162,6 +170,8 @@ export function CardsScreen({
   const [opening, setOpening] = useState<Opening | null>(null);
   const [rep, setRep] = useState<Repertoire | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
+  const [levels, setLevels] = useState<LevelChoice>(DEFAULT_LEVELS);
+  const [ownLevels, setOwnLevels] = useState(false);
   const tutorial = useTutorial();
   const { width } = useWindowDimensions();
   const emptyPieceSize = Math.min(width * 0.3, 112);
@@ -173,6 +183,8 @@ export function CardsScreen({
       return;
     }
     setOpening(o);
+    setLevels(await effectiveLevels(o));
+    setOwnLevels(!!cleanLevelChoice(o.levels));
     const r = await getRepertoire(o.repertoireId);
     if (!r) {
       onBack();
@@ -200,6 +212,11 @@ export function CardsScreen({
     if (!result) return;
     await setOpeningSummary(opening.id, result.summary);
     load();
+  }
+
+  async function handleLevels() {
+    if (!opening) return;
+    if (await openOpeningLevels(opening)) load();
   }
 
   async function handleStudy() {
@@ -258,6 +275,58 @@ export function CardsScreen({
   const cardPiece: PieceCode = rep.group === 'white' ? 'wN' : 'bN';
   const summaryCard = cards.find((c) => c.mode === 'summary');
   const otherCards = cards.filter((c) => c.mode !== 'summary');
+  const withLevels = openingHasLevels(cards);
+
+  // One list per level (and one for the cards without a level), each with
+  // its own pinned Summary and drag-to-reorder; cards outside the levels you
+  // study are dimmed with the reason.
+  const levelGroups: { level: CardLevel | undefined; cards: Card[] }[] = withLevels
+    ? [...CARD_LEVELS, undefined]
+        .map((level) => ({ level, cards: cards.filter((c) => c.level === level) }))
+        .filter((g) => g.cards.length > 0)
+    : [];
+  const renderGroup = (group: { level: CardLevel | undefined; cards: Card[] }) => {
+    const state = levelState(group.level, levels);
+    const note = state === 'skipped' ? 'Skipped' : state === 'above' ? 'Above your level' : undefined;
+    const pinned = group.cards.find((c) => c.mode === 'summary');
+    const rest = group.cards.filter((c) => c.mode !== 'summary');
+    return (
+      <View key={group.level ?? 'none'} style={styles.levelGroup}>
+        <View style={styles.levelHead}>
+          <Text style={[styles.levelTitle, note ? styles.levelTitleDim : null]}>{group.level ? levelTitle(group.level) : 'No level'}</Text>
+          {note ? <Text style={styles.levelNote}>{note}</Text> : null}
+        </View>
+        {pinned && (
+          <CardRow
+            card={pinned}
+            prefix="Summary ·"
+            note={note}
+            onOpen={() => handleOpenCard(pinned)}
+            onRename={(name) => handleRenameCard(pinned, name)}
+            onDelete={() => handleDeleteCard(pinned)}
+          />
+        )}
+        <Reorderable
+          items={rest}
+          keyOf={(c) => c.id}
+          onReorder={async (ids) => {
+            await reorderCards(openingId, ids);
+            load();
+          }}
+          renderItem={(card, idx, guard) => (
+            <CardRow
+              card={card}
+              prefix={`${idx + 1}.`}
+              note={note}
+              onOpen={guard(() => handleOpenCard(card))}
+              onRename={(name) => handleRenameCard(card, name)}
+              onDelete={() => handleDeleteCard(card)}
+            />
+          )}
+        />
+      </View>
+    );
+  };
 
   return (
     <Screen surface="cards">
@@ -296,6 +365,19 @@ export function CardsScreen({
           <Text style={emptyStyles.title}>No cards yet</Text>
           <Text style={emptyStyles.text}>Tap Add card to make the first one: a Plan, a Reactions line or a Summary.</Text>
         </View>
+      ) : withLevels ? (
+        <>
+          <Pressable onPress={handleLevels} style={({ pressed }) => [styles.levelsBtn, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button">
+            <Icon name="layers" size={20} color={colors.textSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.levelsBtnTitle}>Levels · {levelChoiceLabel(levels)}</Text>
+              <Text style={styles.levelsBtnText}>{ownLevels ? 'Only for this opening' : 'The global setting'}</Text>
+            </View>
+            <Icon name="chevronRight" size={18} color={colors.textTertiary} />
+          </Pressable>
+          {levelGroups.map(renderGroup)}
+          <View style={{ flex: 1, minHeight: 24 }} />
+        </>
       ) : (
         <>
           {/* The Summary card is pinned on top and never dragged (see getCards). */}
@@ -358,6 +440,27 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xs
   },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingLeft: spacing.md, minHeight: 68 },
+  rowDim: { opacity: 0.55 },
+  levelsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 60,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    marginBottom: spacing.lg
+  },
+  levelsBtnTitle: { color: colors.textPrimary, ...type.bodyStrong },
+  levelsBtnText: { color: colors.textSecondary, ...type.caption, marginTop: 2 },
+  levelGroup: { marginBottom: spacing.md },
+  levelHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.sm, paddingHorizontal: 2 },
+  levelTitle: { color: colors.textSecondary, ...type.micro },
+  levelTitleDim: { color: colors.textTertiary },
+  levelNote: { color: colors.textTertiary, ...type.caption },
   mainCol: { flex: 1, minWidth: 0 },
   mainText: { color: colors.textPrimary, ...type.bodyStrong },
   subtitle: { color: colors.textSecondary, ...type.caption, marginTop: 3 },

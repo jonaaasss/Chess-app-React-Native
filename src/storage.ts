@@ -48,6 +48,8 @@ function migrate(s: Store): void {
       }
     }
     delete legacy.reactionBoards;
+    // Levels (src/levels.ts) came later; anything else is dropped.
+    if (card.level !== undefined && !['1', '2', '3a', '3b', '4'].includes(card.level)) delete card.level;
 
     // Backfills boards saved before the front/back split — both sides
     // start out identical to whatever the single board used to be, so
@@ -417,6 +419,16 @@ export async function setOpeningSummary(id: string, summary: string | undefined)
   await persist();
 }
 
+// undefined drops the key: the opening follows the global level choice.
+export async function saveOpeningLevels(id: string, levels: Opening['levels']): Promise<void> {
+  const s = await load();
+  const o = s.openings.find((x) => x.id === id);
+  if (!o) return;
+  if (levels) o.levels = levels;
+  else delete o.levels;
+  await persist();
+}
+
 export async function deleteOpening(id: string): Promise<void> {
   const s = await load();
   s.cards = s.cards.filter((c) => c.openingId !== id);
@@ -426,12 +438,19 @@ export async function deleteOpening(id: string): Promise<void> {
 
 // ---------- Cards ----------
 
-// The Summary card (at most one) always comes first, whatever its `order`.
+// By level (src/levels.ts: level 1 first, cards without a level last);
+// inside a level the Summary card (at most one) first, whatever its `order`.
+const LEVEL_RANK: Record<string, number> = { '1': 0, '2': 1, '3a': 2, '3b': 3, '4': 4 };
+const levelRankOf = (c: Card) => (c.level ? LEVEL_RANK[c.level] ?? 5 : 5);
+
 export async function getCards(openingId: string): Promise<Card[]> {
   const s = await load();
   return s.cards
     .filter((c) => c.openingId === openingId)
-    .sort((a, b) => Number(b.mode === 'summary') - Number(a.mode === 'summary') || a.order - b.order);
+    .sort(
+      (a, b) =>
+        levelRankOf(a) - levelRankOf(b) || Number(b.mode === 'summary') - Number(a.mode === 'summary') || a.order - b.order
+    );
 }
 
 export async function getCard(id: string): Promise<Card | undefined> {
@@ -531,7 +550,8 @@ export async function moveOrDuplicateCard(
       order: targetCards.length,
       name: card.name,
       mode: card.mode,
-      boards: card.boards.map((rb) => cloneReactionBoard(rb, uid()))
+      boards: card.boards.map((rb) => cloneReactionBoard(rb, uid())),
+      ...(card.level ? { level: card.level } : {})
     };
     s.cards.push(newCard);
   }
