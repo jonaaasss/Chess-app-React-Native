@@ -23,7 +23,7 @@ import { ARROW_COLOR_NAMES, ARROW_COLOR_ORDER, arrowColors, BASE_ARROW_COLORS, b
 import { ShieldBadges } from '../components/ShieldBadges';
 import { linkedArrows, RevealBadges, type RevealTarget } from '../components/RevealBadges';
 import { DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
-import { PieceRoutesLayer, RuleBox, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
+import { PieceRoutesLayer, RuleBox, RuleLeavesSvg, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
 import { shieldsOn } from '../shields';
 import { makeMove, type GameState } from '../chessEngine';
 import { moveForSan } from '../lichessExplorer';
@@ -984,6 +984,8 @@ export function PlanStudy({
           </View>
           <BoardCoords size={BOARD_SIZE} flipped={flipped} styleSet={styleSet} />
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            {/* A piece that leaves a line: shown from the start, it is the question. */}
+            {board.rule?.leaves && <RuleLeavesSvg leaves={board.rule.leaves} pieces={board.back.pieces} size={BOARD_SIZE} flipped={flipped} />}
             <NumberedArrowsSvg arrows={numberedArrows} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} />
             <NumberedArrowBadges arrows={numberedArrows} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} centers={numberCenters} />
             {visibleCircles.length > 0 && <CirclesSvg circles={visibleCircles} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} />}

@@ -347,9 +347,11 @@ function square(v: unknown, where: string): string {
   return v;
 }
 
-// "rule": { kind, n, trigger, answer, when, why, share, marks, contrast }:
-// the board is the position before the opponent's move `trigger`, and the
-// board's arrows hold that move and your `answer` (see types.ts BoardRule).
+// "rule": { kind, n, trigger, answer, when, why, share, marks, contrast,
+// triggers, leaves }: the board is the position before the opponent's move
+// `trigger`, and the board's arrows hold that move and your `answer` (see
+// types.ts BoardRule). With `leaves` (a piece that leaves a line) only your
+// answer's arrow is needed.
 function parseRule(v: unknown, where: string, final: GameState, arrows: Arrow[]): BoardRule {
   if (!isRecord(v)) return fail(`${where} must be an object.`);
   const kind = v.kind ?? 'step';
@@ -362,7 +364,38 @@ function parseRule(v: unknown, where: string, final: GameState, arrows: Arrow[])
   const trig = moveOn(final, v.trigger, `${where} "trigger"`);
   const ans = moveOn(trig.next, v.answer, `${where} "answer"`);
   const has = (m: { from: string; to: string }) => arrows.some((a) => a.from === m.from && a.to === m.to);
-  if (!has(trig)) return fail(`${where}: the board needs an arrow for the opponent's move ${trig.san} (${trig.from}-${trig.to}).`);
+  let triggers: string[] | undefined;
+  if (v.triggers !== undefined) {
+    if (!Array.isArray(v.triggers) || v.triggers.length < 2 || v.triggers.length > 6 || v.triggers.some((s: unknown) => typeof s !== 'string' || !/^[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?[+#]?$|^O-O(-O)?[+#]?$/.test(s.trim())))
+      return fail(`${where}: "triggers" must be a list of 2 to 6 opponent moves (SAN, like "Qf2").`);
+    triggers = v.triggers.map((s: string) => s.trim());
+    if (!triggers.includes(trig.san)) return fail(`${where}: "triggers" must include "trigger" (${trig.san}).`);
+  }
+  let leaves: BoardRule['leaves'];
+  if (v.leaves !== undefined) {
+    const l = v.leaves;
+    const w = `${where}, leaves`;
+    if (!isRecord(l)) return fail(`${w} must be an object.`);
+    const piece = l.piece;
+    if (piece !== 'K' && piece !== 'Q' && piece !== 'R' && piece !== 'B' && piece !== 'N' && piece !== 'P') return fail(`${w}: "piece" must be K, Q, R, B, N or P.`);
+    if (!Array.isArray(l.keep) || l.keep.length === 0 || l.keep.length > 8) return fail(`${w}: "keep" must be a list of 1 to 8 squares (the piece's own square first).`);
+    const keep = l.keep.map((s: unknown, i: number) => square(s, `${w} "keep" ${i + 1}`));
+    const own = final.pieces[keep[0]];
+    if (!own || own[1] !== piece || own[0] !== final.turn) return fail(`${w}: the opponent's ${piece} must stand on ${keep[0]} (the first "keep" square).`);
+    if (trig.from !== keep[0]) return fail(`${w}: "trigger" must be a move of the piece on ${keep[0]}.`);
+    let line: [string, string] | undefined;
+    if (l.line !== undefined) {
+      if (!Array.isArray(l.line) || l.line.length !== 2) return fail(`${w}: "line" must be two squares (your pinning piece, the end of the line).`);
+      line = [square(l.line[0], `${w} "line" 1`), square(l.line[1], `${w} "line" 2`)];
+    }
+    let except: string[] | undefined;
+    if (l.except !== undefined) {
+      if (!Array.isArray(l.except) || l.except.length > 8 || l.except.some((s: unknown) => typeof s !== 'string' || !s.trim())) return fail(`${w}: "except" must be a list of at most 8 moves (SAN).`);
+      except = l.except.map((s: string) => s.trim());
+    }
+    leaves = { piece, keep, ...(line ? { line } : {}), ...(except?.length ? { except } : {}) };
+  }
+  if (!leaves && !has(trig)) return fail(`${where}: the board needs an arrow for the opponent's move ${trig.san} (${trig.from}-${trig.to}).`);
   if (!has(ans)) return fail(`${where}: the board needs an arrow for your answer ${ans.san} (${ans.from}-${ans.to}).`);
   const marksRaw = v.marks === undefined ? [] : v.marks;
   if (!Array.isArray(marksRaw) || marksRaw.length > 6) return fail(`${where}: "marks" must be a list of at most 6.`);
@@ -399,7 +432,9 @@ function parseRule(v: unknown, where: string, final: GameState, arrows: Arrow[])
     ...(why ? { why } : {}),
     ...(share ? { share } : {}),
     ...(marks.length ? { marks } : {}),
-    ...(contrast ? { contrast } : {})
+    ...(contrast ? { contrast } : {}),
+    ...(triggers ? { triggers } : {}),
+    ...(leaves ? { leaves } : {})
   };
 }
 

@@ -15,15 +15,17 @@ import { Text } from './AppText';
 import { flipIndex, squareIndex, startingPosition } from '../chess';
 import { createGameState, makeMove, type GameState } from '../chessEngine';
 import { moveForSan } from '../lichessExplorer';
+import { leavesDots, ruleIf } from '../levelCards';
 import { alertDialog, showOverlay, useOverlayBack } from '../overlay';
 import { arrowColors, colors, radius, touchTarget } from '../theme';
 import { ChessBoardView, NumberedArrowsSvg, arrowIsOpponent } from './ChessBoard';
 import { PieceArt } from './pieceArt';
-import type { Arrow, ArrowColor, BoardRule, PieceCode, PieceRoute, ReactionBoard, RuleContrast, RuleMark } from '../types';
+import type { Arrow, ArrowColor, BoardRule, PieceCode, PieceRoute, ReactionBoard, RuleContrast, RuleLeaves, RuleMark } from '../types';
 
 const PIN = '#0F172A';
 const MARK = arrowColors.darkPurple;
 const GREY = '#94A3B8';
+const LEAVES_BAND = '#7C4FD8';
 const PIECE_NAME: Record<string, string> = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 
 const KIND_TITLE: Record<BoardRule['kind'], string> = { step: 'Rule of thumb', exception: 'Exception', recapture: 'Taking back' };
@@ -35,7 +37,7 @@ export function ruleTitle(rule: BoardRule): string {
 
 // "If !Nc3 => Bb4 (while e4 still stands): pins the knight that defends e4."
 export function ruleText(rule: BoardRule): string {
-  return `If !${rule.trigger} => ${rule.answer}${rule.when ? ` (${rule.when})` : ''}${rule.why ? `: ${rule.why}` : ''}`;
+  return `${ruleIf(rule)} => ${rule.answer}${rule.when ? ` (${rule.when})` : ''}${rule.why ? `: ${rule.why}` : ''}`;
 }
 
 // The colour of the rule: that of your answer's arrow on the board.
@@ -58,13 +60,13 @@ export function RuleBox({ rule, done, color, onContrast }: { rule: BoardRule; do
       </View>
     );
   return (
-    <View style={styles.box} accessibilityLabel={done ? `${ruleTitle(rule)}. ${ruleText(rule)}` : `${ruleTitle(rule)}. If ${rule.trigger}${rule.when ? `, ${rule.when}` : ''}. Your answer?`}>
+    <View style={styles.box} accessibilityLabel={done ? `${ruleTitle(rule)}. ${ruleText(rule)}` : `${ruleTitle(rule)}. ${ruleIf(rule).replace(/!/g, '')}${rule.when ? `, ${rule.when}` : ''}. Your answer?`}>
       <View style={styles.head}>
         {badge}
         <Text style={styles.title}>{ruleTitle(rule)}</Text>
       </View>
       <Text style={styles.ifLine}>
-        <Text style={styles.trigger}>If !{rule.trigger}</Text>
+        <Text style={styles.trigger}>{ruleIf(rule)}</Text>
         {rule.when ? <Text style={styles.when}>{`  ${rule.when}`}</Text> : null}
       </Text>
       {done ? (
@@ -153,6 +155,37 @@ export function RuleMarksSvg({ marks, size, flipped }: { marks: RuleMark[]; size
         );
       })}
       {labels}
+    </Svg>
+  );
+}
+
+// A piece that leaves a line (types.ts RuleLeaves, Jonas 2026-12-19): a
+// purple band along the pin, a green frame on the squares where the rule does
+// not hold (the pin stays) and an orange dot on every other square the piece
+// can go to in `pieces` (not after a move Stockfish makes an exception of).
+export function RuleLeavesSvg({ leaves, pieces, size, flipped }: { leaves: RuleLeaves; pieces: Partial<Record<string, PieceCode>>; size: number; flipped: boolean }) {
+  const dots = leavesDots(pieces, leaves);
+  const corner = (sq: string) => {
+    const raw = squareIndex(sq);
+    return { x: flipIndex(raw.file, flipped), y: flipIndex(raw.rank, flipped) };
+  };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 8 8" style={StyleSheet.absoluteFill} pointerEvents="none">
+      {leaves.line
+        ? (() => {
+            const a = center(leaves.line[0], flipped);
+            const b = center(leaves.line[1], flipped);
+            return <Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={LEAVES_BAND} strokeOpacity={0.35} strokeWidth={0.5} strokeLinecap="round" />;
+          })()
+        : null}
+      {leaves.keep.map((sq) => {
+        const c = corner(sq);
+        return <Rect key={`k${sq}`} x={c.x + 0.05} y={c.y + 0.05} width={0.9} height={0.9} rx={0.08} fill="none" stroke={colors.primary} strokeWidth={0.08} />;
+      })}
+      {dots.map((sq) => {
+        const c = center(sq, flipped);
+        return <SvgCircle key={`d${sq}`} cx={c.x} cy={c.y} r={0.14} fill={arrowColors.darkOrange} stroke="#ffffff" strokeWidth={0.03} />;
+      })}
     </Svg>
   );
 }

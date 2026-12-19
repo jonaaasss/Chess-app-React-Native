@@ -3,10 +3,10 @@
 // the sheets of level 2 (the most played variation as a whole) and level 4
 // (the other variations, with what differs from level 2), and the recorded
 // lines of the "In order" drills. Plain data only.
-import { makeMove, type GameState } from './chessEngine';
+import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import type { LineMove } from './importOpening';
 import { moveIdea, threatsMade } from './moveIdeas';
-import type { BoardSheet, BoardSheetFamily } from './types';
+import type { BoardRule, BoardSheet, BoardSheetFamily, PieceCode, RuleLeaves } from './types';
 
 type Mv = { from: string; to: string; promotion?: LineMove['promotion'] };
 
@@ -109,6 +109,64 @@ export function sheetWith(sheet: BoardSheet, keep: { fi: number; title?: string;
   return { ...sheet, families, pieces };
 }
 
+// The pins through the opponent's piece on `from`: your bishop, rook or queen
+// with exactly one opponent piece (`pinned`) between it and `from`. `keep`:
+// `from` and the empty squares on that line behind the pinned piece the
+// piece on `from` can go to (there the pin holds); `end`: where the line
+// stops (the first piece behind them, or the edge).
+export type PinLine = { pinner: string; pinned: string; keep: string[]; end: string };
+export function pinsThrough(st: GameState, from: string, yourColor: 'w' | 'b'): PinLine[] {
+  const opp = yourColor === 'w' ? 'b' : 'w';
+  const out: PinLine[] = [];
+  if (st.pieces[from]?.[0] !== opp) return out;
+  const at = (f: number, r: number) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? `${'abcdefgh'[f]}${r + 1}` : null);
+  const f0 = from.charCodeAt(0) - 97;
+  const r0 = Number(from[1]) - 1;
+  const reach = new Set(legalMovesFromLine(st, from));
+  for (const [df, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const diag = df !== 0 && dr !== 0;
+    let pinned: string | null = null;
+    let pinner: string | null = null;
+    for (let k = 1; k < 8; k++) {
+      const sq = at(f0 + df * k, r0 + dr * k);
+      if (!sq) break;
+      const p = st.pieces[sq];
+      if (!p) continue;
+      if (!pinned) {
+        if (p[0] !== opp || p[1] === 'K') break;
+        pinned = sq;
+        continue;
+      }
+      if (p[0] === yourColor && (p[1] === 'Q' || p[1] === (diag ? 'B' : 'R'))) pinner = sq;
+      break;
+    }
+    if (!pinned || !pinner) continue;
+    // Behind the pinned piece: towards `from` and on past it.
+    const keep: string[] = [from];
+    let end = from;
+    for (let k = 1; k < 8; k++) {
+      const sq = at(f0 - df * k, r0 - dr * k);
+      if (!sq) break;
+      end = sq;
+      if (st.pieces[sq]) break;
+      if (reach.has(sq)) keep.push(sq);
+    }
+    for (let k = 1; k < 8; k++) {
+      const sq = at(f0 + df * k, r0 + dr * k);
+      if (!sq || sq === pinned) break;
+      if (reach.has(sq)) keep.push(sq);
+    }
+    out.push({ pinner, pinned, keep, end });
+  }
+  return out;
+}
+
+function legalMovesFromLine(st: GameState, from: string): string[] {
+  const opp = st.pieces[from]?.[0] as 'w' | 'b' | undefined;
+  if (!opp) return [];
+  return legalMovesFrom(st.turn === opp ? st : { ...st, turn: opp, enPassant: null }, from);
+}
+
 // Level 2 and 4 "Setup" boards (Jonas, 2026-12-19, option A): one arrow per
 // piece (and pawn) from its square on the opening's start to the square it
 // ends on after your setup moves, in the order of its last move. A piece that
@@ -132,4 +190,26 @@ export function setupArrows(moves: { from: string; to: string }[]): { from: stri
     origin.set(m.to, o);
   }
   return out;
+}
+
+const PIECE_WORD: Record<string, string> = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
+
+// A rule's "If" part: "If !Nc3", "If !Qe4 or !Qf2" (merged rules) or "If the
+// queen leaves e2 and d3" (a piece that leaves a line, types.ts RuleLeaves).
+export function ruleIf(rule: BoardRule): string {
+  if (rule.leaves) return `If the ${PIECE_WORD[rule.leaves.piece]} leaves ${rule.leaves.keep.join(' and ')}`;
+  return `If ${(rule.triggers?.length ? rule.triggers : [rule.trigger]).map((s) => `!${s}`).join(' or ')}`;
+}
+
+// The orange dots of a RuleLeaves rule: the squares the piece on its first
+// keep square can go to in `pieces`, other than the keep squares and the
+// destinations of its `except` moves.
+export function leavesDots(pieces: Partial<Record<string, PieceCode>>, leaves: RuleLeaves): string[] {
+  const from = leaves.keep[0];
+  const p = pieces[from];
+  if (!p || p[1] !== leaves.piece) return [];
+  const side = p[0] as 'w' | 'b';
+  const st: GameState = { pieces, turn: side, castling: { wK: false, wQ: false, bK: false, bQ: false }, enPassant: null };
+  const except = new Set((leaves.except ?? []).map((s) => bare(s).match(/([a-h][1-8])(=[QRBN])?$/)?.[1]).filter(Boolean));
+  return legalMovesFrom(st, from).filter((sq) => !leaves.keep.includes(sq) && !except.has(sq));
 }

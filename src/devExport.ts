@@ -8,6 +8,7 @@ import { getCards, getOpenings, getRepertoire } from './storage';
 import { sheetLines } from './sheetText';
 import type { Arrow, BoardRule, Circle, MoveNode, PieceRoute } from './types';
 import { levelChoiceLabel } from './levels';
+import { ruleIf } from './levelCards';
 
 // Each arrow with its notes (and, for Summary arrows, the linked card's name).
 function arrowsText(arrows: Arrow[], cardNames?: Map<string, string>): string {
@@ -31,11 +32,12 @@ function arrowsText(arrows: Arrow[], cardNames?: Map<string, string>): string {
 // Design 5: a board's rule of thumb and where each piece goes.
 function ruleLine(r: BoardRule): string {
   const head = r.kind === 'exception' ? 'exception' : r.kind === 'recapture' ? 'taking back' : `step ${r.n ?? ''}`.trim();
-  const parts = [`${head}: If !${r.trigger} => ${r.answer}`];
+  const parts = [`${head}: ${ruleIf(r)} => ${r.answer}`];
   if (r.when) parts.push(`when ${r.when}`);
   if (r.why) parts.push(r.why);
   if (r.share) parts.push(r.share);
   if (r.marks?.length) parts.push(`marks ${r.marks.map((m) => `${m.kind} ${m.from}${m.to ? `-${m.to}` : ''}${m.label ? ` "${m.label}"` : ''}`).join(', ')}`);
+  if (r.leaves) parts.push(`leaves: keep ${r.leaves.keep.join(' ')}${r.leaves.line ? `, line ${r.leaves.line.join('-')}` : ''}${r.leaves.except?.length ? `, except ${r.leaves.except.join(' ')}` : ''}`);
   if (r.contrast) parts.push(`counterexample after ${r.contrast.moves}: !${r.contrast.trigger} => ${r.contrast.instead} (${r.contrast.text})`);
   return parts.join(' · ');
 }

@@ -41,7 +41,7 @@ import { groupLine, isForcing, moveLabel, type MapGroup, type MapMove, type MapN
 import { DEFAULT_PLAN_OPTIONS, generatePlan, planDescription, type Move, type PlanReaction } from './planGenerator';
 import type { EngineEval } from './ownMove';
 import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas, threatAnswer, threatsMade } from './moveIdeas';
-import { DEFAULT_LINE_RULE_OPTIONS, DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findLineRules, findRulesOfThumb, findStockfishRules, lineRuleText, stockfishRuleText } from './rulesOfThumb';
+import { DEFAULT_LINE_RULE_OPTIONS, DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findLineRules, findRulesOfThumb, findStockfishRules, isAboutBest, lineRuleText, stockfishRuleText } from './rulesOfThumb';
 import { engineLinesFor, type EngineLines } from './planMaker';
 import type { Arrow, ArrowColor, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
 import { annotateSheet, buildSummarySheet, toBoardSheet } from './summarySheet';
@@ -54,7 +54,7 @@ import { createGameState } from './chessEngine';
 import { startingPosition } from './chess';
 import { criticalLine, DEFAULT_CRITICAL_OPTIONS, stopText } from './criticalLine';
 import { DEFAULT_OWN_THREAT_OPTIONS, findOwnThreats, ownThreatText } from './ownThreats';
-import { confronting, lineOf, setupArrows, theName } from './levelCards';
+import { confronting, lineOf, pinsThrough, ruleIf, setupArrows, theName } from './levelCards';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
 const DARK: Record<string, ArrowColor> = { green: 'darkGreen', orange: 'darkOrange', red: 'darkRed', blue: 'darkBlue' };
@@ -823,11 +823,134 @@ export async function buildOpening(args: {
         }
       });
     }
+    // Rules with the same answer when the same opponent piece leaves the same
+    // square become one rule (Jonas, 2026-12-19: "!Qf2 => Nb6" and "!Qe4 =>
+    // Nb6" say the same: the queen leaves e2, c4 is no longer pinned and
+    // cxd5 threatens). With a pin through that piece: "If the queen leaves e2
+    // and d3" (the squares where the pin holds), a band along the pin and a
+    // dot on every other square it can go to; Stockfish checks each move of
+    // that piece players play there (at least 30 games and 2%), and one after
+    // which your answer is more than 0.3 pawn worse than its best becomes an
+    // exception. Without a pin: "If !Qe4 or !Qf2".
+    {
+      const mergeKey = (x: (typeof levelRules)[number]): string | null => {
+        const b = x.board;
+        if (b.kind !== 'plan' || !b.rule || b.arrows.length !== 2) return null;
+        const [t, a] = b.arrows;
+        const p = b.final.pieces[t.from];
+        if (!p || p[0] === yourColor) return null;
+        return `${p[1]}${t.from}>${a.from}${a.to}`;
+      };
+      const byKey = new Map<string, number[]>();
+      levelRules.forEach((x, i) => {
+        const k = mergeKey(x);
+        if (k) byKey.set(k, [...(byKey.get(k) ?? []), i]);
+      });
+      const drop = new Set<number>();
+      for (const idx of byKey.values()) {
+        if (idx.length < 2) continue;
+        const members = idx.map((i) => levelRules[i]);
+        const repBoard = members[0].board;
+        if (repBoard.kind !== 'plan' || !repBoard.rule) continue;
+        const repRule = repBoard.rule;
+        const [t, a] = repBoard.arrows;
+        const before = repBoard.final;
+        const piece = before.pieces[t.from]![1] as 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
+        const name = PIECE_NAME[piece];
+        const boardsOf = members.flatMap((m) => (m.board.kind === 'plan' && m.board.rule ? [m.board] : []));
+        const triggers = [...new Set(boardsOf.map((b) => b.rule!.trigger))];
+        // The pin every merged move leaves (in each of their positions), the
+        // one whose pinned piece then threatens something first (Ba6 on c4,
+        // not Qe7 on e5 when the queen may also go to e4).
+        const trigMove = moveForSan(before, repRule.trigger);
+        const freed = (p: { pinned: string }) => (trigMove ? threatsMade(before, trigMove, oppSide).some((x) => x.from === p.pinned) : false);
+        const pin =
+          pinsThrough(before, t.from, yourColor)
+            .filter((p) =>
+              boardsOf.every(
+                (b) => !p.keep.includes(b.arrows[0].to) && pinsThrough(b.final, t.from, yourColor).some((q) => q.pinner === p.pinner && q.pinned === p.pinned)
+              )
+            )
+            .sort((x, y) => Number(freed(y)) - Number(freed(x)))[0] ?? null;
+        const pinHolds = !!pin;
+        const kind: BoardRule['kind'] = boardsOf.every((b) => b.rule!.kind === 'exception') ? 'exception' : 'step';
+        const share = boardsOf.map((b) => (b.rule!.share ? `!${b.rule!.trigger}: ${b.rule!.share}` : '')).filter(Boolean).join('; ');
+        let rule: BoardRule;
+        if (pin && pinHolds) {
+          const pinnedPiece = before.pieces[pin.pinned]!;
+          const pinnedName = pinnedPiece[1] === 'P' ? pin.pinned : `${pinnedPiece[1]}${pin.pinned}`;
+          const pinnerName = `${before.pieces[pin.pinner]![1]}${pin.pinner}`;
+          // What the pinned piece threatens once it is free (cxd5).
+          const threat = trigMove ? threatsMade(before, trigMove, oppSide).find((x) => x.from === pin.pinned) ?? null : null;
+          // Stockfish on the moves of that piece players play here.
+          const except: { san: string; best: string; worse: number }[] = [];
+          if (engineLines) {
+            const res = await fetcher(fenOfState(before)).catch(() => null);
+            const total = res?.moves.reduce((s, m) => s + m.games, 0) ?? 0;
+            const forYou = (cp: number) => (yourColor === 'w' ? cp : -cp);
+            for (const m of res?.moves ?? []) {
+              const mv = moveForSan(before, m.san);
+              if (!mv || mv.from !== t.from || pin.keep.includes(mv.to) || m.games < 30 || m.games < 0.02 * total) continue;
+              let next: GameState;
+              try {
+                next = makeMove(before, mv.from, mv.to, mv.promotion).next;
+              } catch {
+                continue;
+              }
+              if (!legalMovesFrom(next, a.from).includes(a.to)) continue;
+              // An exception only where another move is clearly better (0.3 pawn,
+              // the bar of a Specific line), not where Stockfish's taste differs a little.
+              if (await isAboutBest(engineLines, next, `${a.from}${a.to}`, undefined, forYou, 30)) continue;
+              const top = await engineLinesFor(engineLines, next);
+              const best = top ? [...top].sort((x, y) => forYou(y.cp) - forYou(x.cp))[0] : null;
+              let bestSan = '';
+              try {
+                bestSan = best ? makeMove(next, best.from, best.to, best.promotion).san : '';
+              } catch {
+                bestSan = '';
+              }
+              const own = await engineLinesFor(engineLines, next, [`${a.from}${a.to}`]);
+              const ownCp = own?.find((l) => l.from === a.from && l.to === a.to)?.cp;
+              except.push({ san: bare(m.san), best: bestSan, worse: best && ownCp !== undefined ? (forYou(best.cp) - forYou(ownCp)) / 100 : 0 });
+            }
+          }
+          const freeText = `${pinnedName} is free${threat ? ` and ${threat.san} threatens your ${PIECE_NAME[threat.target]} on ${threat.to}` : ''}`;
+          const exceptText = except.length ? ` Except after ${except.map((e) => `!${e.san}${e.best ? ` (Stockfish: ${e.best}${e.worse > 0 ? `; ${repRule.answer} ${e.worse.toFixed(1)} pawn worse` : ''})` : ''}`).join(', ')}.` : '';
+          rule = {
+            kind,
+            trigger: repRule.trigger,
+            triggers,
+            answer: repRule.answer,
+            why: `On ${pin.keep.join(' or ')} the ${name} keeps ${pinnedName} pinned by ${pinnerName}. On any other square (orange dots) ${freeText}, so ${repRule.answer}.${exceptText}`,
+            ...(share ? { share } : {}),
+            leaves: { piece, keep: pin.keep, line: [pin.pinner, pin.end], ...(except.length ? { except: except.map((e) => e.san) } : {}) }
+          };
+        } else {
+          rule = { ...repRule, kind, triggers, ...(share ? { share } : {}) };
+          delete rule.n;
+        }
+        const title = `${ruleIf(rule)} => ${rule.answer}`;
+        const merged: BoardSpec = {
+          ...repBoard,
+          text: [title, rule.why ?? '', rule.share ?? '', `Source: ${source}`].filter(Boolean).join('\n'),
+          // With a pin the opponent's move is any move off the line: only your answer is drawn.
+          arrows: rule.leaves ? [{ from: a.from, to: a.to, color: 'darkGreen' }] : repBoard.arrows,
+          rule
+        };
+        levelRules[idx[0]] = { ...members[0], board: merged };
+        idx.slice(1).forEach((i) => drop.add(i));
+      }
+      if (drop.size) {
+        const keep = levelRules.filter((_, i) => !drop.has(i));
+        levelRules.length = 0;
+        levelRules.push(...keep);
+      }
+    }
     // At most 8 boards a card: "Rules of thumb", "Rules of thumb (2)" …
     for (let c = 0; c * MAX_CARD_BOARDS < levelRules.length; c++) {
       const part = levelRules.slice(c * MAX_CARD_BOARDS, (c + 1) * MAX_CARD_BOARDS);
       const cardId = newId();
-      const named = (x: (typeof part)[number]) => (x.r ? `!${x.r.trigger.san} => ${x.r.answer.san}` : x.board.kind === 'plan' && x.board.rule ? `!${x.board.rule.trigger} => ${x.board.rule.answer}` : '');
+      const named = (x: (typeof part)[number]) => (x.board.kind === 'plan' && x.board.rule ? `${ruleIf(x.board.rule).slice(3)} => ${x.board.rule.answer}` : x.r ? `!${x.r.trigger.san} => ${x.r.answer.san}` : '');
       cards.push({ id: cardId, kind: 'rules', name: c === 0 ? 'Rules of thumb' : `Rules of thumb (${c + 1})`, info: part.map(named).filter(Boolean).join(', '), boards: part.map((x) => x.board), level: '3a' });
       part.forEach((x) => x.r && threatsFrom.push({ r: x.r, cardId, boardId: x.board.id, rule: true, line: x.line }));
     }
@@ -998,7 +1121,10 @@ export async function buildOpening(args: {
     const setupOf = (f: RawFam) => setupArrows(f.steps.map((st) => st.answer));
     // The move that puts a piece on its square ("Bg7"), for the texts.
     const sanOf = (f: RawFam, a: { to: string }) => [...f.steps].reverse().find((st) => st.answer.to === a.to)?.answer.san ?? a.to;
-    let mainSetup: { from: string; to: string }[] = [];
+    // The moves that lead to a variation ("after !c3 or !d3"), unless it is
+  // named by its move already (5.Nc3).
+  const afterOf = (title: string, label: string) => (label && !/^\d/.test(title) ? `after ${label.replace(/ \/ /g, ' or ')}, ` : '');
+  let mainSetup: { from: string; to: string }[] = [];
     if (sheet && rawMain && mainIdx >= 0) {
       // Level 2 (Jonas, 2026-12-19, option A): where your pieces go in the
       // most played variation, one numbered arrow per piece on the opening's
@@ -1023,7 +1149,7 @@ export async function buildOpening(args: {
               path: at.path,
               final: at.state,
               text: [
-                `Where your pieces go${several ? ` in the most played variation, ${theName(mainFam.title)} (${pct}% of the games)` : ''}, in the order you play them: ${order.join(', ')}.`,
+                `Where your pieces go${several ? ` in the most played variation, ${theName(mainFam.title)} (${afterOf(mainFam.title, rawMain.label)}${pct}% of the games)` : ''}, in the order you play them: ${order.join(', ')}.`,
                 ...notes.map((t) => `Taking back: ${t}`),
                 `Source: ${source}`
               ].join('\n'),
@@ -1033,11 +1159,23 @@ export async function buildOpening(args: {
           ]
         });
       else cards.push({ ...oldSummary(), level: '2' });
-      // "In order" only when no Specific line (3a) already plays this
-      // variation's moves: its first two moves are those of a line card.
+      // "In order" only when no Specific line (3a) already plays the whole
+      // line (Jonas: only when it covers the whole card): every move of it is
+      // in a line card's tree, one after the other (5.Nxc6 stops at 8.c4,
+      // before ...g6 and ...Bg7, so it does not cover the Mieses).
       const drill = drillOf(rawMain);
-      const firstTwo = (l: LineMove[]) => [l[0]?.san, l[0]?.children[0]?.san].join(' ');
-      const coveredByLine = !!drill && cards.some((c) => c.kind === 'line' && c.boards.some((b) => b.kind === 'reactions' && firstTwo(b.line) === firstTwo(drill.line)));
+      const covers = (tree: LineMove[], line: LineMove[]): boolean => {
+        let t = tree;
+        let l = line;
+        while (l.length) {
+          const hit = t.find((x) => x.san === l[0].san);
+          if (!hit) return false;
+          t = hit.children;
+          l = l[0].children;
+        }
+        return true;
+      };
+      const coveredByLine = !!drill && cards.some((c) => c.kind === 'line' && c.boards.some((b) => b.kind === 'reactions' && covers(b.line, drill.line)));
       if (drill && !coveredByLine)
         cards.push({
           id: newId(),
@@ -1111,11 +1249,20 @@ export async function buildOpening(args: {
             path: at.path,
             final: at.state,
             text: [
-              `${theName(f.title).replace(/^t/, 'T')} (${Math.round(f.share * 100)}% of the games): where your pieces go differently from ${theName(mainFam.title)}: ${diffs.join(', ')}.`,
+              `${theName(f.title).replace(/^t/, 'T')} (${afterOf(f.title, raw.label)}${Math.round(f.share * 100)}% of the games): where your pieces go differently from ${theName(mainFam.title)}: ${diffs.join(', ')}.`,
               `In this variation: ${orderOf(raw).join(', ')}.`,
               `Source: ${source}`
             ].join('\n'),
-            arrows: arrows.map((a) => ({ from: a.from, to: a.to, color: 'green' as const })),
+            // The opponent's moves that lead to this variation come first
+            // (Study draws them for you, so the board says which variation it
+            // is: b1-c3 for 5.Nc3), when their piece stands there at the start.
+            // All in dark green, like a rule board: Study shows the
+            // opponent's arrows of the first colour at once (in a later
+            // colour they would only come after yours).
+            arrows: [
+              ...raw.decisions.filter((d) => at.state.pieces[d.from] && at.state.pieces[d.from]![0] !== yourColor).map((d) => ({ from: d.from, to: d.to, color: 'darkGreen' as const })),
+              ...arrows.map((a) => ({ from: a.from, to: a.to, color: 'darkGreen' as const }))
+            ],
             circles: []
           }
         ];

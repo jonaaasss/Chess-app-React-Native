@@ -81,6 +81,9 @@ function stateOf(b: GenBoard): GameState | null {
 // "Your threats" (level 3b) holds one move per board, like the rule cards.
 const isFirstMoveStyle = (c: GenCard) => /^Reactions: first move|^Rules of thumb|^Your threats/i.test(c.name) || /^No |^Leaves your variations/.test(c.name);
 const isReactionCard = (c: GenCard) => /^Reaction: /i.test(c.name);
+// Level 2 "Setup: <variation>" and the level 4 boards per other variation:
+// one arrow per piece from its square to where it ends (it may move twice).
+const isSetupCard = (c: GenCard) => c.mode === 'plan' && (/^Setup(:|$)/.test(c.name) || c.level === '4');
 const isKeyLike = (c: GenCard) => c.mode === 'plan' && !isFirstMoveStyle(c) && !isReactionCard(c);
 
 const own = (a: GenArrow, st: GameState, color: 'w' | 'b') => st.pieces[a.from]?.[0] === color;
@@ -106,6 +109,20 @@ function ruleOf(b: GenBoard, color: 'w' | 'b'): RuleView | null {
   if (!p) return null;
   const st = p.states[p.states.length - 1];
   const opp = color === 'w' ? 'b' : 'w';
+  // "If the queen leaves e2 and d3": only your answer is drawn; the rule's
+  // own trigger is its example.
+  if (b.rule?.leaves) {
+    const mv = moveForSan({ ...st, turn: opp }, b.rule.trigger);
+    if (mv) {
+      try {
+        const r = makeMove({ ...st, turn: opp }, mv.from, mv.to, mv.promotion);
+        const answer = b.arrows.find((a) => !isThreat(a) && st.pieces[a.from]?.[0] === color);
+        return { before: st, after: r.next, trigger: r.san, triggerKey: `${mv.from}${mv.to}`, answer, answerSan: answer ? sanAt(r.next, answer.from, answer.to, color) : null, drawn: true };
+      } catch {
+        return null;
+      }
+    }
+  }
   const trig = b.arrows.find((a) => !isThreat(a) && st.pieces[a.from]?.[0] === opp);
   if (trig) {
     let after: GameState;
@@ -203,7 +220,7 @@ function criterionA(o: GenOpening): Criterion {
     for (const [bi, b] of c.boards.entries()) {
       let st = stateOf(b);
       if (!st) continue;
-      if (o.pipeline !== 'gold') {
+      if (o.pipeline !== 'gold' && !b.rule?.leaves && !isSetupCard(c)) {
         const told = b.arrows.filter((a) => typeof a.notes?.threat === 'string' || a.belongsTo || a.color.startsWith('dark'));
         const wrong = wrongSides(st, b.arrows, o.color);
         sidesAll += told.length;
@@ -212,6 +229,18 @@ function criterionA(o: GenOpening): Criterion {
       }
       // Light arrows are always yours (the opponent's are dark tints).
       const mine = b.arrows.filter((a) => !isThreat(a) && !a.belongsTo && LIGHT.includes(a.color));
+      // A setup board: each arrow starts on a piece of yours, one per piece.
+      if (isSetupCard(c)) {
+        const froms = new Set<string>();
+        // (The opponent's arrows say which variation it is: drawn for you.)
+        for (const a of b.arrows.filter((x) => !isThreat(x) && !x.belongsTo && st!.pieces[x.from]?.[0] !== (o.color === 'w' ? 'b' : 'w'))) {
+          playAll += 1;
+          if (own(a, st, o.color) && !froms.has(a.from)) playOk += 1;
+          else if (notes.length < 12) notes.push(`setup arrow without its own piece: ${c.name} board ${bi + 1} ${a.from}-${a.to}`);
+          froms.add(a.from);
+        }
+        continue;
+      }
       // They must be playable group by group in colour order (free paths, pawn
       // rules, the piece really there); the order inside a group is free.
       for (const col of LIGHT) {
@@ -339,6 +368,19 @@ function planMoves(o: GenOpening): Set<string> {
     if (c.mode === 'reactions' || isFirstMoveStyle(c)) continue;
     for (const b of c.boards) {
       const st = stateOf(b);
+      // A setup board's arrow runs from a piece to where it ends up (maybe
+      // several moves away): named as the piece's last move (f8-a7 = Ba7,
+      // the king to the g or c file = castling).
+      if (st && isSetupCard(c)) {
+        for (const a of b.arrows) {
+          if (isThreat(a) || !own(a, st, o.color)) continue;
+          const p = st.pieces[a.from]?.[1];
+          if (!p) continue;
+          if (p === 'K' && a.from[0] === 'e' && 'gc'.includes(a.to[0])) out.add(a.to[0] === 'g' ? 'O-O' : 'O-O-O');
+          else out.add(p === 'P' ? a.to : `${p}${a.to}`);
+        }
+        continue;
+      }
       if (st)
         for (const a of b.arrows) {
           if (isThreat(a) || a.belongsTo || !LIGHT.includes(a.color) || !own(a, st, o.color)) continue;
@@ -728,7 +770,7 @@ async function rulesAndColours(o: GenOpening, notes: string[]): Promise<Record<s
   let greenAll = 0;
   const madeByGeneratePlan = (c: GenCard) => o.pipeline === 'variations' || /^Key plans$/.test(c.name);
   for (const c of o.cards) {
-    if (c.mode === 'reactions' || isFirstMoveStyle(c) || madeByGeneratePlan(c)) continue;
+    if (c.mode === 'reactions' || isFirstMoveStyle(c) || madeByGeneratePlan(c) || isSetupCard(c)) continue;
     for (const [bi, b] of c.boards.entries()) {
       const st = stateOf(b);
       if (!st) continue;
@@ -862,14 +904,19 @@ function jonasRulesFound(o: GenOpening, rules: JonasRule[], notes: string[]): nu
   // Where a piece goes: the ghost pieces (design 5), or the sheet's "Per piece"
   // (design B2), on any card (with levels the other variations' sheet is level 4).
   const sheetBoards = o.cards.flatMap((c) => c.boards.filter((b) => b.sheet || b.pieceRoutes?.length));
-  const routes = sheetBoards.flatMap((b) => [
+  // The level 2 and 4 setup boards: an arrow per piece (from, to).
+  const setupRoutes = o.cards.filter(isSetupCard).flatMap((c) => c.boards.flatMap((b) => {
+    const st = stateOf(b);
+    return b.arrows.filter((a) => !st || own(a, st, o.color)).map((a) => ({ square: a.from, to: [a.to] }));
+  }));
+  const routes = [...setupRoutes, ...sheetBoards.flatMap((b) => [
     ...(b.pieceRoutes ?? []).map((p) => ({ square: p.square, to: p.routes.map((x) => x.to) })),
     ...(b.sheet?.pieces ?? []).map((p) => ({ square: p.square, to: p.moves.map((x) => x.to) }))
-  ]);
+  ])];
   const ok = rules.filter((r) => {
     if (r.pair) {
       const [t, a] = r.pair.map(normSan);
-      const onRule = ruleBoards.find((b) => normSan(b.rule!.trigger) === t && normSan(b.rule!.answer) === a);
+      const onRule = ruleBoards.find((b) => [b.rule!.trigger, ...(b.rule!.triggers ?? [])].some((s) => normSan(s) === t) && normSan(b.rule!.answer) === a);
       if (r.on === 'rule') return !!onRule && (!r.why || r.why.test(onRule.rule!.why ?? ''));
       return !!onRule || pairs.has(`${t}>${a}`);
     }
@@ -950,8 +997,9 @@ function criterionE(o: GenOpening): Criterion {
 // --- (h) levels of understanding (Jonas, 2026-12-19) --------------------------
 // Only for openings whose cards have levels (the Opening map and combo):
 // h1 level 1 "The moves" replays exactly the opening's start moves;
-// h2 level 2 is one variation (one family on its sheet) and its "In order"
-//    line plays every step of that sheet;
+// h2 level 2 is one variation: one "Setup" board, and its "In order" line
+//    (or, when a Specific line covers it, that line) brings every piece to
+//    the square its arrow ends on (older runs: one family on the sheet);
 // h3 level 3a: at each of your moves in the Specific lines one move is
 //    clearly the best (Stockfish at least NEED better than every other move
 //    played in 10% of the games there and its top lines), the rule the
@@ -986,9 +1034,32 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
   }
   // h2
   const parts2: number[] = [];
-  const sum2 = o.cards.find((x) => x.level === '2' && x.mode === 'summary');
-  const sheet2 = sum2?.boards[0]?.sheet;
-  if (sheet2) {
+  const setup2 = o.cards.find((x) => x.level === '2' && x.mode === 'plan' && /^Setup(:|$)/.test(x.name));
+  const sum2 = setup2 ?? o.cards.find((x) => x.level === '2' && x.mode === 'summary');
+  const sheet2 = setup2 ? undefined : sum2?.boards[0]?.sheet;
+  if (setup2) {
+    parts2.push(setup2.boards.length === 1 && setup2.boards[0].arrows.length > 0 ? 1 : 0);
+    if (setup2.boards.length !== 1) notes.push(`level 2: ${setup2.boards.length} setup boards`);
+    const lines = o.cards.filter((x) => x.mode === 'reactions' && (x.level === '2' || (x.level === '3a' && /^Specific line/.test(x.name))));
+    // Every square your moves in those lines end on (castling: the king's).
+    const ends = new Set<string>();
+    for (const c of lines)
+      for (const b of c.boards)
+        for (const path of linePaths(b.moves, b.line ?? '')) {
+          const p = playLine(path);
+          if (!p) continue;
+          p.sans.forEach((san, i) => {
+            if (p.states[i].turn !== you) return;
+            const s = normSan(san);
+            const to = s === 'O-O' ? (you === 'w' ? 'g1' : 'g8') : s === 'O-O-O' ? (you === 'w' ? 'c1' : 'c8') : s.match(/([a-h][1-8])(=[QRBN])?$/)?.[1];
+            if (to) ends.add(to);
+          });
+        }
+    const arrows = setup2.boards[0]?.arrows ?? [];
+    const hit = arrows.filter((a) => ends.has(a.to)).length;
+    parts2.push(arrows.length ? hit / arrows.length : 1);
+    if (hit < arrows.length) notes.push(`level 2: the lines reach ${hit} of ${arrows.length} setup squares (${arrows.filter((a) => !ends.has(a.to)).map((a) => a.to).join(', ')} not)`);
+  } else if (sheet2) {
     parts2.push(sheet2.families.length === 1 ? 1 : 0);
     if (sheet2.families.length !== 1) notes.push(`level 2: ${sheet2.families.length} variations on its sheet`);
     const drill = o.cards.find((x) => x.level === '2' && x.mode === 'reactions');
@@ -1092,15 +1163,21 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
       let all = false;
       for (const c of o.cards) {
         if (c.level !== '2' && c.level !== '4' && !(c.level === '3a' && c.mode === 'reactions')) continue;
+        // The "In order" lines of levels 2 and 4 name their variation's moves.
         for (const b of c.boards) {
           for (const f of b.sheet?.families ?? []) {
             paths.push(f.path.map(normSan));
             for (const t of (f.label ?? '').match(/!\S+/g) ?? []) labelled.add(normSan(t.slice(1)));
           }
           if (b.sheet && b.sheet.families.length === 1 && b.sheet.families[0].path.length === 0) all = true;
+          // A setup board names the moves that lead to its variation: "(after !c3 or !d3, 18% of the games)".
+          if (isSetupCard(c)) for (const t of b.text.match(/\(after ([^,]*),/)?.[1].match(/!\S+/g) ?? []) labelled.add(normSan(t.slice(1)));
           if (c.mode === 'reactions' && b.line) paths.push([...b.moves.slice(o.startMoves.length), ...tokens(b.line)].map(normSan));
         }
       }
+      // One variation only (a Setup board and no level 4 boards): it covers
+      // every opponent move, like a sheet without splits.
+      if (o.cards.some((c) => c.level === '2' && /^Setup(:|$)/.test(c.name)) && !o.cards.some((c) => c.level === '4')) all = true;
       const found = wanted.filter((m) => all || labelled.has(m) || paths.some((p) => p[k] === m));
       h5 = ratio(found.length, wanted.length);
       const missing = wanted.filter((m) => !found.includes(m));

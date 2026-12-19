@@ -25,7 +25,7 @@ import { faceBaseState, legalMovesFrom, makeMove, isPromotionMove, sansForBoardM
 import type { Arrow, ArrowColor, BoardFace, BoardMove, CardMode, Circle, MoveNode, PieceCode, PromotionPiece, ReactionBoard, ShieldMark } from '../types';
 import { chooseRecapture, findTensions, shieldFor, shieldKey } from '../shields';
 import { ShieldBadges, type ShownShield } from '../components/ShieldBadges';
-import { PieceRoutesLayer, routeBadgeCenter, routeBadgeSize, RuleBox, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
+import { PieceRoutesLayer, routeBadgeCenter, routeBadgeSize, RuleBox, RuleLeavesSvg, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
 import { isHiddenLinked, linkedArrows, REVEAL_BADGE, revealBadgeCenter, RevealBadges, type RevealTarget } from '../components/RevealBadges';
 import { devMarkCenter, devMarkSize, DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
 import type { DevMark } from '../development';
@@ -2080,6 +2080,11 @@ function ReactionBoardEditorOverlay({
           {devMarks.length > 0 && (
             <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
               <DevelopmentMarks marks={devMarks} size={BOARD_SIZE} flipped={flipped} onPress={handleDevMark} />
+            </View>
+          )}
+          {isPlan && atHead && board.rule?.leaves && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <RuleLeavesSvg leaves={board.rule.leaves} pieces={engineState.pieces} size={BOARD_SIZE} flipped={flipped} />
             </View>
           )}
           {isPlan && atHead && board.rule?.marks && (

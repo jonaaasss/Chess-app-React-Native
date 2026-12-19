@@ -556,7 +556,7 @@ export async function findStockfishRules(
 }
 
 // Whether `key` ("from+to") is at most `margin` worse than Stockfish's best.
-async function isAboutBest(engine: EngineLines, st: GameState, key: string, promotion: string | undefined, forYou: (cp: number) => number, margin: number): Promise<boolean> {
+export async function isAboutBest(engine: EngineLines, st: GameState, key: string, promotion: string | undefined, forYou: (cp: number) => number, margin: number): Promise<boolean> {
   const top = await engineLinesFor(engine, st);
   if (!top) return false;
   const best = Math.max(...top.map((l) => forYou(l.cp)));

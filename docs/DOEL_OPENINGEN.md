@@ -215,6 +215,18 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### Setup boards and merged rules (2026-12-19, run `m7`)
+
+| Pipeline | a | b | c | d | e | f | g | h | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| Combined (delivered) | 1.00 ✓ | 0.98 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 0.98 ✓ | 1.00 ✓ | 0.99 |
+
+Mean of all generated openings 0.957 (`l6`: 0.960). After Jonas's feedback on the levels opening: level 2 is a "Setup: <variation>" board (one numbered green arrow per piece, from where it stands to where it ends up, drawn by you), level 4 a board per other variation (the opponent's moves that make it that variation, then your pieces, all dark green so they show at once), the opening Summary is gone. Scotch 4...Nf6, 8 cards, 19 boards: 1 The moves; 2 Setup: Mieses Variation (bxc6, Qe7, Nd5, Ba6, g6, Bg7, O-O, with the taking-back note) and In order: Mieses Variation; 3a Specific line: 5.Nxc6 and Rules of thumb (8 boards: !e5 => Qe7, !Qe2 => Nd5, !c4 => Ba6, !Bg5 => Qb4+, !Bh4 => Rb8, !e5 => Ng4, !Nd2 => Bc5, and the merged rule "If the queen leaves e2 and d3 => Nb6" with the pin line Ba6–c4–e2 as a purple band, e2 and d3 framed green, the queen's other squares as orange dots); 3b Your threats; 4 Other variations (6.Bd3 19%, 5.Nc3 30%) and In order: other variations.
+
+Decisions: two rules with the same answer for the same piece's moves are merged into one; when the opponent's piece keeps a pin only on some squares, the rule names those squares. Stockfish checks every move of that piece played in at least 30 games and 2% of them: a move is an exception when the answer is more than 0.3 pawn worse than the best there (after !Qf2 Nb6 is 0.2 worse than Nf6, which is not "clearly better", so no exception). "In order" for a variation is only made when no line card covers its whole main line. Metrics: a, h2, h5, d2 and d4 read the setup boards (their arrows are named by the piece's last move, f8-g7 = Bg7).
+
+Known gaps: the Italian's d 0.44 (`l6` 0.48): d3 lost its Summary slot (the Summary is gone at Jonas's request); its Opening map has 25 boards (e 0.99, the bar is 24). Scotch g: after 7.Bd3 d5 8.e5 Ng4 9.O-O (3%) players choose Bc5 (71%), the opening says nothing.
+
 ### Levels (2026-12-19, run `l6`)
 
 | Pipeline | a | b | c | d | e | f | g | h | Total |

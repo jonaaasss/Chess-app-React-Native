@@ -278,6 +278,22 @@ export interface BoardRule {
   share?: string; // how often players choose it ("75% of the players; Nd5 15%")
   marks?: RuleMark[]; // drawn once you found the answer
   contrast?: RuleContrast; // where the condition doesn't hold
+  // Several opponent moves with the same answer, merged into one rule (Jonas,
+  // 2026-12-19): `trigger` is the one whose position the board shows.
+  triggers?: string[];
+  leaves?: RuleLeaves; // "If the queen leaves e2 and d3"
+}
+
+// A rule about an opponent piece that leaves a line: wherever it goes except
+// the `keep` squares (its own square first), your answer is the same. With a
+// pin: your piece on `line[0]` pins theirs, the band runs to `line[1]`.
+// `except`: moves of that piece players play after which Stockfish wants
+// something else (SAN, "Qd1").
+export interface RuleLeaves {
+  piece: 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
+  keep: string[];
+  line?: [string, string];
+  except?: string[];
 }
 
 // A pin (a line from the pinning piece to the piece behind), a threat (a
