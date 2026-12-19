@@ -18,5 +18,20 @@
       "Bash(git push * -f*)",
       "Bash(git push * +*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git push *)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-voor-push.sh",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
   }
 }
