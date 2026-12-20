@@ -50,7 +50,8 @@ export function toImportJson(o: GenOpening): string {
           circles: b.circles.map(exportCircle),
           ...(b.rule ? { rule: b.rule } : {}),
           ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}),
-          ...(b.sheet ? { sheet: exportSheet(b.sheet) } : {})
+          ...(b.sheet ? { sheet: exportSheet(b.sheet) } : {}),
+          ...(b.ghosts ? { ghosts: { main: b.ghosts.main, pieces: b.ghosts.pieces.map(({ square, spots, arrows }) => ({ square, spots, arrows })) } } : {})
         }))
       }))
     },

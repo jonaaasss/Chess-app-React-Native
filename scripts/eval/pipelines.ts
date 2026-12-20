@@ -62,7 +62,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
     ...(c.level ? { level: c.level } : {}),
     boards: c.boards.map((b) =>
       b.kind === 'plan'
-        ? { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: b.arrows.map(linkify), circles: b.circles, ...(b.rule ? { rule: b.rule } : {}), ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}), ...(b.sheet ? { sheet: b.sheet } : {}) }
+        ? { moves: [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: b.arrows.map(linkify), circles: b.circles, ...(b.rule ? { rule: b.rule } : {}), ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}), ...(b.sheet ? { sheet: b.sheet } : {}), ...(b.ghosts ? { ghosts: b.ghosts } : {}) }
         : { moves: b.fromStandard ? [] : [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: [], circles: [], line: lineMovesText(b.line), ...(b.sheet ? { sheet: b.sheet } : {}) }
     )
   }));

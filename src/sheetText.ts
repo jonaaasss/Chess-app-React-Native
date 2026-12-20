@@ -1,6 +1,6 @@
 // The words of the Summary sheet (design B2, src/summarySheet.ts): shared by
 // the Study view (SummarySheetView), the developer export and the eval.
-import type { BoardSheet, BoardSheetException, BoardSheetFamily, BoardSheetPiece, BoardSheetStep } from './types';
+import type { BoardGhosts, BoardSheet, BoardSheetException, BoardSheetFamily, BoardSheetPiece, BoardSheetStep } from './types';
 
 export const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
@@ -68,5 +68,17 @@ export function sheetLines(sheet: BoardSheet, yourColor: 'w' | 'b'): string[] {
     }
   }
   if (sheet.pieces.length) out.push(`  Per piece: ${sheet.pieces.map((p) => `${p.square}: ${p.moves.map((m) => `${m.san}${m.exception ? '*' : ''} (${pieceWhen(m, sheet.families)})`).join(', ')}`).join(' | ')}`);
+  return out;
+}
+
+// The Summary's duplicates as plain text (Settings → Developer export, the
+// eval's card dump): per piece its squares and arrows.
+export function ghostLines(g: BoardGhosts): string[] {
+  const out: string[] = [`Where your pieces go (green: ${g.main.title}, ${pct(g.main.share)}):`];
+  for (const p of g.pieces) {
+    const spots = p.spots.map((s) => `${s.san} ${s.main ? 'green' : `red ${s.label ?? ''}`.trim()}`);
+    const arrows = p.arrows.map((a) => `${a.from}-${a.to} ${a.san} ${a.provoked ? `red ${a.label ?? ''}`.trim() : `orange${a.label ? ` ${a.label}` : ''}`}`);
+    out.push(`  ${p.square}: ${[...spots, ...arrows].join(', ')}`);
+  }
   return out;
 }

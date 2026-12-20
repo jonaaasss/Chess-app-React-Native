@@ -42,7 +42,8 @@ import type { EngineEval } from './ownMove';
 import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas, threatAnswer, threatsMade } from './moveIdeas';
 import { DEFAULT_LINE_RULE_OPTIONS, DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findLineRules, findRulesOfThumb, findStockfishRules, isAboutBest, lineRuleText, stockfishRuleText } from './rulesOfThumb';
 import { engineLinesFor, type EngineLines } from './planMaker';
-import type { Arrow, ArrowColor, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
+import type { Arrow, ArrowColor, BoardGhosts, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
+import { buildGhosts, type GhostMoveIn } from './ghostSummary';
 import { annotateSheet, buildSummarySheet, toBoardSheet } from './summarySheet';
 import { toFen } from './chess';
 import { findPieceRoutes, type RouteFamily } from './pieceRoutes';
@@ -65,10 +66,13 @@ const NEXT_SHARE = 0.5;
 const OTHER_SHARE = 0.1;
 // Boards per card (the app's limit) and drills on level 4.
 const MAX_CARD_BOARDS = 8;
+// The levels' board budget (the eval's e criterion): over it, the last rules
+// of thumb (the least played lines) are left out.
+const MAX_LEVEL_BOARDS = 24;
 const MAX_OTHER_DRILLS = 4;
 
 export type BoardSpec =
-  | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet }
+  | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet; ghosts?: BoardGhosts }
   | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[]; fromStandard?: boolean; sheet?: BoardSheet };
 // `fromStandard`: the board starts at the standard start, not at the
 // opening's start (level 1: the moves to the opening's start). `sheet` on a
@@ -698,6 +702,7 @@ export async function buildOpening(args: {
   // A rule along a line belongs to its line's position, not to the Summary's:
   // it only gets a row in the Piece table.
   const threatsFrom: { r: Reaction; cardId: string; boardId: string; rule?: boolean; line?: boolean }[] = [];
+  const ruleNames = new Map<string, string>();
   // Levels: the most played variation's exceptions to a confronting move
   // (indices into its exceptions) go on the Rules of thumb cards (3a); its
   // exceptions to a quiet move stay on the level 4 sheet.
@@ -951,6 +956,7 @@ export async function buildOpening(args: {
       const part = levelRules.slice(c * MAX_CARD_BOARDS, (c + 1) * MAX_CARD_BOARDS);
       const cardId = newId();
       const named = (x: (typeof part)[number]) => (x.board.kind === 'plan' && x.board.rule ? `${ruleIf(x.board.rule).slice(3)} => ${x.board.rule.answer}` : x.r ? `!${x.r.trigger.san} => ${x.r.answer.san}` : '');
+      part.forEach((x) => ruleNames.set(x.board.id, named(x)));
       cards.push({ id: cardId, kind: 'rules', name: c === 0 ? 'Rules of thumb' : `Rules of thumb (${c + 1})`, info: part.map(named).filter(Boolean).join(', '), boards: part.map((x) => x.board), level: '3a' });
       part.forEach((x) => x.r && threatsFrom.push({ r: x.r, cardId, boardId: x.board.id, rule: true, line: x.line }));
     }
@@ -1125,6 +1131,65 @@ export async function buildOpening(args: {
   // named by its move already (5.Nc3).
   const afterOf = (title: string, label: string) => (label && !/^\d/.test(title) ? `after ${label.replace(/ \/ /g, ' or ')}, ` : '');
   let mainSetup: { from: string; to: string }[] = [];
+  // The Summary's duplicates (ghostSummary.ts): the sheet's moves per piece,
+  // the level 3a rules of thumb and, as the orange "later" arrows, the most
+  // played moves after the end of the main line (explorer; your move in at
+  // least 30% of the games, at most 3 of your moves, 100 games or more).
+  const ghostsOf = async (line: LineMove[] | null): Promise<BoardGhosts | null> => {
+    if (!sheet || mainIdx < 0) return null;
+    const others = sheet.families.map((_, i) => i).filter((i) => i !== mainIdx && sheet.families[i].steps.length > 0 && sheet.families[i].share >= OTHER_SHARE);
+    const rules: GhostMoveIn[] = [];
+    for (const x of levelRules) {
+      const b = x.board;
+      if (b.kind !== 'plan' || !b.rule) continue;
+      const ans = b.arrows.find((a) => b.final.pieces[a.from]?.[0] === yourColor);
+      if (!ans) continue;
+      const trig = b.rule.triggers?.length ? b.rule.triggers : [b.rule.trigger];
+      rules.push({
+        path: b.path.slice(rootLen).map((m) => m.san),
+        from: ans.from,
+        to: ans.to,
+        san: b.rule.answer,
+        label: trig.map((t) => `!${t}`).join(', '),
+        note: 'Rule of thumb'
+      });
+    }
+    const later: GhostMoveIn[] = [];
+    if (line) {
+      const sans: string[] = [];
+      let st = at.state;
+      for (let n: LineMove | undefined = line[0]; n; n = n.children[0]) {
+        sans.push(n.san);
+        st = n.after;
+      }
+      let mine = 0;
+      for (let ply = 0; ply < 8 && mine < 3; ply++) {
+        if (cancelled?.()) break;
+        const res = await fetcher(toFen(st.pieces, st.turn, st.castling, st.enPassant)).catch(() => null);
+        if (!res || res.games < 100 || res.moves.length === 0) break;
+        const top = [...res.moves].sort((a, b) => b.games - a.games)[0];
+        const share = top.games / res.games;
+        const mv = moveForSan(st, top.san);
+        if (!mv) break;
+        if (st.turn === yourColor) {
+          if (share < 0.3) break;
+          mine += 1;
+          const piece = st.pieces[mv.from];
+          if (piece && piece[1] !== 'P') later.push({ path: [...sans], from: mv.from, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players play ${top.san} here` });
+        }
+        sans.push(top.san);
+        // Your capture starts an exchange: what follows is taking back.
+        const took = st.turn === yourColor && (!!st.pieces[mv.to] || /x/.test(top.san));
+        try {
+          st = makeMove(st, mv.from, mv.to, mv.promotion).next;
+        } catch {
+          break;
+        }
+        if (took) break;
+      }
+    }
+    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later });
+  };
     if (sheet && rawMain && mainIdx >= 0) {
       // Level 2 (Jonas, 2026-12-20): one card, "In order: <variation>": your
       // setup in the most played variation, played move by move, with that
@@ -1146,6 +1211,33 @@ export async function buildOpening(args: {
           .map((p) => ({ ...p, moves: p.moves.filter((m) => m.families.includes(mainIdx) && !m.exception).map((m) => ({ ...m, families: [0] })) }))
           .filter((p) => p.moves.length > 0)
       };
+      // Level 2 and part of 3a on one board (Jonas, 2026-12-20, option B):
+      // "Summary: where your pieces go", duplicates of your pieces on the
+      // opening's start (ghostSummary.ts), the first card of level 2.
+      const ghosts = await ghostsOf(drill?.line ?? null);
+      if (ghosts)
+        cards.push({
+          id: newId(),
+          kind: 'summary',
+          name: 'Summary: where your pieces go',
+          level: '2',
+          info: `Your pieces: green in ${theName(mainFam.title)} (${pct}% of the games), red in other variations and after the opponent's moves`,
+          boards: [
+            {
+              id: newId(),
+              kind: 'plan',
+              path: at.path,
+              final: at.state,
+              text: [
+                `Where your pieces go. Green: in ${several ? `the most played variation, ${theName(mainFam.title)} (${afterOf(mainFam.title, rawMain.label)}${pct}% of the games)` : 'every line'}. Red: in another variation or after the opponent's move under it. Arrows: where a piece goes after that, orange later whatever comes, red after the opponent's move on it. Tap a piece for its arrows and the list.`,
+                `Source: ${source}`
+              ].join('\n'),
+              arrows: [],
+              circles: [],
+              ghosts
+            }
+          ]
+        });
       if (drill)
         cards.push({
           id: newId(),
@@ -1313,6 +1405,21 @@ export async function buildOpening(args: {
       }
     }
     for (const c of cards) if (!c.level) c.level = LEVEL_OF[c.kind];
+    // Over the board budget: drop the last rule boards (the least played
+    // lines), never one another card links to.
+    const linked = new Set(cards.flatMap((c) => c.boards.flatMap((b) => (b.kind === 'plan' ? b.arrows.map((a) => a.notes?.linkBoardId).filter(Boolean) : []))));
+    let total = cards.reduce((n, c) => n + c.boards.length, 0);
+    while (total > MAX_LEVEL_BOARDS) {
+      const ci = cards.map((c) => c.kind).lastIndexOf('rules');
+      if (ci < 0) break;
+      const c = cards[ci];
+      const last = c.boards[c.boards.length - 1];
+      if (linked.has(last.id)) break;
+      c.boards.pop();
+      total--;
+      if (c.boards.length === 0) cards.splice(ci, 1);
+      else c.info = c.boards.map((b) => ruleNames.get(b.id) ?? '').filter(Boolean).join(', ');
+    }
   }
   cards.sort((a, b) => (levels ? LEVEL_RANK[a.level ?? '4'] - LEVEL_RANK[b.level ?? '4'] : 0) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 

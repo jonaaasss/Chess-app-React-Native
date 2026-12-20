@@ -5,7 +5,7 @@
 import { faceBaseState, sansForBoardMoves } from './chessEngine';
 import { faceAnnotations, toFen } from './chess';
 import { getCards, getOpenings, getRepertoire } from './storage';
-import { sheetLines } from './sheetText';
+import { ghostLines, sheetLines } from './sheetText';
 import type { Arrow, BoardRule, Circle, MoveNode, PieceRoute } from './types';
 import { levelChoiceLabel } from './levels';
 import { ruleIf } from './levelCards';
@@ -141,6 +141,7 @@ export async function buildRepertoireExportText(repertoireId: string): Promise<s
           if (board.rule) lines.push(`Rule: ${ruleLine(board.rule)}`);
           if (board.pieceRoutes?.length) lines.push(`Piece routes: ${board.pieceRoutes.map(routesLine).join(' | ')}`);
           if (board.sheet) lines.push(...sheetLines(board.sheet, rep.group === 'black' ? 'b' : 'w'));
+          if (board.ghosts) lines.push(...ghostLines(board.ghosts));
         }
       });
     }

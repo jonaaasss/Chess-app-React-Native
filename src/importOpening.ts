@@ -27,7 +27,7 @@ import { MAX_BOARDS, startingPosition, toFen } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
 import { isCardLevel } from './levels';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
@@ -68,6 +68,7 @@ interface ParsedBoard {
   rule?: BoardRule;
   pieceRoutes?: PieceRoute[];
   sheet?: BoardSheet;
+  ghosts?: BoardGhosts;
 }
 interface ParsedCard {
   name: string;
@@ -310,7 +311,7 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
   const { history, final } = playMoves(movesText, where);
   const arrowsRaw = v.arrows === undefined ? [] : v.arrows;
   if (!Array.isArray(arrowsRaw)) return fail(`${where}: "arrows" must be a list.`);
-  if (mode === 'plan' && arrowsRaw.length === 0 && v.sheet === undefined) return fail(`${where}: a Plan board needs at least one arrow (or a "sheet").`);
+  if (mode === 'plan' && arrowsRaw.length === 0 && v.sheet === undefined && v.ghosts === undefined) return fail(`${where}: a Plan board needs at least one arrow (or a "sheet" or "ghosts").`);
   if (arrowsRaw.length > MAX_ARROWS_PER_BOARD) return fail(`${where}: at most ${MAX_ARROWS_PER_BOARD} arrows per board.`);
   const arrows = arrowsRaw.map((a: unknown, i: number) => parseArrow(a, `${where}, arrow ${i + 1}`, mode));
   arrows.forEach((a, i) => {
@@ -326,11 +327,12 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
     if (typeof v.line !== 'string') return fail(`${where}: a Reactions board needs a "line" like "d4 exd4 cxd4".`);
     line = parseLine(v.line, final, where);
   }
-  if (mode === 'reactions' && (v.rule !== undefined || v.pieceRoutes !== undefined)) return fail(`${where}: "rule" and "pieceRoutes" are for Plan and Summary boards.`);
+  if (mode === 'reactions' && (v.rule !== undefined || v.pieceRoutes !== undefined || v.ghosts !== undefined)) return fail(`${where}: "rule", "pieceRoutes" and "ghosts" are for Plan and Summary boards.`);
   const rule = v.rule === undefined ? undefined : parseRule(v.rule, `${where}, rule`, final, arrows);
   const pieceRoutes = v.pieceRoutes === undefined ? undefined : parsePieceRoutes(v.pieceRoutes, `${where}, pieceRoutes`, final);
   const sheet = v.sheet === undefined ? undefined : parseSheet(v.sheet, `${where}, sheet`, final, history.length);
-  return { history, final, text: optStr(v.text, `${where} text`) ?? '', arrows, circles, line, ...(rule ? { rule } : {}), ...(pieceRoutes ? { pieceRoutes } : {}), ...(sheet ? { sheet } : {}) };
+  const ghosts = v.ghosts === undefined ? undefined : parseGhosts(v.ghosts, `${where}, ghosts`, final);
+  return { history, final, text: optStr(v.text, `${where} text`) ?? '', arrows, circles, line, ...(rule ? { rule } : {}), ...(pieceRoutes ? { pieceRoutes } : {}), ...(sheet ? { sheet } : {}), ...(ghosts ? { ghosts } : {}) };
 }
 
 // A move of `state` by its SAN, or an error naming where.
@@ -578,6 +580,61 @@ function parseSheet(v: unknown, where: string, final: GameState, ply: number): B
   return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), ply, families, pieces };
 }
 
+// "ghosts": where your pieces go, as duplicates on the board's own position
+// (types.ts BoardGhosts): { main: { title, share }, pieces: [{ square,
+// spots: [{ to, san, main, label, note }], arrows: [{ from, to, san,
+// provoked, label, note }] }] }. Each "square" must hold a piece; the piece
+// is taken from the position, "fen" from the board itself.
+function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
+  if (!isRecord(v)) return fail(`${where} must be an object.`);
+  if (!isRecord(v.main)) return fail(`${where}: "main" must be an object with "title" and "share".`);
+  const title = optStr(v.main.title, `${where} "main.title"`)?.trim() ?? '';
+  const share = v.main.share;
+  if (typeof share !== 'number' || share < 0 || share > 1) return fail(`${where}: "main.share" must be a number from 0 to 1.`);
+  if (!Array.isArray(v.pieces) || v.pieces.length === 0 || v.pieces.length > 16) return fail(`${where}: "pieces" must be a list of 1 to 16.`);
+  const label = (x: unknown, w: string) => {
+    const t = optStr(x, w)?.trim();
+    if (t && t.length > 40) return fail(`${w} must be at most 40 characters.`);
+    return t || undefined;
+  };
+  const pieces = v.pieces.map((p: unknown, i: number) => {
+    const w = `${where}, piece ${i + 1}`;
+    if (!isRecord(p)) return fail(`${w} must be an object.`);
+    const sq = square(p.square, `${w} "square"`);
+    const piece = final.pieces[sq];
+    if (!piece) return fail(`${w}: there is no piece on ${sq}.`);
+    const spotsRaw = p.spots === undefined ? [] : p.spots;
+    const arrowsRaw = p.arrows === undefined ? [] : p.arrows;
+    if (!Array.isArray(spotsRaw) || spotsRaw.length > 8) return fail(`${w}: "spots" must be a list of at most 8.`);
+    if (!Array.isArray(arrowsRaw) || arrowsRaw.length > 8) return fail(`${w}: "arrows" must be a list of at most 8.`);
+    const spots = spotsRaw.map((x: unknown, k: number) => {
+      const sw = `${w}, spot ${k + 1}`;
+      if (!isRecord(x)) return fail(`${sw} must be an object.`);
+      const to = square(x.to, `${sw} "to"`);
+      const san = optStr(x.san, `${sw} "san"`)?.trim();
+      if (!san) return fail(`${sw} needs "san".`);
+      const lab = label(x.label, `${sw} "label"`);
+      const note = label(x.note, `${sw} "note"`);
+      return { to, san, main: x.main === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}) };
+    });
+    const arrows = arrowsRaw.map((x: unknown, k: number) => {
+      const aw = `${w}, arrow ${k + 1}`;
+      if (!isRecord(x)) return fail(`${aw} must be an object.`);
+      const from = square(x.from, `${aw} "from"`);
+      const to = square(x.to, `${aw} "to"`);
+      if (from === to) return fail(`${aw}: "from" and "to" are the same square.`);
+      const san = optStr(x.san, `${aw} "san"`)?.trim();
+      if (!san) return fail(`${aw} needs "san".`);
+      const lab = label(x.label, `${aw} "label"`);
+      const note = label(x.note, `${aw} "note"`);
+      return { from, to, san, provoked: x.provoked === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}) };
+    });
+    if (spots.length + arrows.length === 0) return fail(`${w} needs at least one spot or arrow.`);
+    return { square: sq, piece, spots, arrows };
+  });
+  return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), main: { title, share }, pieces };
+}
+
 export function parseOpeningImport(raw: string): ParseResult {
   try {
     const text = stripFences(raw);
@@ -726,7 +783,8 @@ function buildBoard(order: number, pb: ParsedBoard): ReactionBoard {
     back: faceFor(true),
     ...(pb.rule ? { rule: JSON.parse(JSON.stringify(pb.rule)) as BoardRule } : {}),
     ...(pb.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(pb.pieceRoutes)) as PieceRoute[] } : {}),
-    ...(pb.sheet ? { sheet: JSON.parse(JSON.stringify(pb.sheet)) as BoardSheet } : {})
+    ...(pb.sheet ? { sheet: JSON.parse(JSON.stringify(pb.sheet)) as BoardSheet } : {}),
+    ...(pb.ghosts ? { ghosts: JSON.parse(JSON.stringify(pb.ghosts)) as BoardGhosts } : {})
   };
 }
 
@@ -745,7 +803,7 @@ export function makePlanBoard(
   text: string,
   arrows: Arrow[],
   circles: Circle[] = [],
-  extra: { rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet } = {}
+  extra: { rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet; ghosts?: BoardGhosts } = {}
 ): ReactionBoard {
   return buildBoard(order, { history, final, text, arrows, circles, line: [], ...extra });
 }
@@ -796,7 +854,8 @@ function buildReactionsBoard(order: number, pb: ParsedBoard): ReactionBoard {
     recording: pb.line.map(buildMoveNode),
     front: faceFor(true),
     back: faceFor(false),
-    ...(pb.sheet ? { sheet: JSON.parse(JSON.stringify(pb.sheet)) as BoardSheet } : {})
+    ...(pb.sheet ? { sheet: JSON.parse(JSON.stringify(pb.sheet)) as BoardSheet } : {}),
+    ...(pb.ghosts ? { ghosts: JSON.parse(JSON.stringify(pb.ghosts)) as BoardGhosts } : {})
   };
 }
 

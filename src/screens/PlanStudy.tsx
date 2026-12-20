@@ -34,6 +34,7 @@ import type { CoachEvent } from '../guideContent';
 import { ArrowLinkNoteBadges, hasNoteText, pointOn } from './SummaryBoard';
 import { openCardViewer } from './CardViewerOverlay';
 import { SummarySheetView } from '../components/SummarySheetView';
+import { GhostSummaryView } from '../components/GhostSummaryView';
 
 // Same pace as ReactionStudy's opponent/preview moves, so an arrow appearing
 // here and a piece sliding there feel like the same tempo.
@@ -298,7 +299,7 @@ export function PlanStudy({
   );
   const devAfter = board?.rule ? `!${board.rule.trigger} ${board.rule.answer}` : undefined;
   // A Summary sheet (design B2) shows no board of its own to mark.
-  const allDevMarks = useDevelopmentMarks(devState, yourColor, !guideTargets && !board?.sheet);
+  const allDevMarks = useDevelopmentMarks(devState, yourColor, !guideTargets && !board?.sheet && !board?.ghosts);
   // A piece with routes of its own (design 5) shows those, not its pie.
   const devMarks = board.pieceRoutes?.length ? allDevMarks.filter((m) => !board.pieceRoutes!.some((pr) => pr.square === m.square)) : allDevMarks;
   function toggleReactions(key: string) {
@@ -887,6 +888,31 @@ export function PlanStudy({
       }
     />
   );
+
+  if (board.ghosts && !guideTargets) {
+    // The Summary as duplicates of your pieces (option B, 2026-12-20): to
+    // read, never scored; Continue goes on.
+    const isLast = boardIdx >= boards.length - 1;
+    return (
+      <View ref={containerRef} collapsable={false} style={{ alignItems: 'center', gap: 10 }}>
+        <GhostSummaryView
+          key={board.id}
+          ghosts={board.ghosts}
+          yourColor={yourColor}
+          boardStyle={boardStyle}
+          boardSize={BOARD_SIZE}
+          footer={
+            <>
+              <Pressable onPress={() => (isLast ? onResult(true) : continueToNextBoard())} style={styles.continueBtn}>
+                <Text style={styles.continueText}>Continue</Text>
+              </Pressable>
+              {description}
+            </>
+          }
+        />
+      </View>
+    );
+  }
 
   if (board.sheet && !guideTargets) {
     // The Summary as a sheet of rules of thumb (design B2): to read, never

@@ -257,7 +257,8 @@ export function cloneReactionBoard(board: ReactionBoard, id: string): ReactionBo
     ...(board.shields ? { shields: Object.fromEntries(Object.entries(board.shields).map(([k, marks]) => [k, marks.map((m) => ({ ...m }))])) } : {}),
     ...(board.rule ? { rule: JSON.parse(JSON.stringify(board.rule)) } : {}),
     ...(board.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(board.pieceRoutes)) } : {}),
-    ...(board.sheet ? { sheet: JSON.parse(JSON.stringify(board.sheet)) } : {})
+    ...(board.sheet ? { sheet: JSON.parse(JSON.stringify(board.sheet)) } : {}),
+    ...(board.ghosts ? { ghosts: JSON.parse(JSON.stringify(board.ghosts)) } : {})
   };
 }
 

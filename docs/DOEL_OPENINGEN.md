@@ -215,6 +215,14 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### Where your pieces go, option B (2026-12-20, run `n4`)
+
+| Pipeline | a | b | c | d | e | f | g | h | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| Combined (delivered) | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 0.98 ✓ | 1.00 ✓ | 1.00 |
+
+Mean of all generated openings 0.961 (`n2`: 0.960). Jonas (option B, "Je mag bouwen"): level 2 starts with "Summary: where your pieces go", the opening's start with duplicates of your pieces (`board.ghosts`): green where a piece goes first in the most played variation (the piece itself then leaves its square), red where it goes in another variation, an exception or after a rule's move, with the opponent's move under it ("!Nc3", "!e5 na !Bd3"); a tap on a piece shows its arrows (red after their move, orange later) and its list. No pawn duplicates. Metric: h2 also checks this card (a green duplicate's square is reached by the In order line, a red one has a label): 1.00 everywhere; the card is not counted in the Summary-arrow criteria (it has no arrows). Run `n3` found two problems, fixed in `n4`: the Italian's c5 bishop got 10 arrows (the import allows 8; now at most 8 duplicates and 8 arrows a piece, the first ones win) and the Italian went to 25 boards (budget 24; with levels the last rule board of the least played line is now left out). Scotch 4...Nf6: 8 cards, 19 boards. Its Summary: Nf6 to d5 (!Qe2), g4 (!e5 na !Bd3) and from d5 to b6 (!Qf2, !Qe4); Ba6 green; the f8 bishop Bg7 green, Be7 (!Bd3), Bb4 (!Nc3), Bc5 (!Nd2), later Bxe5; Qe7 green, then Qb4+ (!Bg5); castling green (king and rook); Rb8 (!Bh4 na !Bd3), later Rae8.
+
 ### Level 2 as one card with a preview (2026-12-20, run `n2`)
 
 | Pipeline | a | b | c | d | e | f | g | h | Total |

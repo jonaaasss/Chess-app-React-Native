@@ -217,6 +217,45 @@ export interface ReactionBoard {
   // Reactions board (level 2, 2026-12-20): the card's preview (the Preview
   // button in Study; Hint shows the step of the move to play).
   sheet?: BoardSheet;
+  // Summary boards (Jonas, 2026-12-20, option B): where your pieces go, as
+  // duplicates on the opening's start position (src/ghostSummary.ts). In
+  // Study it replaces the drawing exercise. Optional.
+  ghosts?: BoardGhosts;
+}
+
+// Where your pieces go, on the opening's start position (`fen`). A piece
+// that is still on its square of the standard start position gets duplicates
+// (`spots`): green where it goes in the most played variation (`main`; the
+// piece itself is then no longer drawn on its square), red where it goes
+// instead in another variation or after an opponent's move (`label`: "!Nc3",
+// "!e5 na !Bd3"). `arrows`: where it goes after that (or, for a piece that
+// already left its square, from where it stands): `provoked` = after an
+// opponent's move (red, with `label`), else later whatever comes (orange).
+export interface BoardGhosts {
+  fen: string;
+  main: { title: string; share: number }; // the most played variation (share 0–1)
+  pieces: GhostPiece[];
+}
+export interface GhostPiece {
+  square: string; // on `fen`
+  piece: PieceCode;
+  spots: GhostSpot[];
+  arrows: GhostArrow[];
+}
+export interface GhostSpot {
+  to: string;
+  san: string;
+  main: boolean;
+  label?: string;
+  note?: string; // for the list under the board ("5.Nc3, 30% of the games")
+}
+export interface GhostArrow {
+  from: string;
+  to: string;
+  san: string;
+  provoked: boolean;
+  label?: string;
+  note?: string;
 }
 
 // The Summary sheet as stored on the board. Moves are SAN; every path starts

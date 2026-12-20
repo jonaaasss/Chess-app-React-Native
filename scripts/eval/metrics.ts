@@ -1002,6 +1002,8 @@ function criterionE(o: GenOpening): Criterion {
 // h2 level 2 is one variation: its "In order" card's preview (board.sheet)
 //    has one family and its line plays every step (2026-12-19 runs: one
 //    "Setup" board whose squares the lines reach; older: a Summary sheet);
+//    with the Summary of duplicates (2026-12-20): its green duplicates are
+//    squares the In order line reaches and its red ones carry their move;
 // h3 level 3a: at each of your moves in the Specific lines one move is
 //    clearly the best (Stockfish at least NEED better than every other move
 //    played in 10% of the games there and its top lines), the rule the
@@ -1039,7 +1041,7 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
   const setup2 = o.cards.find((x) => x.level === '2' && x.mode === 'plan' && /^Setup(:|$)/.test(x.name));
   // (Since 2026-12-20 level 2 is one "In order" card with the sheet as its preview.)
   const preview2 = o.cards.find((x) => x.level === '2' && x.mode === 'reactions' && x.boards[0]?.sheet);
-  const sum2 = setup2 ?? o.cards.find((x) => x.level === '2' && x.mode === 'summary') ?? preview2;
+  const sum2 = setup2 ?? o.cards.find((x) => x.level === '2' && x.mode === 'summary' && !x.boards[0]?.ghosts) ?? preview2;
   const sheet2 = setup2 ? undefined : sum2?.boards[0]?.sheet;
   if (setup2) {
     parts2.push(setup2.boards.length === 1 && setup2.boards[0].arrows.length > 0 ? 1 : 0);
@@ -1082,6 +1084,34 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
     }
   } else if (sum2) parts2.push(1);
   else notes.push('level 2: no Summary');
+  // The Summary with the duplicates (2026-12-20, option B): every green
+  // duplicate is a square your moves reach in the level 2 line, and every red
+  // one has its opponent's move under it.
+  const ghosts2 = o.cards.find((x) => x.level === '2' && x.mode === 'summary' && x.boards[0]?.ghosts)?.boards[0]?.ghosts;
+  if (ghosts2 && preview2) {
+    const b = preview2.boards[0];
+    const p = playLine([...b.moves, ...tokens(b.line ?? '')]);
+    const reach = new Set<string>();
+    if (p)
+      p.sans.forEach((san, i) => {
+        if (i < b.moves.length || p.states[i].turn !== you) return;
+        const s2 = normSan(san);
+        const r = you === 'w' ? '1' : '8';
+        if (s2 === 'O-O') ['g', 'f'].forEach((f) => reach.add(f + r));
+        else if (s2 === 'O-O-O') ['c', 'd'].forEach((f) => reach.add(f + r));
+        else {
+          const to = s2.match(/([a-h][1-8])(=[QRBN])?$/)?.[1];
+          if (to) reach.add(to);
+        }
+      });
+    const green = ghosts2.pieces.flatMap((g) => g.spots.filter((x) => x.main));
+    const red = ghosts2.pieces.flatMap((g) => g.spots.filter((x) => !x.main));
+    const okGreen = green.filter((x) => reach.has(x.to)).length;
+    const okRed = red.filter((x) => !!x.label).length;
+    parts2.push(green.length + red.length ? (okGreen + okRed) / (green.length + red.length) : 0);
+    if (okGreen < green.length) notes.push(`level 2: Summary: ${green.length - okGreen} green duplicates the In order line never reaches (${green.filter((x) => !reach.has(x.to)).map((x) => x.san).join(', ')})`);
+    if (okRed < red.length) notes.push(`level 2: Summary: ${red.length - okRed} red duplicates without the opponent's move`);
+  }
   const h2 = sum2 ? mean(parts2) : 0;
   // h3
   let h3: number | null = null;
