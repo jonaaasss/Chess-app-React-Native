@@ -19,9 +19,8 @@
 // With levels (Jonas, 2026-12-19, the default; levels.ts) the cards are
 // those of the levels of understanding instead:
 // 1 "The moves" (the moves to the opening's start, from the standard start);
-// 2 "Summary: <variation>" (the Summary sheet of the most played variation
-//   only, without its exceptions) and "In order: <variation>" (its most
-//   played line, played through);
+// 2 one card "In order: <variation>" (the most played variation's line,
+//   played through, with its steps as the preview: board.sheet);
 // 3a the Specific lines, now followed while one move of yours is clearly
 //   the best (criticalLine.ts), "Rules of thumb" (the rules, the steps along
 //   the lines whose opponent move confronts you, the most played variation's
@@ -30,8 +29,8 @@
 // 3b "Your threats" (ownThreats.ts);
 // 4 "Other variations" (the sheet of the other variations with at least 10%
 //   of the games, what differs from level 2 marked, and the most played
-//   variation's exceptions to a quiet move), "In order: other variations"
-//   and the "Reaction: !X" cards. No Summary of all variations.
+//   variation's exceptions to a quiet move: a board per variation), "In
+//   order: other variations" and the "Reaction: !X" cards. No Summary of all variations.
 // Plain data only (no storage), so it can be tested on its own; the Opening
 // map screen turns it into cards.
 import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
@@ -70,9 +69,10 @@ const MAX_OTHER_DRILLS = 4;
 
 export type BoardSpec =
   | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet }
-  | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[]; fromStandard?: boolean };
+  | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[]; fromStandard?: boolean; sheet?: BoardSheet };
 // `fromStandard`: the board starts at the standard start, not at the
-// opening's start (level 1: the moves to the opening's start).
+// opening's start (level 1: the moves to the opening's start). `sheet` on a
+// Reactions board: its preview (level 2).
 
 export type CardKind = 'moves' | 'summary' | 'setup' | 'sheet' | 'drill' | 'line' | 'rules' | 'firstMove' | 'threats' | 'reaction';
 
@@ -1126,16 +1126,51 @@ export async function buildOpening(args: {
   const afterOf = (title: string, label: string) => (label && !/^\d/.test(title) ? `after ${label.replace(/ \/ /g, ' or ')}, ` : '');
   let mainSetup: { from: string; to: string }[] = [];
     if (sheet && rawMain && mainIdx >= 0) {
-      // Level 2 (Jonas, 2026-12-19, option A): where your pieces go in the
-      // most played variation, one numbered arrow per piece on the opening's
-      // start, to draw yourself; no "If !X" (that is level 3a).
+      // Level 2 (Jonas, 2026-12-20): one card, "In order: <variation>": your
+      // setup in the most played variation, played move by move, with that
+      // variation's steps as its preview (board.sheet, without exceptions:
+      // those are level 3a). In Study the Preview button shows the
+      // steps and Hint the step of the move to play; no arrows on the start
+      // position. Without such a line: the setup board (one arrow per piece).
       const mainFam = sheet.families[mainIdx];
       const pct = Math.round(mainFam.share * 100);
       const several = sheet.families.length > 1;
       mainSetup = setupOf(rawMain);
-      const order = mainSetup.map((a) => sanOf(rawMain, a));
+      const drill = drillOf(rawMain);
       const notes = [...new Set(rawMain.steps.flatMap((st) => (st.note ? [st.note] : [])))];
-      if (mainSetup.length > 0)
+      // (Per piece stays as data: where each piece goes in this variation.)
+      const preview: BoardSheet = {
+        ...sheet,
+        families: [{ ...mainFam, exceptions: [] }],
+        pieces: sheet.pieces
+          .map((p) => ({ ...p, moves: p.moves.filter((m) => m.families.includes(mainIdx) && !m.exception).map((m) => ({ ...m, families: [0] })) }))
+          .filter((p) => p.moves.length > 0)
+      };
+      if (drill)
+        cards.push({
+          id: newId(),
+          kind: 'drill',
+          name: several ? `In order: ${mainFam.title}` : 'In order',
+          level: '2',
+          info: `Your setup move by move${several ? ` in ${theName(mainFam.title)}, ${pct}% of the games` : ''}: ${drill.own.join(' ')}`,
+          boards: [
+            {
+              id: newId(),
+              kind: 'reactions',
+              path: at.path,
+              start: at.state,
+              line: drill.line,
+              sheet: preview,
+              text: [
+                `Your setup${several ? ` in the most played variation, ${theName(mainFam.title)} (${afterOf(mainFam.title, rawMain.label)}${pct}% of the games)` : ''}, one move after the other, in its most played line: ${drill.own.join(' ')}.`,
+                ...notes.map((t) => `Taking back: ${t}`),
+                `Source: ${source}`
+              ].join('\n')
+            }
+          ]
+        });
+      else if (mainSetup.length > 0) {
+        const order = mainSetup.map((a) => sanOf(rawMain, a));
         cards.push({
           id: newId(),
           kind: 'setup',
@@ -1158,42 +1193,7 @@ export async function buildOpening(args: {
             }
           ]
         });
-      else cards.push({ ...oldSummary(), level: '2' });
-      // "In order" only when no Specific line (3a) already plays the whole
-      // line (Jonas: only when it covers the whole card): every move of it is
-      // in a line card's tree, one after the other (5.Nxc6 stops at 8.c4,
-      // before ...g6 and ...Bg7, so it does not cover the Mieses).
-      const drill = drillOf(rawMain);
-      const covers = (tree: LineMove[], line: LineMove[]): boolean => {
-        let t = tree;
-        let l = line;
-        while (l.length) {
-          const hit = t.find((x) => x.san === l[0].san);
-          if (!hit) return false;
-          t = hit.children;
-          l = l[0].children;
-        }
-        return true;
-      };
-      const coveredByLine = !!drill && cards.some((c) => c.kind === 'line' && c.boards.some((b) => b.kind === 'reactions' && covers(b.line, drill.line)));
-      if (drill && !coveredByLine)
-        cards.push({
-          id: newId(),
-          kind: 'drill',
-          name: several ? `In order: ${mainFam.title}` : 'In order',
-          level: '2',
-          info: `Your setup move by move: ${drill.own.join(' ')}`,
-          boards: [
-            {
-              id: newId(),
-              kind: 'reactions',
-              path: at.path,
-              start: at.state,
-              line: drill.line,
-              text: [`Your setup${several ? ` in ${theName(mainFam.title)}` : ''}, one move after the other, in its most played line: ${drill.own.join(' ')}.`, `Source: ${source}`].join('\n')
-            }
-          ]
-        });
+      } else cards.push({ ...oldSummary(), level: '2' });
     } else cards.push({ ...oldSummary(), level: '2' });
 
     // Level 3b: your own threats and when they work (ownThreats.ts).

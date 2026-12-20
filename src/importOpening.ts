@@ -327,7 +327,6 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
     line = parseLine(v.line, final, where);
   }
   if (mode === 'reactions' && (v.rule !== undefined || v.pieceRoutes !== undefined)) return fail(`${where}: "rule" and "pieceRoutes" are for Plan and Summary boards.`);
-  if (mode === 'reactions' && v.sheet !== undefined) return fail(`${where}: "sheet" is for Summary and Plan boards.`);
   const rule = v.rule === undefined ? undefined : parseRule(v.rule, `${where}, rule`, final, arrows);
   const pieceRoutes = v.pieceRoutes === undefined ? undefined : parsePieceRoutes(v.pieceRoutes, `${where}, pieceRoutes`, final);
   const sheet = v.sheet === undefined ? undefined : parseSheet(v.sheet, `${where}, sheet`, final, history.length);
@@ -733,8 +732,8 @@ function buildBoard(order: number, pb: ParsedBoard): ReactionBoard {
 
 // A Reactions board starting at `start` (reached by `history`), with `line`
 // as the recorded move tree — used by the Opening map.
-export function makeReactionsBoard(order: number, history: BoardMove[], start: GameState, text: string, line: LineMove[]): ReactionBoard {
-  return buildReactionsBoard(order, { history, final: start, text, arrows: [], circles: [], line });
+export function makeReactionsBoard(order: number, history: BoardMove[], start: GameState, text: string, line: LineMove[], sheet?: BoardSheet): ReactionBoard {
+  return buildReactionsBoard(order, { history, final: start, text, arrows: [], circles: [], line, ...(sheet ? { sheet } : {}) });
 }
 
 // A Plan board for the position reached by `history` (from the standard
@@ -796,7 +795,8 @@ function buildReactionsBoard(order: number, pb: ParsedBoard): ReactionBoard {
     setupMoves: pb.history.map((m) => ({ ...m, piecesAfter: { ...m.piecesAfter }, castlingAfter: { ...m.castlingAfter } })),
     recording: pb.line.map(buildMoveNode),
     front: faceFor(true),
-    back: faceFor(false)
+    back: faceFor(false),
+    ...(pb.sheet ? { sheet: JSON.parse(JSON.stringify(pb.sheet)) as BoardSheet } : {})
   };
 }
 

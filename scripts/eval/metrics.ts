@@ -481,6 +481,8 @@ async function criterionB(o: GenOpening): Promise<Criterion> {
       if (!st) continue;
       for (const a of b.arrows) {
         if (isThreat(a) || a.belongsTo) continue;
+        // A level 4 setup board's opponent arrows say which variation it is.
+        if (isSetupCard(c) && !own(a, st, o.color)) continue;
         keyAll += 1;
         if (own(a, st, o.color)) keyOwn += 1;
       }
@@ -997,9 +999,9 @@ function criterionE(o: GenOpening): Criterion {
 // --- (h) levels of understanding (Jonas, 2026-12-19) --------------------------
 // Only for openings whose cards have levels (the Opening map and combo):
 // h1 level 1 "The moves" replays exactly the opening's start moves;
-// h2 level 2 is one variation: one "Setup" board, and its "In order" line
-//    (or, when a Specific line covers it, that line) brings every piece to
-//    the square its arrow ends on (older runs: one family on the sheet);
+// h2 level 2 is one variation: its "In order" card's preview (board.sheet)
+//    has one family and its line plays every step (2026-12-19 runs: one
+//    "Setup" board whose squares the lines reach; older: a Summary sheet);
 // h3 level 3a: at each of your moves in the Specific lines one move is
 //    clearly the best (Stockfish at least NEED better than every other move
 //    played in 10% of the games there and its top lines), the rule the
@@ -1035,7 +1037,9 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
   // h2
   const parts2: number[] = [];
   const setup2 = o.cards.find((x) => x.level === '2' && x.mode === 'plan' && /^Setup(:|$)/.test(x.name));
-  const sum2 = setup2 ?? o.cards.find((x) => x.level === '2' && x.mode === 'summary');
+  // (Since 2026-12-20 level 2 is one "In order" card with the sheet as its preview.)
+  const preview2 = o.cards.find((x) => x.level === '2' && x.mode === 'reactions' && x.boards[0]?.sheet);
+  const sum2 = setup2 ?? o.cards.find((x) => x.level === '2' && x.mode === 'summary') ?? preview2;
   const sheet2 = setup2 ? undefined : sum2?.boards[0]?.sheet;
   if (setup2) {
     parts2.push(setup2.boards.length === 1 && setup2.boards[0].arrows.length > 0 ? 1 : 0);

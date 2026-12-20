@@ -215,6 +215,18 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### Level 2 as one card with a preview (2026-12-20, run `n2`)
+
+| Pipeline | a | b | c | d | e | f | g | h | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| Combined (delivered) | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 1.00 ✓ | 0.98 ✓ | 1.00 ✓ | 1.00 |
+
+Mean of all generated openings 0.960 (`m7`: 0.957). Jonas (option E): level 2 is one card, "In order: Mieses Variation", which you play yourself; its steps (bxc6, Qe7, Nd5, Ba6, g6, Bg7, O-O, with the taking-back note) are its preview (`board.sheet` on the Reactions board): the Preview button at the top right of Study shows them one by one, Hint on a move that is a step shows that step and its arrow (a slip, like Show solution). No Setup card and no arrows on the start position. Scotch 4...Nf6: 7 cards, 18 boards.
+
+Metrics: h2 reads the preview (one family, the line plays every step), d4 and g read its steps like the setup board's arrows (Jonas's rules 8 of 8; Italian g 0.86 → 0.94, Maróczy back to 0.99), b5 skips the opponent's arrows on level 4 setup boards (they say which variation it is).
+
+Known gaps: Scotch g: after 5.Nc3 Bb4 … 11.h3 (6%) players choose c6 (57%), after 7.Bd3 d5 8.e5 Ng4 9.O-O (3%) Bc5 (71%), the opening says nothing there; the Italian's d 0.42 (its Summary slot is gone at Jonas's request).
+
 ### Setup boards and merged rules (2026-12-19, run `m7`)
 
 | Pipeline | a | b | c | d | e | f | g | h | Total |

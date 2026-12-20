@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { getBoardStyle, getCard, getCards, getOpening, getRepertoire, getSetting, recordStudyResult, restoreCard, saveCard } from '../storage';
 import { defaultOverviewText, descriptionFace, faceAnnotations, isPlanLike, mainLineLeaf } from '../chess';
 import { choiceDialog, confirmDialog, showOverlay, showSnackbar, SnackbarLayer, useOverlayBack } from '../overlay';
+import { openSheetPreview, PreviewButton } from '../components/SheetPreviewWindow';
 import type { Arrow, Card, CardMode, Circle, ReactionBoard } from '../types';
 import { colors, radius, touchTarget, type } from '../theme';
 import { ChessBoardView } from '../components/ChessBoard';
@@ -722,6 +723,9 @@ function StudySessionOverlay({
   }
 
   const total = queue.length;
+  // A card you play yourself with a preview (level 2, board.sheet): the
+  // Preview button at the top right shows its steps.
+  const previewSheet = card.mode === 'reactions' && !item?.guide ? card.boards.find((b) => b.sheet)?.sheet : undefined;
 
   function advanceCoach() {
     // The study moment that started this step is used up, so the next time
@@ -802,7 +806,11 @@ function StudySessionOverlay({
             <MoveText text={openingName} style={styles.openingLabel} numberOfLines={1} />
             <MoveText text={card?.name || 'Untitled card'} style={styles.title} numberOfLines={1} />
           </View>
-          <View style={{ width: touchTarget }} />
+          {previewSheet && !previewing ? (
+            <PreviewButton onPress={() => void openSheetPreview(previewSheet, yourColor, boardStyle)} />
+          ) : (
+            <View style={{ width: touchTarget }} />
+          )}
         </View>
 
         <View style={styles.progressHeaderRow}>

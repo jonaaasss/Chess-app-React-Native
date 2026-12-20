@@ -21,6 +21,7 @@ import type { CoachEvent } from '../guideContent';
 import { useAutoPlayMode } from '../components/ReactionModeSwitch';
 import { alertDialog, choiceDialog, showSnackbar, textDialog } from '../overlay';
 import { saveStudyBoard } from '../studyEdits';
+import { sheetStepFor, StepRow } from '../components/SummarySheetView';
 import type { PromotionPiece } from '../types';
 
 // Opponent auto-play, board-to-board transitions, and the variation
@@ -337,6 +338,13 @@ export function ReactionStudy({
     for (const n of viewPath) st = makeMove(st, n.from, n.to, n.promotion).next;
     return st;
   }, [board, viewPath]);
+
+  // A card with a preview (level 2, board.sheet): the step of the move you
+  // have to play, which Hint shows (with its arrow) and counts as a slip.
+  const hintStep = useMemo(
+    () => (board?.sheet && pendingMove && pendingIsYours ? sheetStepFor(board.sheet, liveState.pieces, pendingMove.san) : undefined),
+    [board, pendingMove, pendingIsYours, liveState]
+  );
 
   // Where your undeveloped knights and bishops go (src/development.ts).
   const devMarks = useDevelopmentMarks(board ? liveState : null, yourColor, !guideTargets && !wrongMovePreview);
@@ -732,7 +740,10 @@ export function ReactionStudy({
   }
 
   const styleSet = boardStyles[boardStyle] ?? boardStyles[0];
-  const hintCircles = hintOn && yourTurn && pendingMove ? [{ square: pendingMove.from, color: 'green' as const }] : [];
+  const hintCircles = hintOn && yourTurn && pendingMove && !hintStep ? [{ square: pendingMove.from, color: 'green' as const }] : [];
+  const hintArrows: NumberedArrow[] =
+    hintOn && yourTurn && pendingMove && hintStep ? [{ id: 'hint', from: pendingMove.from, to: pendingMove.to, color: arrowColors.darkGreen, number: hintStep.n }] : [];
+  const stepShown = hintArrows.length > 0 && hintStep;
   const showIntro = introArrows.length > 0;
   const actionsDisabled = reviewing || !yourTurn;
 
@@ -866,10 +877,10 @@ export function ReactionStudy({
                 <CirclesSvg circles={[...visibleCircles, ...hintCircles]} size={BOARD_SIZE} flipped={flipped} pieces={displayedPieces} yourColor={yourColor} />
               </>
             )}
-            {(persistentArrows.length > 0 || showIntro) && (
+            {(persistentArrows.length > 0 || showIntro || hintArrows.length > 0) && (
               <>
-                <NumberedArrowsSvg arrows={[...persistentArrows, ...introArrows]} size={BOARD_SIZE} flipped={flipped} />
-                <NumberedArrowBadges arrows={[...persistentArrows, ...introArrows]} size={BOARD_SIZE} flipped={flipped} />
+                <NumberedArrowsSvg arrows={[...persistentArrows, ...introArrows, ...hintArrows]} size={BOARD_SIZE} flipped={flipped} />
+                <NumberedArrowBadges arrows={[...persistentArrows, ...introArrows, ...hintArrows]} size={BOARD_SIZE} flipped={flipped} />
               </>
             )}
             <PieceAnimationGhosts ghosts={ghosts} cell={CELL} />
@@ -937,11 +948,18 @@ export function ReactionStudy({
         </Pressable>
       ) : auto ? null : (
         <>
+          {stepShown ? (
+            <View style={styles.hintStep}>
+              <StepRow s={stepShown} card />
+            </View>
+          ) : null}
           <View style={styles.actionRow}>
             <Pressable
               ref={guideTargets?.hint}
               collapsable={false}
               onPress={() => {
+                // Showing the step shows the move: a slip, like Show solution.
+                if (hintStep && !hintOn && !viewer) setMistakes((m) => m + 1);
                 setHintOn(true);
                 onGuideEvent?.('hint');
               }}
@@ -962,7 +980,7 @@ export function ReactionStudy({
               <Text style={styles.solutionText}>Show solution</Text>
             </Pressable>
           </View>
-          {!viewer && <Text style={styles.slipNote}>Show solution counts as a slip.</Text>}
+          {!viewer && <Text style={styles.slipNote}>{hintStep ? 'Hint shows this step; Hint and Show solution count as a slip.' : 'Show solution counts as a slip.'}</Text>}
         </>
       )}
 
@@ -1015,6 +1033,7 @@ const styles = StyleSheet.create({
   navBtn: { width: 64, height: touchTarget, borderRadius: radius.md, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   navBtnDisabled: { opacity: 0.4 },
   slipNote: { color: colors.textTertiary, fontSize: 12, textAlign: 'center' },
+  hintStep: { alignSelf: 'stretch', marginTop: 12 },
   wrongSquare: { backgroundColor: 'rgba(220,38,38,0.5)' },
   // Hint and Show solution help you out, so neither is a green CTA: green is
   // kept for Continue. Hint in the gold of help, Show solution (a slip) quiet.

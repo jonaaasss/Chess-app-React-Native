@@ -213,7 +213,9 @@ export interface ReactionBoard {
   // Summary boards: the sheet of rules of thumb (design B2, Jonas
   // 2026-12-18; src/summarySheet.ts): per family of the opening the order of
   // your moves with its exceptions and the taking back, and per piece where
-  // it goes. In Study it replaces the drawing exercise. Optional.
+  // it goes. In Study it replaces the drawing exercise. Optional. On a
+  // Reactions board (level 2, 2026-12-20): the card's preview (the Preview
+  // button in Study; Hint shows the step of the move to play).
   sheet?: BoardSheet;
 }
 

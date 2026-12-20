@@ -48,6 +48,25 @@ function play(start: GameState, sans: string[], answer?: string): { pieces: Piec
   return { pieces: st.pieces, last, ...(ans ? { from: ans.from, to: ans.to } : {}) };
 }
 
+// The step of a sheet whose answer is `san` played in the position with
+// these `pieces` (the Hint of a card you play yourself, level 2): the step's
+// own position first, else the only step with that answer.
+export function sheetStepFor(sheet: BoardSheet, pieces: Pieces, san: string): BoardSheetStep | undefined {
+  const start = fromFen(sheet.fen);
+  const bare = (x: string) => x.replace(/[+#!?]/g, '');
+  const steps = sheet.families.flatMap((f) => f.steps).filter((st) => bare(st.answer) === bare(san));
+  const same = (a: Pieces, b: Pieces) => {
+    const ka = Object.keys(a).filter((k) => a[k as keyof Pieces]);
+    const kb = Object.keys(b).filter((k) => b[k as keyof Pieces]);
+    return ka.length === kb.length && ka.every((k) => a[k as keyof Pieces] === b[k as keyof Pieces]);
+  };
+  const exact = start ? steps.find((st) => {
+    const p = play(start, st.path);
+    return p && same(p.pieces, pieces);
+  }) : undefined;
+  return exact ?? (steps.length === 1 ? steps[0] : undefined);
+}
+
 export function SummarySheetView({
   sheet,
   yourColor,
@@ -158,7 +177,7 @@ export function SummarySheetView({
   );
 }
 
-function StepRow({ s, card, selected, onPress }: { s: BoardSheetStep; card?: boolean; selected?: boolean; onPress?: () => void }) {
+export function StepRow({ s, card, selected, onPress }: { s: BoardSheetStep; card?: boolean; selected?: boolean; onPress?: () => void }) {
   const h = stepHead(s);
   const body = (
     <>

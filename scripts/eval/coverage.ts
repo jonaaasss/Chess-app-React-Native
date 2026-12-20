@@ -58,7 +58,25 @@ const bareSan = (san: string) => san.replace(/[+#!?]/g, '');
 function planBoards(o: GenOpening): PlanBoard[] {
   const out: PlanBoard[] = [];
   for (const c of o.cards) {
-    if (c.mode === 'reactions') continue;
+    if (c.mode === 'reactions') {
+      // A card you play yourself with a preview (level 2, 2026-12-20): its
+      // steps are your setup whatever comes, like a setup board's arrows.
+      for (const b of c.boards) {
+        if (!b.sheet) continue;
+        const p = playLine(b.moves);
+        if (!p) continue;
+        const light: Mv[] = [];
+        for (const f of b.sheet.families)
+          for (const step of f.steps) {
+            const q = playLine([...b.moves, ...step.path]);
+            const at = q?.states[q.states.length - 1];
+            const mv = at ? moveForSan(at, step.answer) : null;
+            if (mv && !light.some((x) => x.from === mv.from && x.to === mv.to)) light.push({ from: mv.from, to: mv.to });
+          }
+        out.push({ path: p.sans, st: p.states[p.states.length - 1], light, pairs: [], anyTime: [] });
+      }
+      continue;
+    }
     for (const b of c.boards) {
       const p = playLine(b.moves);
       if (!p) continue;

@@ -117,6 +117,7 @@ export async function buildRepertoireExportText(repertoireId: string): Promise<s
           lines.push(`Arrows at setup: ${arrowsText(board.arrows, cardNames)}`);
           lines.push(`Circles at setup: ${circlesText(board.circles)}`);
           lines.push(`Recording: ${renderRecording(board.recording)}`);
+          if (board.sheet) lines.push('Preview:', ...sheetLines(board.sheet, rep.group === 'black' ? 'b' : 'w'));
         } else if (card.mode === 'others') {
           const front = faceAnnotations(board.front);
           const back = faceAnnotations(board.back);
