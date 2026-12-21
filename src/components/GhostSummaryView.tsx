@@ -133,12 +133,27 @@ export function GhostSummaryView({
       </G>
     );
   });
+  // Labels that would cover each other move up or down until they are free
+  // (two short arrows from one square, Bc5: Bb6 and Bd6).
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
   const arrowLabels = (selected?.arrows ?? []).flatMap((a, i) => {
     const text = a.label ?? (a.provoked ? '' : 'later');
     if (!text) return [];
     const f = xy(a.from);
     const t = xy(a.to);
-    return [chip((f.x + t.x) / 2 + cell / 2, (f.y + t.y) / 2 + cell / 2, text, a.provoked ? RED : ORANGE, `al${i}`)];
+    const cx = (f.x + t.x) / 2 + cell / 2;
+    const w = Math.min(cell * 2.6, text.length * labelFs * 0.58 + 10);
+    const h = labelFs + 5;
+    const x = Math.max(1, Math.min(boardSize - w - 1, cx - w / 2));
+    const hits = (y: number) => placed.some((r) => x < r.x + r.w && r.x < x + w && y - h / 2 < r.y + r.h / 2 + 1 && r.y - r.h / 2 - 1 < y + h / 2);
+    const base = (f.y + t.y) / 2 + cell / 2;
+    let cy = base;
+    for (const k of [1, -1, 2, -2, 3, -3]) {
+      if (!hits(cy)) break;
+      cy = Math.max(h / 2, Math.min(boardSize - h / 2, base + k * (h + 2)));
+    }
+    placed.push({ x, y: cy, w, h });
+    return [chip(cx, cy, text, a.provoked ? RED : ORANGE, `al${i}`)];
   });
 
   // A badge on every piece or duplicate that arrows leave from (the arrows

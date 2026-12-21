@@ -1199,11 +1199,40 @@ export async function buildOpening(args: {
     // it moves that piece (red, "!a6"); its own next move whatever comes
     // (orange). At most 10 plies and 2 moves of that piece; 12 arrivals.
     const arrivals: GhostArrival[] = [];
-    buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, arrivals });
+    buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, arrivals, threatens });
     const follow = await followUps(arrivals.slice(0, 12));
-    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, follow });
+    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, follow, threatens });
   };
   const VALUE: Record<string, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+  // A direct threat (Jonas, 2026-12-21: red only after one): the opponent's
+  // move gives check or makes a new capture that wins material (threatsMade:
+  // !Bg5 on the queen, !e5 on the knight, !Qe2 frees exf6; not !Bh4).
+  const threatCache = new Map<string, boolean>();
+  const threatens = (path: string[], san: string): boolean => {
+    const key = `${path.join(' ')}|${san}`;
+    const known = threatCache.get(key);
+    if (known !== undefined) return known;
+    let st: GameState | null = at.state;
+    for (const x of path) {
+      const step: ReturnType<typeof moveForSan> = st ? moveForSan(st, x) : null;
+      try {
+        st = st && step ? makeMove(st, step.from, step.to, step.promotion).next : null;
+      } catch {
+        st = null;
+      }
+    }
+    let out = false;
+    const mv = st ? moveForSan(st, san) : null;
+    if (st && mv && st.turn !== yourColor) {
+      try {
+        out = makeMove(st, mv.from, mv.to, mv.promotion).isCheck || threatsMade(st, mv, st.turn).length > 0;
+      } catch {
+        out = false;
+      }
+    }
+    threatCache.set(key, out);
+    return out;
+  };
   const followUps = async (arrivals: GhostArrival[]): Promise<GhostMoveIn[]> => {
     const out: GhostMoveIn[] = [];
     const opp = yourColor === 'w' ? 'b' : 'w';
@@ -1217,14 +1246,40 @@ export async function buildOpening(args: {
         return null;
       }
     };
+    // An opponent's move that attacks the piece on `sq`: with a cheaper
+    // piece, or while it is undefended.
+    const attacks = (st: GameState, san: string, sq: string): GameState | null => {
+      const mine = st.pieces[sq];
+      const mv = moveForSan(st, san);
+      if (!mine || !mv || mv.to === sq) return null;
+      const after = play(st, san);
+      if (!after || after.pieces[sq] !== mine || !pseudoMovesFrom(after, mv.to).includes(sq)) return null;
+      const cheaper = VALUE[st.pieces[mv.from]?.[1] ?? 'K'] < VALUE[mine[1]];
+      return cheaper || !isSquareAttacked(after.pieces, sq, yourColor) ? after : null;
+    };
+    // Your answer to an attack. A second, other answer to the same move gets
+    // the opponent's move before it as context ("!Nb3 na !exd5": after
+    // ...d5 exd5 cxd5 Nb3 the bishop goes to d6, right after Nd2 Bc5 Nb3 to b6).
+    const answered: { piece: string; from: string; trig: string; to: string }[] = [];
+    let piece = ''; // the piece followed (its square on the opening's start)
+    const addAnswer = (path: string[], sq: string, to: string, san: string, trig: string, share: number) => {
+      const same = answered.filter((x) => x.piece === piece && x.from === sq && x.trig === trig);
+      if (same.some((x) => x.to === to)) return;
+      const prev = path.length >= 3 ? path[path.length - 3] : undefined;
+      const label = same.length > 0 && prev ? `!${trig} na !${prev}` : `!${trig}`;
+      answered.push({ piece, from: sq, trig, to });
+      out.push({ path, from: sq, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players` });
+    };
     for (const a of arrivals) {
       if (cancelled?.()) break;
+      piece = a.origin;
       let st: GameState | null = at.state;
       for (const san of a.path) st = st ? play(st, san) : null;
       if (!st) continue;
       let sq = a.square;
       const sans = [...a.path];
       let moved = 0;
+      let attackedBy: string | null = null; // the opponent's move just played attacks the piece
       for (let ply = 0; ply < 10 && moved < 2; ply++) {
         const res = await fetcher(fenOf(st)).catch(() => null);
         if (!res || res.games < 50 || res.moves.length === 0) break;
@@ -1233,25 +1288,19 @@ export async function buildOpening(args: {
           const mine = st.pieces[sq];
           if (!mine) break;
           for (const m of sorted.filter((x) => x.games / res.games >= 0.1)) {
-            const mv = moveForSan(st, m.san);
-            if (!mv || mv.to === sq) continue;
-            const after = play(st, m.san);
-            if (!after || after.pieces[sq] !== mine) continue;
-            const hits = pseudoMovesFrom(after, mv.to).includes(sq);
-            const cheaper = VALUE[st.pieces[mv.from]?.[1] ?? 'K'] < VALUE[mine[1]];
-            if (!hits || !(cheaper || !isSquareAttacked(after.pieces, sq, yourColor))) continue;
+            const after = attacks(st, m.san, sq);
+            if (!after) continue;
             const r2 = await fetcher(fenOf(after)).catch(() => null);
             if (!r2 || r2.games < 30) continue;
             const top = [...r2.moves].sort((x, y) => y.games - x.games)[0];
             const ans = top ? moveForSan(after, top.san) : null;
             if (!top || !ans || ans.from !== sq || top.games / r2.games < 0.3) continue;
-            // One answer per move: the first (most played line) wins.
-            if (out.some((o) => o.provoked && o.from === sq && o.label === `!${m.san}`)) continue;
-            out.push({ path: [...sans, m.san], from: sq, to: ans.to, san: top.san, provoked: true, label: `!${m.san}`, note: `After !${m.san}: ${Math.round((top.games / r2.games) * 100)}% of the players` });
+            addAnswer([...sans, m.san], sq, ans.to, top.san, m.san, top.games / r2.games);
           }
           const top = sorted[0];
           const mv = moveForSan(st, top.san);
           if (!mv || mv.to === sq) break; // they take it
+          attackedBy = attacks(st, top.san, sq) ? top.san : null;
           sans.push(top.san);
           st = play(st, top.san);
         } else {
@@ -1260,7 +1309,9 @@ export async function buildOpening(args: {
           const mv = moveForSan(st, top.san);
           if (!mv || share < 0.3) break;
           if (mv.from === sq) {
-            out.push({ path: [...sans], from: sq, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players` });
+            // Right after an attack on it: an answer (red), else later (orange).
+            if (attackedBy) addAnswer([...sans], sq, mv.to, top.san, attackedBy, share);
+            else out.push({ path: [...sans], from: sq, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players` });
             moved += 1;
           }
           // The piece takes: an exchange follows.

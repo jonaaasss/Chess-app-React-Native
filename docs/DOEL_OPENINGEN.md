@@ -215,6 +215,10 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### Red only after a direct threat (2026-12-21, run `n7`)
+
+Mean of all generated openings 0.961 (`n6`: 0.961), every criterion as before. Jonas on the phone: red and orange arrows together were unclear (Bc5: Bb6 red after !Nb3, Bd6 orange), and Rb8 "!Bh4 na !Bd3" has little to do with !Bh4. Now an arrow is red only when the opponent's move right before yours is a direct threat (a check, or a new capture that wins material, `threatsMade`); otherwise orange with the variation it belongs to ("na !Bd3"). A second, other answer to the same attack gets the opponent's move before it ("!Nb3 na !exd5" → Bd6, "!Nb3" → Bb6), and your move right after an attack on the piece in the followed line counts as an answer (Bd6 was "later"). Scotch 4...Nf6: Rb8 and Be7 "na !Bd3", Bb4 "!Nc3", Bc5 "!Nd2"; red: Nd5 !Qe2, Ng4 !e5 na !Bd3, Nb6 !Qf2, !Qe4, Nxe5 !h3, Qb4+ !Bg5, Qb6 !c3, Bb6 / Bd6 after !Nb3. In Study, labels that would cover each other move apart, and every duplicate with arrows has its badge (`c44b646`).
+
 ### What a red piece does next (2026-12-21, run `n6`)
 
 Mean of all generated openings 0.961 (`n4`: 0.961), every criterion as before. Jonas: "Bb5 and then !a6: from the Summary I don't know what to do." From each red duplicate or red arrow the generator now follows the explorer: an opponent's move (≥ 10% of the games) that attacks that piece, and the most played answer that moves it, as a red arrow with that move; the piece's own next move as an orange one. Scotch 4...Nf6: Qb4+, then !c3: Qb6; Ng4, then !h3: Nxe5; Bc5, then !Nb3: Bb6. Also fixed: a rule's path now includes the opponent's move (the rule boards show the position before it), notes are cut at 40 characters (`n5`: "Later: 73% of the players play Nb6 here" was 41), and in Study a tap on a piece selects that piece, not the chosen piece whose arrow ends there.

@@ -118,6 +118,10 @@ export function buildGhosts(args: {
   later: GhostMoveIn[];
   follow?: GhostMoveIn[]; // what a red piece does next (after the rules and exceptions)
   arrivals?: GhostArrival[]; // filled: where the red duplicates and arrows put a piece
+  // Whether the opponent's move `san` after `path` is a direct threat (a
+  // check, or a new capture that wins material). Only then is the arrow of
+  // your answer red (Jonas, 2026-12-21); otherwise it is orange, "na !Bd3".
+  threatens?: (path: string[], san: string) => boolean;
 }): BoardGhosts | null {
   const { start, yourColor, sheet, mainIdx, others, rules, later } = args;
   const arrive = (g: GhostPiece, square: string, path: string[] | undefined) => {
@@ -156,6 +160,10 @@ export function buildGhosts(args: {
   const pathBefore = (f: BoardSheet['families'][number], m: { san: string; step: number; exception?: boolean }): string[] | undefined =>
     m.exception ? f.exceptions.find((e) => e.at === m.step && bare(e.answer) === bare(m.san))?.path : f.steps.find((st) => st.n === m.step && bare(st.answer) === bare(m.san))?.path;
   const pct = (x: number) => `${Math.round(x * 100)}%`;
+  // The opponent's move right before your move (the end of `path`) is a direct threat.
+  const threatAt = (path?: string[]) => !!path && path.length > 0 && (args.threatens ? args.threatens(path.slice(0, -1), path[path.length - 1]) : true);
+  // "!e5" → "na !e5"; "!Qf2 na !h4" → "na !Qf2" (somewhere after that move, not right after it).
+  const naOf = (label: string) => (label.startsWith('na ') ? label : `na ${label.split(' na ')[0].split(', ')[0]}`);
   // The import allows 40 characters.
   const fit = (t?: string) => (t && t.length > 40 ? `${t.slice(0, 39)}…` : t);
 
@@ -176,12 +184,16 @@ export function buildGhosts(args: {
         const lab = condLabel(m.cond);
         const before = pathBefore(f, m);
         const path = before ? [...before, m.san] : undefined;
+        const threat = !!lab && threatAt(before);
         if (k === 0 && home) {
+          // Right after the variation's own move: "!Nc3"; later in it: "na !Bd3".
+          const direct = !!fam && !!before?.length && `!${bare(before[before.length - 1])}` === fam;
+          const spotLabel = threat ? withFamily(lab, fam) : fam ? (direct ? fam : naOf(fam)) : lab;
           if (isMain) addSpot(g, m.to, m.san, true, undefined, `Step ${m.step}${lab ? `, after ${lab}` : ''}`);
-          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, withFamily(lab, fam), `${f.title}, ${pct(f.share)} of the games`)) arrive(g, m.to, path);
+          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, spotLabel, `${f.title}, ${pct(f.share)} of the games`)) arrive(g, m.to, path);
         } else {
-          const provoked = !!lab;
-          if (addArrow(g, cur, m.to, m.san, provoked, provoked ? withFamily(lab, fam) : fam, isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`) && (provoked || !isMain)) arrive(g, m.to, path);
+          const label = threat ? withFamily(lab, fam) : fam ? naOf(fam) : lab ? naOf(lab) : undefined;
+          if (addArrow(g, cur, m.to, m.san, threat, label, isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`) && (threat || !isMain)) arrive(g, m.to, path);
         }
         cur = m.to;
       });
@@ -195,8 +207,9 @@ export function buildGhosts(args: {
         const note = `Instead of step ${m.step} in ${f.title}`;
         const exPath = pathBefore(f, m);
         const path = exPath ? [...exPath, m.san] : undefined;
+        const threat = threatAt(exPath);
         exceptions.push(() => {
-          if (from === p.square && home ? addSpot(g, m.to, m.san, false, lab, note) : addArrow(g, from, m.to, m.san, true, lab, note)) arrive(g, m.to, path);
+          if (from === p.square && home ? addSpot(g, m.to, m.san, false, lab, note) : addArrow(g, from, m.to, m.san, threat, threat || !lab ? lab : naOf(lab), note)) arrive(g, m.to, path);
         });
       }
     }
@@ -215,8 +228,11 @@ export function buildGhosts(args: {
     const origin = originAfter(start, r.path, r.from, yourColor);
     const g = origin ? pieceAt(origin) : null;
     if (!g || !origin) continue;
-    const label = withFamily(r.label, famOf(r.path));
-    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, label, r.note) : addArrow(g, r.from, r.to, r.san, true, label, r.note)) arrive(g, r.to, [...r.path, r.san]);
+    const fam = famOf(r.path);
+    const threat = threatAt(r.path);
+    // Not a direct threat: the variation it belongs to ("na !Bd3"), else the move.
+    const label = threat ? withFamily(r.label, fam) : fam ? naOf(fam) : r.label;
+    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, label, r.note) : addArrow(g, r.from, r.to, r.san, threat, threat || !label ? label : naOf(label), r.note)) arrive(g, r.to, [...r.path, r.san]);
   }
   for (const run of exceptions) run();
   for (const l of args.follow ?? []) {
