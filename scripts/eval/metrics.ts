@@ -1086,7 +1086,7 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
   else notes.push('level 2: no Summary');
   // The Summary with the duplicates (2026-12-20, option B): every green
   // duplicate is a square your moves reach in the level 2 line, and every red
-  // one has its opponent's move under it.
+  // one has its variation (colour) or, older Summaries, the opponent's move under it.
   const ghosts2 = o.cards.find((x) => x.level === '2' && x.mode === 'summary' && x.boards[0]?.ghosts)?.boards[0]?.ghosts;
   if (ghosts2 && preview2) {
     const b = preview2.boards[0];
@@ -1104,10 +1104,13 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
           if (to) reach.add(to);
         }
       });
-    const green = ghosts2.pieces.flatMap((g) => g.spots.filter((x) => x.main));
+    // (A green duplicate from the explorer after the line's end, "Later: …"
+    // like Rae8, lies beyond the In order line: not counted.)
+    const green = ghosts2.pieces.flatMap((g) => g.spots.filter((x) => x.main && !(x.note ?? '').startsWith('Later')));
     const red = ghosts2.pieces.flatMap((g) => g.spots.filter((x) => !x.main));
     const okGreen = green.filter((x) => reach.has(x.to)).length;
-    const okRed = red.filter((x) => !!x.label).length;
+    // Another variation: its colour (`v`) or, older Summaries, the move under it.
+    const okRed = red.filter((x) => !!x.label || x.v !== undefined).length;
     parts2.push(green.length + red.length ? (okGreen + okRed) / (green.length + red.length) : 0);
     if (okGreen < green.length) notes.push(`level 2: Summary: ${green.length - okGreen} green duplicates the In order line never reaches (${green.filter((x) => !reach.has(x.to)).map((x) => x.san).join(', ')})`);
     if (okRed < red.length) notes.push(`level 2: Summary: ${red.length - okRed} red duplicates without the opponent's move`);

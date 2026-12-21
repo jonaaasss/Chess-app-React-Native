@@ -74,10 +74,22 @@ export function sheetLines(sheet: BoardSheet, yourColor: 'w' | 'b'): string[] {
 // The Summary's duplicates as plain text (Settings → Developer export, the
 // eval's card dump): per piece its squares and arrows.
 export function ghostLines(g: BoardGhosts): string[] {
-  const out: string[] = [`Where your pieces go (green: ${g.main.title}, ${pct(g.main.share)}):`];
+  if (!g.variations) {
+    const out: string[] = [`Where your pieces go (green: ${g.main.title}, ${pct(g.main.share)}):`];
+    for (const p of g.pieces) {
+      const spots = p.spots.map((s) => `${s.san} ${s.main ? 'green' : `red ${s.label ?? ''}`.trim()}`);
+      const arrows = p.arrows.map((a) => `${a.from}-${a.to} ${a.san} ${a.provoked ? `red ${a.label ?? ''}`.trim() : `orange${a.label ? ` ${a.label}` : ''}`}`);
+      out.push(`  ${p.square}: ${[...spots, ...arrows].join(', ')}`);
+    }
+    return out;
+  }
+  // One colour per variation: the variation's title instead of the colour.
+  const vars = g.variations;
+  const nameOf = (v?: number) => (v === undefined ? g.main.title : vars[v]?.title ?? '?');
+  const out: string[] = [`Where your pieces go (${[`${g.main.title} ${pct(g.main.share)}`, ...vars.map((x) => `${x.title} ${pct(x.share)}`)].join(', ')}):`];
   for (const p of g.pieces) {
-    const spots = p.spots.map((s) => `${s.san} ${s.main ? 'green' : `red ${s.label ?? ''}`.trim()}`);
-    const arrows = p.arrows.map((a) => `${a.from}-${a.to} ${a.san} ${a.provoked ? `red ${a.label ?? ''}`.trim() : `orange${a.label ? ` ${a.label}` : ''}`}`);
+    const spots = p.spots.map((s) => `${s.san} [${nameOf(s.v)}${s.their ? `, after ${s.label ?? ''}`.trimEnd() : ''}]`);
+    const arrows = p.arrows.map((a) => `${a.from}-${a.to} ${a.san} [${nameOf(a.v)}${a.provoked ? `, after ${a.label ?? ''}`.trimEnd() : ''}]`);
     out.push(`  ${p.square}: ${[...spots, ...arrows].join(', ')}`);
   }
   return out;

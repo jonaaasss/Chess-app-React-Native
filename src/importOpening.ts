@@ -27,7 +27,7 @@ import { MAX_BOARDS, startingPosition, toFen } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, GhostSquares, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
 import { isCardLevel } from './levels';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
@@ -583,8 +583,11 @@ function parseSheet(v: unknown, where: string, final: GameState, ply: number): B
 // "ghosts": where your pieces go, as duplicates on the board's own position
 // (types.ts BoardGhosts): { main: { title, share }, pieces: [{ square,
 // spots: [{ to, san, main, label, note }], arrows: [{ from, to, san,
-// provoked, label, note }] }] }. Each "square" must hold a piece; the piece
-// is taken from the position, "fen" from the board itself.
+// provoked, label, note }] }], variations: [{ title, share, move: { from,
+// to } }] }; a spot or arrow may carry "v" (index in "variations", none = the
+// most played one) and "their" ({ from, to }: the threat it answers). Each
+// "square" must hold a piece; the piece is taken from the position, "fen"
+// from the board itself.
 function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
   if (!isRecord(v)) return fail(`${where} must be an object.`);
   if (!isRecord(v.main)) return fail(`${where}: "main" must be an object with "title" and "share".`);
@@ -596,6 +599,27 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
     const t = optStr(x, w)?.trim();
     if (t && t.length > 40) return fail(`${w} must be at most 40 characters.`);
     return t || undefined;
+  };
+  const squares = (x: unknown, w: string): GhostSquares | undefined => {
+    if (x === undefined) return undefined;
+    if (!isRecord(x)) return fail(`${w} must be an object with "from" and "to".`);
+    return { from: square(x.from, `${w} "from"`), to: square(x.to, `${w} "to"`) };
+  };
+  const varsRaw = v.variations === undefined ? undefined : v.variations;
+  if (varsRaw !== undefined && (!Array.isArray(varsRaw) || varsRaw.length > 5)) return fail(`${where}: "variations" must be a list of at most 5.`);
+  const variations = varsRaw?.map((x: unknown, k: number) => {
+    const vw = `${where}, variation ${k + 1}`;
+    if (!isRecord(x)) return fail(`${vw} must be an object.`);
+    const t = label(x.title, `${vw} "title"`);
+    if (!t) return fail(`${vw} needs "title".`);
+    if (typeof x.share !== 'number' || x.share < 0 || x.share > 1) return fail(`${vw}: "share" must be a number from 0 to 1.`);
+    const move = squares(x.move, `${vw} "move"`);
+    return { title: t, share: x.share, ...(move ? { move } : {}) };
+  });
+  const varOf = (x: unknown, w: string): number | undefined => {
+    if (x === undefined) return undefined;
+    if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 || x >= (variations?.length ?? 0)) return fail(`${w} must be the number of one of the "variations" (from 0).`);
+    return x;
   };
   const pieces = v.pieces.map((p: unknown, i: number) => {
     const w = `${where}, piece ${i + 1}`;
@@ -615,7 +639,9 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
       if (!san) return fail(`${sw} needs "san".`);
       const lab = label(x.label, `${sw} "label"`);
       const note = label(x.note, `${sw} "note"`);
-      return { to, san, main: x.main === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}) };
+      const vi = varOf(x.v, `${sw} "v"`);
+      const their = squares(x.their, `${sw} "their"`);
+      return { to, san, main: x.main === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}), ...(vi !== undefined ? { v: vi } : {}), ...(their ? { their } : {}) };
     });
     const arrows = arrowsRaw.map((x: unknown, k: number) => {
       const aw = `${w}, arrow ${k + 1}`;
@@ -627,12 +653,14 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
       if (!san) return fail(`${aw} needs "san".`);
       const lab = label(x.label, `${aw} "label"`);
       const note = label(x.note, `${aw} "note"`);
-      return { from, to, san, provoked: x.provoked === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}) };
+      const vi = varOf(x.v, `${aw} "v"`);
+      const their = squares(x.their, `${aw} "their"`);
+      return { from, to, san, provoked: x.provoked === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}), ...(vi !== undefined ? { v: vi } : {}), ...(their ? { their } : {}) };
     });
     if (spots.length + arrows.length === 0) return fail(`${w} needs at least one spot or arrow.`);
     return { square: sq, piece, spots, arrows };
   });
-  return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), main: { title, share }, pieces };
+  return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), main: { title, share }, ...(variations ? { variations } : {}), pieces };
 }
 
 export function parseOpeningImport(raw: string): ParseResult {

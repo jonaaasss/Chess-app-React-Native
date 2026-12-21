@@ -1199,9 +1199,30 @@ export async function buildOpening(args: {
     // it moves that piece (red, "!a6"); its own next move whatever comes
     // (orange). At most 10 plies and 2 moves of that piece; 12 arrivals.
     const arrivals: GhostArrival[] = [];
-    buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, arrivals, threatens });
+    const wantShares: string[][] = [];
+    buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, arrivals, threatens, wantShares });
     const follow = await followUps(arrivals.slice(0, 12));
-    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, follow, threatens });
+    // A variation made by an opponent's move outside the families ("6.Nd2"):
+    // its games over the games at the opening's start (explorer).
+    const shares = new Map<string, number>();
+    const fenOf = (st: GameState) => toFen(st.pieces, st.turn, st.castling, st.enPassant);
+    const base = await fetcher(fenOf(at.state)).catch(() => null);
+    for (const path of wantShares) {
+      const id = path.join(' ');
+      if (shares.has(id) || cancelled?.()) continue;
+      let st: GameState | null = at.state;
+      for (const x of path) {
+        const step: ReturnType<typeof moveForSan> = st ? moveForSan(st, x) : null;
+        try {
+          st = st && step ? makeMove(st, step.from, step.to, step.promotion).next : null;
+        } catch {
+          st = null;
+        }
+      }
+      const res = st ? await fetcher(fenOf(st)).catch(() => null) : null;
+      shares.set(id, base && base.games > 0 && res ? Math.min(1, res.games / base.games) : 0);
+    }
+    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, follow, threatens, shares });
   };
   const VALUE: Record<string, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
   // A direct threat (Jonas, 2026-12-21: red only after one): the opponent's
@@ -1262,17 +1283,19 @@ export async function buildOpening(args: {
     // ...d5 exd5 cxd5 Nb3 the bishop goes to d6, right after Nd2 Bc5 Nb3 to b6).
     const answered: { piece: string; from: string; trig: string; to: string }[] = [];
     let piece = ''; // the piece followed (its square on the opening's start)
+    let vkey: string | undefined; // its variation
     const addAnswer = (path: string[], sq: string, to: string, san: string, trig: string, share: number) => {
       const same = answered.filter((x) => x.piece === piece && x.from === sq && x.trig === trig);
       if (same.some((x) => x.to === to)) return;
       const prev = path.length >= 3 ? path[path.length - 3] : undefined;
       const label = same.length > 0 && prev ? `!${trig} na !${prev}` : `!${trig}`;
       answered.push({ piece, from: sq, trig, to });
-      out.push({ path, from: sq, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players` });
+      out.push({ path, from: sq, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players`, ...(vkey ? { vkey } : {}) });
     };
     for (const a of arrivals) {
       if (cancelled?.()) break;
       piece = a.origin;
+      vkey = a.vkey;
       let st: GameState | null = at.state;
       for (const san of a.path) st = st ? play(st, san) : null;
       if (!st) continue;
@@ -1309,9 +1332,11 @@ export async function buildOpening(args: {
           const mv = moveForSan(st, top.san);
           if (!mv || share < 0.3) break;
           if (mv.from === sq) {
-            // Right after an attack on it: an answer (red), else later (orange).
+            // Right after an attack on it: an answer, else later whatever
+            // comes (only from a position of 500 games or more: Rb4 after
+            // Rb8 in 293 games is too rare, Jonas, 2026-12-21).
             if (attackedBy) addAnswer([...sans], sq, mv.to, top.san, attackedBy, share);
-            else out.push({ path: [...sans], from: sq, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players` });
+            else if (res.games >= 500) out.push({ path: [...sans], from: sq, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players`, ...(vkey ? { vkey } : {}) });
             moved += 1;
           }
           // The piece takes: an exchange follows.

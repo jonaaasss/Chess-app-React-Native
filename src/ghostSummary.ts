@@ -1,22 +1,27 @@
 // The Summary as duplicates of your pieces (Jonas, 2026-12-20, option B):
 // on the opening's start position, every piece of yours that still stands on
-// its square of the standard start position gets a green duplicate where it
-// goes in the most played variation (the piece itself is then no longer drawn
-// on its square) and red ones where it goes instead in another variation or
-// after an opponent's move, with that move under it ("!Nc3", "!e5 na !Bd3").
-// Arrows show where a piece goes after that (or, for a piece that already
-// left its square, from where it stands): red after an opponent's move, with
-// the move, orange later whatever comes. Pawns get no duplicates.
+// its square of the standard start position gets a duplicate where it goes in
+// the most played variation (green; the piece itself is then no longer drawn
+// on its square) and where it goes instead in another variation. Arrows show
+// where a piece goes after that (or, for a piece that already left its
+// square, from where it stands). Pawns get no duplicates.
+// Colours (Jonas, 2026-12-21): every other variation gets one colour, most
+// played first (theme.ts ghostColors): its opponent's move and your pieces in
+// it. A variation is a family of the Summary sheet, or an opponent's move
+// outside them that a rule of thumb answers ("6.Nd2"). An answer to a direct
+// threat carries that move (`their`); the labels stay for the list and for
+// older Summaries.
 //
 // Sources (openingBuilder.ts): the Summary sheet's moves per piece (the most
 // played family, its exceptions and the other families with at least 10% of
-// the games), the level 3a rules of thumb, and the main line's next moves
-// from the explorer (the orange "later" arrows).
+// the games), the level 3a rules of thumb, the main line's next moves from
+// the explorer (a piece that only moves there gets its duplicate too) and
+// what a piece does next after a threat or later in its variation.
 
 import { makeMove, type GameState } from './chessEngine';
 import { toFen } from './chess';
 import { moveForSan } from './lichessExplorer';
-import type { BoardGhosts, BoardSheet, GhostPiece, PieceCode } from './types';
+import type { BoardGhosts, BoardSheet, GhostArrow, GhostPiece, GhostSpot, GhostSquares, GhostVariation, PieceCode } from './types';
 
 // A rule of thumb or a later move: SAN from the opening's start to the
 // position where it is played, the move's squares and its label.
@@ -32,7 +37,8 @@ export interface GhostMoveIn {
   san: string;
   label?: string;
   note?: string;
-  provoked?: boolean; // a follow-up: red (after the opponent's move in `label`) or orange
+  provoked?: boolean; // a follow-up: right after the opponent's move in `label`, or later
+  vkey?: string; // a follow-up: the variation of the piece it follows (GhostArrival)
 }
 
 // Where a red duplicate or red arrow puts a piece: `origin` its square on the
@@ -43,6 +49,7 @@ export interface GhostArrival {
   origin: string;
   square: string;
   path: string[];
+  vkey?: string; // its variation (none: the most played one)
 }
 
 const HOME_PIECE: Record<string, string> = { a: 'R', b: 'N', c: 'B', d: 'Q', e: 'K', f: 'B', g: 'N', h: 'R' };
@@ -108,6 +115,9 @@ function withFamily(label: string | undefined, fam: string | undefined): string 
   return label === fam || label.endsWith(` na ${fam}`) ? label : `${label} na ${fam}`;
 }
 
+// At most this many other variations get a colour (theme.ts ghostColors).
+const MAX_VARIATIONS = 5;
+
 export function buildGhosts(args: {
   start: GameState;
   yourColor: 'w' | 'b';
@@ -116,20 +126,28 @@ export function buildGhosts(args: {
   others: number[]; // the other families shown (at least 10% of the games)
   rules: GhostMoveIn[];
   later: GhostMoveIn[];
-  follow?: GhostMoveIn[]; // what a red piece does next (after the rules and exceptions)
-  arrivals?: GhostArrival[]; // filled: where the red duplicates and arrows put a piece
+  follow?: GhostMoveIn[]; // what a piece does next in another variation or after a threat
+  arrivals?: GhostArrival[]; // filled: where the other variations and the threats put a piece
   // Whether the opponent's move `san` after `path` is a direct threat (a
-  // check, or a new capture that wins material). Only then is the arrow of
-  // your answer red (Jonas, 2026-12-21); otherwise it is orange, "na !Bd3".
+  // check, or a new capture that wins material). Only then is your answer an
+  // answer to their move (`provoked`, with `their`: Jonas, 2026-12-21).
   threatens?: (path: string[], san: string) => boolean;
+  // A variation made by an opponent's move outside the families (a rule of
+  // thumb's "!Nd2"): its share of the games, by the path to that move
+  // (joined by spaces). Missing ones are listed in `wantShares`.
+  shares?: Map<string, number>;
+  wantShares?: string[][];
 }): BoardGhosts | null {
   const { start, yourColor, sheet, mainIdx, others, rules, later } = args;
-  const arrive = (g: GhostPiece, square: string, path: string[] | undefined) => {
-    if (path && args.arrivals && !args.arrivals.some((a) => a.origin === g.square && a.square === square)) args.arrivals.push({ origin: g.square, square, path });
-  };
   const mainFam = sheet.families[mainIdx];
   if (!mainFam) return null;
   const out = new Map<string, GhostPiece>();
+  // The variation of every duplicate and arrow (undefined: the most played).
+  const keyOf = new Map<GhostSpot | GhostArrow, string>();
+  const vars = new Map<string, GhostVariation>();
+  const arrive = (g: GhostPiece, square: string, path: string[] | undefined, vkey: string | undefined) => {
+    if (path && args.arrivals && !args.arrivals.some((a) => a.origin === g.square && a.square === square)) args.arrivals.push({ origin: g.square, square, path, ...(vkey ? { vkey } : {}) });
+  };
   const pieceAt = (sq: string): GhostPiece | null => {
     const piece = start.pieces[sq];
     if (!piece || piece[0] !== yourColor || piece[1] === 'P') return null;
@@ -137,24 +155,102 @@ export function buildGhosts(args: {
     out.set(sq, g);
     return g;
   };
-  const addSpot = (g: GhostPiece, to: string, san: string, main: boolean, label?: string, note?: string): boolean => {
+  type Extra = { label?: string; note?: string; vkey?: string; their?: GhostSquares };
+  const extras = (x: Extra) => ({ ...(x.label ? { label: fit(x.label) } : {}), ...(x.note ? { note: fit(x.note) } : {}), ...(x.their ? { their: x.their } : {}) });
+  const addSpot = (g: GhostPiece, to: string, san: string, main: boolean, x: Extra = {}): boolean => {
     if (g.spots.length >= MAX_GHOSTS || g.spots.some((s) => s.to === to)) return false;
-    g.spots.push({ to, san, main, ...(label ? { label: fit(label) } : {}), ...(note ? { note: fit(note) } : {}) });
+    const spot: GhostSpot = { to, san, main, ...extras(x) };
+    g.spots.push(spot);
+    if (x.vkey) keyOf.set(spot, x.vkey);
     // Castling: the rook gets a duplicate as well.
     if (g.piece[1] === 'K' && /^O-O/.test(san)) {
       const rank = g.square[1];
       const long = /^O-O-O/.test(san);
       const rook = pieceAt(`${long ? 'a' : 'h'}${rank}`);
-      if (rook && rook.piece[1] === 'R' && isHome(rook.square, rook.piece)) addSpot(rook, `${long ? 'd' : 'f'}${rank}`, san, main, label, note);
+      if (rook && rook.piece[1] === 'R' && isHome(rook.square, rook.piece)) addSpot(rook, `${long ? 'd' : 'f'}${rank}`, san, main, x);
     }
     return true;
   };
-  const addArrow = (g: GhostPiece, from: string, to: string, san: string, provoked: boolean, label?: string, note?: string): boolean => {
+  const addArrow = (g: GhostPiece, from: string, to: string, san: string, provoked: boolean, x: Extra = {}): boolean => {
     if (g.arrows.length >= MAX_GHOSTS || from === to || g.arrows.some((a) => a.from === from && a.to === to)) return false;
     // Not where the piece goes first anyway (a rule that repeats a duplicate).
     if (from === g.square && g.spots.some((s) => s.to === to)) return false;
-    g.arrows.push({ from, to, san, provoked, ...(label ? { label: fit(label) } : {}), ...(note ? { note: fit(note) } : {}) });
+    const arrow: GhostArrow = { from, to, san, provoked, ...extras(x) };
+    g.arrows.push(arrow);
+    if (x.vkey) keyOf.set(arrow, x.vkey);
     return true;
+  };
+  // The position after `path` (SAN from the opening's start).
+  const play = (path: string[]): GameState | null => {
+    let st = start;
+    for (const san of path) {
+      const mv = moveForSan(st, san);
+      if (!mv) return null;
+      try {
+        st = makeMove(st, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        return null;
+      }
+    }
+    return st;
+  };
+  // The squares of the last move of `path`.
+  const lastMove = (path?: string[]): GhostSquares | undefined => {
+    if (!path?.length) return undefined;
+    const st = play(path.slice(0, -1));
+    const mv = st ? moveForSan(st, path[path.length - 1]) : null;
+    return mv ? { from: mv.from, to: mv.to } : undefined;
+  };
+  // The last opponent's move of a family's path (the move that makes it).
+  const famMove = (path: string[]): GhostSquares | undefined => {
+    let st = start;
+    let found: GhostSquares | undefined;
+    for (const san of path) {
+      const mv = moveForSan(st, san);
+      if (!mv) break;
+      if (st.pieces[mv.from]?.[0] !== yourColor) found = { from: mv.from, to: mv.to };
+      try {
+        st = makeMove(st, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        break;
+      }
+    }
+    return found;
+  };
+  // "6.Nd2", "6...Bb4": the last move of `path` with its move number.
+  const moveTitle = (path: string[]): string => {
+    const idx = (sheet.ply ?? 0) + path.length - 1;
+    const n = Math.floor(idx / 2) + 1;
+    return `${n}${idx % 2 === 0 ? '.' : '...'}${bare(path[path.length - 1])}`;
+  };
+  const famKey = (fi: number): string => {
+    const k = `f${fi}`;
+    const f = sheet.families[fi];
+    if (!vars.has(k)) vars.set(k, { title: f.title, share: f.share, ...(famMove(f.path ?? []) ? { move: famMove(f.path ?? []) } : {}) });
+    return k;
+  };
+  const prefixOf = (a: string[], b: string[]) => a.length <= b.length && a.every((s, k) => bare(s) === bare(b[k]));
+  // The variation of a position: the most played one when its path runs
+  // along it, else the other family it lies in, else the opponent's move
+  // that ends the path (a variation of its own, "6.Nd2").
+  const keyForPath = (path: string[]): string | undefined => {
+    const mp = mainFam.path ?? [];
+    if (prefixOf(mp, path) || prefixOf(path, mp)) return undefined;
+    const fi = others.find((i) => {
+      const fp = sheet.families[i]?.path ?? [];
+      return fp.length > 0 && prefixOf(fp, path);
+    });
+    if (fi !== undefined) return famKey(fi);
+    if (path.length === 0) return undefined;
+    const id = path.join(' ');
+    const k = `t:${id}`;
+    if (!vars.has(k)) {
+      const share = args.shares?.get(id);
+      if (share === undefined) args.wantShares?.push([...path]);
+      const move = lastMove(path);
+      vars.set(k, { title: moveTitle(path), share: share ?? 0, ...(move ? { move } : {}) });
+    }
+    return k;
   };
   // The position before a family's move (a step or an exception).
   const pathBefore = (f: BoardSheet['families'][number], m: { san: string; step: number; exception?: boolean }): string[] | undefined =>
@@ -162,6 +258,7 @@ export function buildGhosts(args: {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   // The opponent's move right before your move (the end of `path`) is a direct threat.
   const threatAt = (path?: string[]) => !!path && path.length > 0 && (args.threatens ? args.threatens(path.slice(0, -1), path[path.length - 1]) : true);
+  const theirOf = (threat: boolean, path?: string[]) => (threat ? lastMove(path) : undefined);
   // "!e5" → "na !e5"; "!Qf2 na !h4" → "na !Qf2" (somewhere after that move, not right after it).
   const naOf = (label: string) => (label.startsWith('na ') ? label : `na ${label.split(' na ')[0].split(', ')[0]}`);
   // The import allows 40 characters.
@@ -174,6 +271,7 @@ export function buildGhosts(args: {
     if (!f) continue;
     const isMain = fi === mainIdx;
     const fam = isMain ? undefined : familyMove(f.label);
+    const vkey = isMain ? undefined : famKey(fi);
     for (const p of sheet.pieces) {
       const g = pieceAt(p.square);
       if (!g) continue;
@@ -185,15 +283,16 @@ export function buildGhosts(args: {
         const before = pathBefore(f, m);
         const path = before ? [...before, m.san] : undefined;
         const threat = !!lab && threatAt(before);
+        const their = theirOf(threat, before);
         if (k === 0 && home) {
           // Right after the variation's own move: "!Nc3"; later in it: "na !Bd3".
           const direct = !!fam && !!before?.length && `!${bare(before[before.length - 1])}` === fam;
           const spotLabel = threat ? withFamily(lab, fam) : fam ? (direct ? fam : naOf(fam)) : lab;
-          if (isMain) addSpot(g, m.to, m.san, true, undefined, `Step ${m.step}${lab ? `, after ${lab}` : ''}`);
-          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, spotLabel, `${f.title}, ${pct(f.share)} of the games`)) arrive(g, m.to, path);
+          if (isMain) addSpot(g, m.to, m.san, true, { note: `Step ${m.step}${lab ? `, after ${lab}` : ''}`, their });
+          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, { label: spotLabel, note: `${f.title}, ${pct(f.share)} of the games`, vkey, their })) arrive(g, m.to, path, vkey);
         } else {
           const label = threat ? withFamily(lab, fam) : fam ? naOf(fam) : lab ? naOf(lab) : undefined;
-          if (addArrow(g, cur, m.to, m.san, threat, label, isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`) && (threat || !isMain)) arrive(g, m.to, path);
+          if (addArrow(g, cur, m.to, m.san, threat, { label, note: isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`, vkey, their }) && (threat || !isMain)) arrive(g, m.to, path, vkey);
         }
         cur = m.to;
       });
@@ -208,8 +307,9 @@ export function buildGhosts(args: {
         const exPath = pathBefore(f, m);
         const path = exPath ? [...exPath, m.san] : undefined;
         const threat = threatAt(exPath);
+        const their = theirOf(threat, exPath);
         exceptions.push(() => {
-          if (from === p.square && home ? addSpot(g, m.to, m.san, false, lab, note) : addArrow(g, from, m.to, m.san, threat, threat || !lab ? lab : naOf(lab), note)) arrive(g, m.to, path);
+          if (from === p.square && home ? addSpot(g, m.to, m.san, false, { label: lab, note, their }) : addArrow(g, from, m.to, m.san, threat, { label: threat || !lab ? lab : naOf(lab), note, their })) arrive(g, m.to, path, undefined);
         });
       }
     }
@@ -230,27 +330,52 @@ export function buildGhosts(args: {
     if (!g || !origin) continue;
     const fam = famOf(r.path);
     const threat = threatAt(r.path);
+    const vkey = keyForPath(r.path);
+    const their = theirOf(threat, r.path);
     // Not a direct threat: the variation it belongs to ("na !Bd3"), else the move.
     const label = threat ? withFamily(r.label, fam) : fam ? naOf(fam) : r.label;
-    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, label, r.note) : addArrow(g, r.from, r.to, r.san, threat, threat || !label ? label : naOf(label), r.note)) arrive(g, r.to, [...r.path, r.san]);
+    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, { label, note: r.note, vkey, their }) : addArrow(g, r.from, r.to, r.san, threat, { label: threat || !label ? label : naOf(label), note: r.note, vkey, their })) arrive(g, r.to, [...r.path, r.san], vkey);
   }
   for (const run of exceptions) run();
   for (const l of args.follow ?? []) {
+    if (l.vkey && !vars.has(l.vkey)) continue;
     const origin = originAfter(start, l.path, l.from, yourColor);
     const g = origin ? pieceAt(origin) : null;
-    if (g) addArrow(g, l.from, l.to, l.san, !!l.provoked, l.label, l.note);
+    if (g) addArrow(g, l.from, l.to, l.san, !!l.provoked, { label: l.label, note: l.note, vkey: l.vkey, their: theirOf(!!l.provoked, l.path) });
   }
   for (const l of later) {
     const origin = originAfter(start, l.path, l.from, yourColor);
     const g = origin ? pieceAt(origin) : null;
-    if (g) addArrow(g, l.from, l.to, l.san, false, undefined, l.note);
+    if (!g || !origin) continue;
+    // A piece that leaves its square only later in the main line (Rae8):
+    // a duplicate there, and its own square empties (Jonas, 2026-12-21).
+    if (l.from === origin && isHome(origin, g.piece)) addSpot(g, l.to, l.san, true, { note: l.note });
+    else addArrow(g, l.from, l.to, l.san, false, { note: l.note });
   }
 
+  // The other variations in use, most played first, with their colour index;
+  // the duplicates and arrows of variations beyond the colours go.
+  const used = new Set(keyOf.values());
+  const order = [...vars.entries()].filter(([k]) => used.has(k)).sort((a, b) => b[1].share - a[1].share).slice(0, MAX_VARIATIONS);
+  const index = new Map(order.map(([k], i) => [k, i]));
+  const keep = <T extends GhostSpot | GhostArrow>(x: T): boolean => {
+    const k = keyOf.get(x);
+    if (k === undefined) return true;
+    const i = index.get(k);
+    if (i === undefined) return false;
+    x.v = i;
+    return true;
+  };
+  for (const g of out.values()) {
+    g.spots = g.spots.filter(keep);
+    g.arrows = g.arrows.filter(keep);
+  }
   const pieces = [...out.values()].filter((g) => g.spots.length > 0 || g.arrows.length > 0);
   if (pieces.length === 0) return null;
   return {
     fen: toFen(start.pieces, start.turn, start.castling, start.enPassant),
     main: { title: mainFam.title, share: mainFam.share },
+    variations: order.map(([, v]) => v),
     pieces
   };
 }

@@ -2,21 +2,25 @@
 // data: types.ts BoardGhosts, made by src/ghostSummary.ts). The opening's
 // start position with, for every piece still on its square of the standard
 // start, a green duplicate where it goes in the most played variation (the
-// piece itself is then gone from its square) and red ones where it goes
-// instead, with the opponent's move under them. A tap on a piece (or one of
-// its duplicates) shows its arrows (orange: later whatever comes; red: after
-// the opponent's move on it), dims the other pieces and lists every square
-// under the board. Never scored.
+// piece itself is then gone from its square) and one where it goes in each
+// other variation, in that variation's colour (Jonas, 2026-12-21: orange,
+// blue, red, purple, pink), with the variation's opponent's move as a dashed
+// arrow in the same colour and no text on the board. A tap on a piece (or one
+// of its duplicates) shows its arrows in the colour of their variation, with
+// the opponent's threat it answers dashed (numbered when there are several),
+// dims the other pieces and lists every square under the board. Older
+// Summaries (no `variations`): red duplicates with the move under them, red
+// arrows after the opponent's move, orange later ones. Never scored.
 
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle as SvgCircle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { Text } from './AppText';
 import { allSquares, flipIndex, fromFen, squareIndex, squareFromIndex } from '../chess';
-import { arrowColors, boardStyles, colors, radius, touchTarget } from '../theme';
+import { arrowColors, boardStyles, colors, ghostColors, radius, touchTarget } from '../theme';
 import { BoardCoords, PieceGlyph } from './ChessBoard';
 import { PieceArt } from './pieceArt';
-import type { BoardGhosts, GhostPiece, PieceCode } from '../types';
+import type { BoardGhosts, GhostArrow, GhostPiece, GhostSpot, GhostSquares, PieceCode } from '../types';
 
 const GREEN = arrowColors.darkGreen;
 const RED = colors.danger;
@@ -44,16 +48,21 @@ export function GhostSummaryView({
   const start = useMemo(() => fromFen(ghosts.fen), [ghosts.fen]);
   const cell = boardSize / 8;
   const selected = ghosts.pieces.find((p) => p.square === sel) ?? null;
+  // One colour per variation (newer Summaries), else red and orange.
+  const vars = ghosts.variations;
+  const vColor = (v?: number) => (v === undefined ? ghostColors.main : ghostColors.variations[v] ?? RED);
+  const spotColor = (s: GhostSpot) => (vars ? vColor(s.v) : s.main ? GREEN : RED);
+  const arrowColor = (a: GhostArrow) => (vars ? vColor(a.v) : a.provoked ? RED : ORANGE);
 
   // A piece that goes elsewhere in the most played variation leaves its square.
   const gone = useMemo(() => new Set(ghosts.pieces.filter((p) => p.spots.some((s) => s.main)).map((p) => p.square)), [ghosts]);
   // The duplicates per square (two on one square stand side by side).
   const bySquare = useMemo(() => {
-    const m = new Map<string, { owner: GhostPiece; piece: PieceCode; main: boolean; label?: string }[]>();
+    const m = new Map<string, { owner: GhostPiece; piece: PieceCode; spot: GhostSpot }[]>();
     for (const p of ghosts.pieces)
       for (const s of p.spots) {
         const list = m.get(s.to) ?? [];
-        list.push({ owner: p, piece: p.piece, main: s.main, label: s.label });
+        list.push({ owner: p, piece: p.piece, spot: s });
         m.set(s.to, list);
       }
     return m;
@@ -107,10 +116,10 @@ export function GhostSummaryView({
     );
   };
 
-  // The arrows of the chosen piece.
-  const arrowEls = (selected?.arrows ?? []).map((a, i) => {
-    const f = xy(a.from);
-    const t = xy(a.to);
+  // An arrow between two squares (dashed: the opponent's move).
+  const arrow = (from: string, to: string, color: string, key: string, dashed = false) => {
+    const f = xy(from);
+    const t = xy(to);
     const sx = f.x + cell / 2;
     const sy = f.y + cell / 2;
     const ex = t.x + cell / 2;
@@ -120,23 +129,89 @@ export function GhostSummaryView({
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len;
     const uy = dy / len;
-    const head = cell * 0.42;
+    const head = cell * (dashed ? 0.34 : 0.42);
     const hx = ex - ux * head;
     const hy = ey - uy * head;
-    const px = -uy * cell * 0.24;
-    const py = ux * cell * 0.24;
-    const color = a.provoked ? RED : ORANGE;
+    const px = -uy * cell * (dashed ? 0.19 : 0.24);
+    const py = ux * cell * (dashed ? 0.19 : 0.24);
     return (
-      <G key={`a${i}`}>
-        <Line x1={sx + ux * cell * 0.25} y1={sy + uy * cell * 0.25} x2={hx} y2={hy} stroke={color} strokeWidth={cell * 0.15} strokeLinecap="round" opacity={0.92} />
-        <Polygon points={`${ex},${ey} ${hx + px},${hy + py} ${hx - px},${hy - py}`} fill={color} />
+      <G key={key}>
+        <Line
+          x1={sx + ux * cell * 0.25}
+          y1={sy + uy * cell * 0.25}
+          x2={hx}
+          y2={hy}
+          stroke={color}
+          strokeWidth={cell * (dashed ? 0.08 : 0.15)}
+          strokeLinecap={dashed ? 'butt' : 'round'}
+          strokeDasharray={dashed ? `${cell * 0.16} ${cell * 0.11}` : undefined}
+          opacity={0.92}
+        />
+        <Polygon points={`${ex},${ey} ${hx + px},${hy + py} ${hx - px},${hy - py}`} fill={color} opacity={dashed ? 0.92 : 1} />
       </G>
     );
-  });
+  };
+  // The arrows of the chosen piece.
+  const arrowEls = (selected?.arrows ?? []).map((a, i) => arrow(a.from, a.to, arrowColor(a), `a${i}`));
+  // The opponent's moves (dashed): with nothing chosen, the move of every
+  // other variation; with a piece chosen, the moves of its variations and
+  // the threats its moves answer.
+  const dashed: { m: GhostSquares; color: string }[] = [];
+  const addDashed = (m: GhostSquares | undefined, color: string) => {
+    if (m && !dashed.some((d) => d.m.from === m.from && d.m.to === m.to && d.color === color)) dashed.push({ m, color });
+  };
+  // Answers to a threat, numbered when there are several (1: their move and your answer).
+  const pairs: { item: GhostSpot | GhostArrow; their: GhostSquares; color: string }[] = [];
+  if (vars) {
+    if (!selected) vars.forEach((x, i) => addDashed(x.move, vColor(i)));
+    else {
+      for (const s of selected.spots) {
+        if (s.their) pairs.push({ item: s, their: s.their, color: spotColor(s) });
+        else if (s.v !== undefined) addDashed(vars[s.v]?.move, vColor(s.v));
+      }
+      for (const a of selected.arrows) {
+        if (a.their) pairs.push({ item: a, their: a.their, color: arrowColor(a) });
+        else if (a.v !== undefined && !selected.spots.some((s) => s.v === a.v)) addDashed(vars[a.v]?.move, vColor(a.v));
+      }
+      for (const p of pairs) addDashed(p.their, p.color);
+    }
+  }
+  const dashedEls = dashed.map((d, i) => arrow(d.m.from, d.m.to, d.color, `d${i}`, true));
+  const numR = Math.max(7, cell * 0.14);
+  const numBadge = (cx: number, cy: number, n: number, color: string, key: string) => (
+    <G key={key}>
+      <SvgCircle cx={cx} cy={cy} r={numR} fill={color} stroke="#ffffff" strokeWidth={1.5} />
+      <SvgText x={cx} y={cy + numR * 0.42} fontSize={numR * 1.25} fontWeight="700" fill="#ffffff" textAnchor="middle">
+        {n}
+      </SvgText>
+    </G>
+  );
+  const mid = (m: GhostSquares) => {
+    const f = xy(m.from);
+    const t = xy(m.to);
+    return { x: (f.x + t.x) / 2 + cell / 2, y: (f.y + t.y) / 2 + cell / 2 };
+  };
+  // One number per opponent's move (two answers to !Nb3 share it).
+  const groups: { their: GhostSquares; color: string }[] = [];
+  for (const p of pairs) if (!groups.some((g) => g.their.from === p.their.from && g.their.to === p.their.to && g.color === p.color)) groups.push({ their: p.their, color: p.color });
+  const groupOf = (p: (typeof pairs)[number]) => groups.findIndex((g) => g.their.from === p.their.from && g.their.to === p.their.to && g.color === p.color);
+  const pairEls =
+    groups.length < 2
+      ? []
+      : [
+          ...groups.map((g, i) => {
+            const a = mid(g.their);
+            return numBadge(a.x, a.y, i + 1, g.color, `pt${i}`);
+          }),
+          ...pairs.map((p, i) => {
+            const own = 'from' in p.item ? mid(p.item) : { x: xy(p.item.to).x + numR + 2, y: xy(p.item.to).y + numR + 2 };
+            return numBadge(own.x, own.y, groupOf(p) + 1, p.color, `po${i}`);
+          })
+        ];
   // Labels that would cover each other move up or down until they are free
   // (two short arrows from one square, Bc5: Bb6 and Bd6).
   const placed: { x: number; y: number; w: number; h: number }[] = [];
-  const arrowLabels = (selected?.arrows ?? []).flatMap((a, i) => {
+  const arrowLabels = (vars ? [] : selected?.arrows ?? []).flatMap((a, i) => {
     const text = a.label ?? (a.provoked ? '' : 'later');
     if (!text) return [];
     const f = xy(a.from);
@@ -160,14 +235,28 @@ export function GhostSummaryView({
   // come with a tap): the piece itself (or, once it left its square, its green
   // duplicate) and each duplicate with an arrow of its own.
   const badges = ghosts.pieces.flatMap((p) => {
-    const at = new Map<string, boolean>(); // square → a red arrow leaves it
+    const at = new Map<string, string>(); // square → the colour of its first arrow
     for (const a of p.arrows) {
       const from = a.from === p.square && gone.has(p.square) ? p.spots.find((s) => s.main)?.to : a.from;
       if (!from || (from !== p.square && !p.spots.some((s) => s.to === from))) continue;
-      at.set(from, (at.get(from) ?? false) || a.provoked);
+      // (Older Summaries: red when any arrow from there is red.)
+      const prev = at.get(from);
+      at.set(from, vars ? (prev ?? arrowColor(a)) : prev === RED || a.provoked ? RED : ORANGE);
     }
-    return [...at.entries()].map(([sq, red]) => ({ p, sq, red }));
+    return [...at.entries()].map(([sq, color]) => ({ p, sq, color }));
   });
+
+  // The list's tag: the threat it answers ("!h3"), else its variation; older
+  // Summaries: the label (red) or "later".
+  const tagOf = (x: GhostSpot | GhostArrow, threat: boolean, main: boolean): string => {
+    if (!vars) return main ? ghosts.main.title : x.label ?? ('provoked' in x && !x.provoked ? 'later' : '');
+    if (threat && x.label) return x.label;
+    return x.v === undefined ? ghosts.main.title : vars[x.v]?.title ?? '';
+  };
+  const numOf = (x: GhostSpot | GhostArrow) => {
+    const p = groups.length >= 2 ? pairs.find((q) => q.item === x) : undefined;
+    return p ? groupOf(p) + 1 : undefined;
+  };
 
   return (
     <View style={styles.wrap}>
@@ -200,7 +289,7 @@ export function GhostSummaryView({
               const s = half ? cell * 0.5 : cell * 0.8;
               const cx = half ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2;
               const cy = half ? y + cell * 0.36 : y + cell / 2;
-              const color = g.main ? GREEN : RED;
+              const color = spotColor(g.spot);
               const op = dimOf(g.owner);
               return (
                 <G key={`${sq}-${j}`} opacity={op}>
@@ -212,18 +301,20 @@ export function GhostSummaryView({
               );
             });
           })}
-          {/* The labels of the red duplicates, under them. */}
+          {/* The labels of the red duplicates, under them (older Summaries). */}
           {[...bySquare.entries()].flatMap(([sq, list]) => {
             const { x, y } = xy(sq);
             return list.flatMap((g, j) =>
-              !g.main && g.label ? [chip(list.length > 1 ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2, y + cell - labelFs * 0.55 - 1, g.label, RED, `l${sq}${j}`, dimOf(g.owner))] : []
+              !vars && !g.spot.main && g.spot.label ? [chip(list.length > 1 ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2, y + cell - labelFs * 0.55 - 1, g.spot.label, RED, `l${sq}${j}`, dimOf(g.owner))] : []
             );
           })}
+          {dashedEls}
           {arrowEls}
           {arrowLabels}
+          {pairEls}
           {/* A small badge on each piece that has arrows. */}
           {!selected &&
-            badges.map(({ p, sq, red }) => {
+            badges.map(({ p, sq, color }) => {
               const pos = xy(sq);
               // Two duplicates side by side: the badge at the corner of its half.
               const pair = bySquare.get(sq);
@@ -231,7 +322,6 @@ export function GhostSummaryView({
               const x = half === 0 ? pos.x - cell / 2 : pos.x;
               const y = pos.y;
               const r = Math.max(7, cell * (half >= 0 ? 0.12 : 0.15));
-              const color = red ? RED : ORANGE;
               return (
                 <G key={`b${p.square}-${sq}`}>
                   <SvgCircle cx={x + cell - r - 2} cy={y + r + 2} r={r} fill={colors.cream} stroke={color} strokeWidth={2} />
@@ -243,20 +333,31 @@ export function GhostSummaryView({
         <Pressable onPress={onTap} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Tap a piece for its arrows" />
       </View>
 
-      <View style={styles.legend}>
-        <Legend color={GREEN} text={`${ghosts.main.title} (${pct(ghosts.main.share)})`} />
-        <Legend color={RED} text="other variation" />
-        <Legend color={ORANGE} line text="later" />
-        <Legend color={RED} line text="after their move" />
-      </View>
+      {vars ? (
+        <View style={styles.legend}>
+          <Legend color={ghostColors.main} text={`${ghosts.main.title} (${pct(ghosts.main.share)})`} />
+          {vars.map((x, i) => (
+            <Legend key={i} color={vColor(i)} text={`${x.title} (${pct(x.share)})`} />
+          ))}
+          <Legend color={colors.textSecondary} dashed text="their move" />
+          <Legend color={colors.textSecondary} line text="your move" />
+        </View>
+      ) : (
+        <View style={styles.legend}>
+          <Legend color={GREEN} text={`${ghosts.main.title} (${pct(ghosts.main.share)})`} />
+          <Legend color={RED} text="other variation" />
+          <Legend color={ORANGE} line text="later" />
+          <Legend color={RED} line text="after their move" />
+        </View>
+      )}
 
       {selected ? (
         <View style={styles.list}>
           {selected.spots.map((s, i) => (
-            <Row key={`s${i}`} san={s.san} tag={s.main ? ghosts.main.title : s.label ?? ''} color={s.main ? GREEN : RED} note={s.note} />
+            <Row key={`s${i}`} san={s.san} tag={tagOf(s, !!s.their, s.main)} color={spotColor(s)} note={s.note} num={numOf(s)} />
           ))}
           {selected.arrows.map((a, i) => (
-            <Row key={`a${i}`} san={a.san} tag={a.label ?? (a.provoked ? '' : 'later')} color={a.provoked ? RED : ORANGE} note={a.note} />
+            <Row key={`a${i}`} san={a.san} tag={tagOf(a, a.provoked, false)} color={arrowColor(a)} note={a.note} num={numOf(a)} />
           ))}
           <Pressable onPress={() => setSel(null)} style={styles.allBtn} accessibilityRole="button">
             <Text style={styles.allText}>Show all pieces</Text>
@@ -270,18 +371,31 @@ export function GhostSummaryView({
   );
 }
 
-function Legend({ color, text, line }: { color: string; text: string; line?: boolean }) {
+function Legend({ color, text, line, dashed }: { color: string; text: string; line?: boolean; dashed?: boolean }) {
   return (
     <View style={styles.legItem}>
-      <View style={line ? [styles.legLine, { backgroundColor: color }] : [styles.legDot, { backgroundColor: color }]} />
+      {dashed ? (
+        <View style={styles.legDash}>
+          {[0, 1, 2].map((k) => (
+            <View key={k} style={[styles.legDashBit, { backgroundColor: color }]} />
+          ))}
+        </View>
+      ) : (
+        <View style={line ? [styles.legLine, { backgroundColor: color }] : [styles.legDot, { backgroundColor: color }]} />
+      )}
       <Text style={styles.legText}>{text}</Text>
     </View>
   );
 }
 
-function Row({ san, tag, color, note }: { san: string; tag: string; color: string; note?: string }) {
+function Row({ san, tag, color, note, num }: { san: string; tag: string; color: string; note?: string; num?: number }) {
   return (
     <View style={styles.row}>
+      {num !== undefined ? (
+        <View style={[styles.num, { backgroundColor: color }]}>
+          <Text style={styles.numText}>{num}</Text>
+        </View>
+      ) : null}
       <Text style={styles.san}>{san}</Text>
       {tag ? (
         <View style={[styles.tag, { backgroundColor: color }]}>
@@ -303,6 +417,10 @@ const styles = StyleSheet.create({
   legItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legDot: { width: 11, height: 11, borderRadius: 6 },
   legLine: { width: 16, height: 3, borderRadius: 2 },
+  legDash: { width: 16, flexDirection: 'row', justifyContent: 'space-between' },
+  legDashBit: { width: 4, height: 2 },
+  num: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  numText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
   legText: { color: colors.textSecondary, fontSize: 12 },
   tip: { color: colors.textTertiary, fontSize: 13 },
   list: { alignSelf: 'stretch', gap: 2, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surface },

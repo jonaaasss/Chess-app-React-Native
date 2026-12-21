@@ -225,16 +225,31 @@ export interface ReactionBoard {
 
 // Where your pieces go, on the opening's start position (`fen`). A piece
 // that is still on its square of the standard start position gets duplicates
-// (`spots`): green where it goes in the most played variation (`main`; the
-// piece itself is then no longer drawn on its square), red where it goes
-// instead in another variation or after an opponent's move (`label`: "!Nc3",
-// "!e5 na !Bd3"). `arrows`: where it goes after that (or, for a piece that
-// already left its square, from where it stands): `provoked` = after an
-// opponent's move (red, with `label`), else later whatever comes (orange).
+// (`spots`): where it goes in the most played variation (`main`; the piece
+// itself is then no longer drawn on its square) and where it goes instead in
+// another variation. `arrows`: where it goes after that (or, for a piece that
+// already left its square, from where it stands); `provoked` = right after an
+// opponent's direct threat (`their`: that move's squares).
+// Colours (Jonas, 2026-12-21): green = the most played variation; every other
+// variation (`variations`, most played first) has its own colour (orange,
+// blue, red, purple, pink: theme.ts ghostColors) for its opponent's move
+// (`move`, dashed) and your pieces in it (`v` = its index; none = green).
+// Without `variations` (older Summaries): red duplicates with `label` ("!Nc3",
+// "!e5 na !Bd3"), red arrows after the opponent's move, orange later ones.
 export interface BoardGhosts {
   fen: string;
   main: { title: string; share: number }; // the most played variation (share 0–1)
+  variations?: GhostVariation[];
   pieces: GhostPiece[];
+}
+export interface GhostVariation {
+  title: string; // "5.Nc3", "6...Bb4"
+  share: number; // of the games at the opening's start (0–1)
+  move?: GhostSquares; // the opponent's move that makes it
+}
+export interface GhostSquares {
+  from: string;
+  to: string;
 }
 export interface GhostPiece {
   square: string; // on `fen`
@@ -248,6 +263,8 @@ export interface GhostSpot {
   main: boolean;
   label?: string;
   note?: string; // for the list under the board ("5.Nc3, 30% of the games")
+  v?: number; // the variation (index in `variations`); none = the most played one
+  their?: GhostSquares; // the opponent's threat it answers
 }
 export interface GhostArrow {
   from: string;
@@ -256,6 +273,8 @@ export interface GhostArrow {
   provoked: boolean;
   label?: string;
   note?: string;
+  v?: number;
+  their?: GhostSquares;
 }
 
 // The Summary sheet as stored on the board. Moves are SAN; every path starts

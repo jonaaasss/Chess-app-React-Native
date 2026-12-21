@@ -51,7 +51,7 @@ export function toImportJson(o: GenOpening): string {
           ...(b.rule ? { rule: b.rule } : {}),
           ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}),
           ...(b.sheet ? { sheet: exportSheet(b.sheet) } : {}),
-          ...(b.ghosts ? { ghosts: { main: b.ghosts.main, pieces: b.ghosts.pieces.map(({ square, spots, arrows }) => ({ square, spots, arrows })) } } : {})
+          ...(b.ghosts ? { ghosts: { main: b.ghosts.main, ...(b.ghosts.variations ? { variations: b.ghosts.variations } : {}), pieces: b.ghosts.pieces.map(({ square, spots, arrows }) => ({ square, spots, arrows })) } } : {})
         }))
       }))
     },
