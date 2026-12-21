@@ -141,8 +141,18 @@ export function GhostSummaryView({
     return [chip((f.x + t.x) / 2 + cell / 2, (f.y + t.y) / 2 + cell / 2, text, a.provoked ? RED : ORANGE, `al${i}`)];
   });
 
-  // Pieces with arrows get a small badge (the arrows come with a tap).
-  const badgeSquare = (p: GhostPiece) => (gone.has(p.square) ? p.spots.find((s) => s.main)?.to : p.square);
+  // A badge on every piece or duplicate that arrows leave from (the arrows
+  // come with a tap): the piece itself (or, once it left its square, its green
+  // duplicate) and each duplicate with an arrow of its own.
+  const badges = ghosts.pieces.flatMap((p) => {
+    const at = new Map<string, boolean>(); // square → a red arrow leaves it
+    for (const a of p.arrows) {
+      const from = a.from === p.square && gone.has(p.square) ? p.spots.find((s) => s.main)?.to : a.from;
+      if (!from || (from !== p.square && !p.spots.some((s) => s.to === from))) continue;
+      at.set(from, (at.get(from) ?? false) || a.provoked);
+    }
+    return [...at.entries()].map(([sq, red]) => ({ p, sq, red }));
+  });
 
   return (
     <View style={styles.wrap}>
@@ -198,18 +208,21 @@ export function GhostSummaryView({
           {arrowLabels}
           {/* A small badge on each piece that has arrows. */}
           {!selected &&
-            ghosts.pieces.flatMap((p) => {
-              const sq = p.arrows.length > 0 ? badgeSquare(p) : undefined;
-              if (!sq) return [];
-              const { x, y } = xy(sq);
-              const r = Math.max(7, cell * 0.15);
-              const color = p.arrows.some((a) => a.provoked) ? RED : ORANGE;
-              return [
-                <G key={`b${p.square}`}>
+            badges.map(({ p, sq, red }) => {
+              const pos = xy(sq);
+              // Two duplicates side by side: the badge at the corner of its half.
+              const pair = bySquare.get(sq);
+              const half = pair && pair.length > 1 && !(sq === p.square && !gone.has(p.square)) ? pair.findIndex((d) => d.owner === p) : -1;
+              const x = half === 0 ? pos.x - cell / 2 : pos.x;
+              const y = pos.y;
+              const r = Math.max(7, cell * (half >= 0 ? 0.12 : 0.15));
+              const color = red ? RED : ORANGE;
+              return (
+                <G key={`b${p.square}-${sq}`}>
                   <SvgCircle cx={x + cell - r - 2} cy={y + r + 2} r={r} fill={colors.cream} stroke={color} strokeWidth={2} />
                   <Path d={`M${x + cell - 2 - r * 1.55} ${y + 2 + r * 1.55} L${x + cell - 2 - r * 0.45} ${y + 2 + r * 0.45} M${x + cell - 2 - r * 1.15} ${y + 2 + r * 0.45} H${x + cell - 2 - r * 0.45} V${y + 2 + r * 1.15}`} stroke={color} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </G>
-              ];
+              );
             })}
         </Svg>
         <Pressable onPress={onTap} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Tap a piece for its arrows" />
