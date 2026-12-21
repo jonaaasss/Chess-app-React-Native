@@ -84,7 +84,9 @@ export function GhostSummaryView({
     // Two duplicates on one square: the half you tapped.
     const pair = bySquare.get(sq);
     const half = pair && pair.length > 1 ? pair[fx - col < 0.5 ? 0 : 1].owner : null;
-    const hit = half ?? (selected && owns(selected) ? selected : null) ?? ghosts.pieces.find((p) => p.square === sq && !gone.has(p.square)) ?? ghosts.pieces.find((p) => p.spots.some((s) => s.to === sq)) ?? ghosts.pieces.find(owns) ?? null;
+    // A piece or duplicate on the square first, then the end of one of the
+    // chosen piece's arrows, then any arrow.
+    const hit = half ?? ghosts.pieces.find((p) => p.square === sq && !gone.has(p.square)) ?? ghosts.pieces.find((p) => p.spots.some((s) => s.to === sq)) ?? (selected && owns(selected) ? selected : null) ?? ghosts.pieces.find(owns) ?? null;
     setSel(hit && hit.square !== sel ? hit.square : null);
   };
 

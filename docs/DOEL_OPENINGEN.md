@@ -215,6 +215,10 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### What a red piece does next (2026-12-21, run `n6`)
+
+Mean of all generated openings 0.961 (`n4`: 0.961), every criterion as before. Jonas: "Bb5 and then !a6: from the Summary I don't know what to do." From each red duplicate or red arrow the generator now follows the explorer: an opponent's move (≥ 10% of the games) that attacks that piece, and the most played answer that moves it, as a red arrow with that move; the piece's own next move as an orange one. Scotch 4...Nf6: Qb4+, then !c3: Qb6; Ng4, then !h3: Nxe5; Bc5, then !Nb3: Bb6. Also fixed: a rule's path now includes the opponent's move (the rule boards show the position before it), notes are cut at 40 characters (`n5`: "Later: 73% of the players play Nb6 here" was 41), and in Study a tap on a piece selects that piece, not the chosen piece whose arrow ends there.
+
 ### Where your pieces go, option B (2026-12-20, run `n4`)
 
 | Pipeline | a | b | c | d | e | f | g | h | Total |

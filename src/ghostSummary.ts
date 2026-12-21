@@ -32,6 +32,17 @@ export interface GhostMoveIn {
   san: string;
   label?: string;
   note?: string;
+  provoked?: boolean; // a follow-up: red (after the opponent's move in `label`) or orange
+}
+
+// Where a red duplicate or red arrow puts a piece: `origin` its square on the
+// opening's start, `square` where it stands after `path` (SAN from the start,
+// your move included). openingBuilder.ts looks there for the opponent's move
+// that attacks it and where the piece goes then.
+export interface GhostArrival {
+  origin: string;
+  square: string;
+  path: string[];
 }
 
 const HOME_PIECE: Record<string, string> = { a: 'R', b: 'N', c: 'B', d: 'Q', e: 'K', f: 'B', g: 'N', h: 'R' };
@@ -105,8 +116,13 @@ export function buildGhosts(args: {
   others: number[]; // the other families shown (at least 10% of the games)
   rules: GhostMoveIn[];
   later: GhostMoveIn[];
+  follow?: GhostMoveIn[]; // what a red piece does next (after the rules and exceptions)
+  arrivals?: GhostArrival[]; // filled: where the red duplicates and arrows put a piece
 }): BoardGhosts | null {
   const { start, yourColor, sheet, mainIdx, others, rules, later } = args;
+  const arrive = (g: GhostPiece, square: string, path: string[] | undefined) => {
+    if (path && args.arrivals && !args.arrivals.some((a) => a.origin === g.square && a.square === square)) args.arrivals.push({ origin: g.square, square, path });
+  };
   const mainFam = sheet.families[mainIdx];
   if (!mainFam) return null;
   const out = new Map<string, GhostPiece>();
@@ -117,9 +133,9 @@ export function buildGhosts(args: {
     out.set(sq, g);
     return g;
   };
-  const addSpot = (g: GhostPiece, to: string, san: string, main: boolean, label?: string, note?: string) => {
-    if (g.spots.length >= MAX_GHOSTS || g.spots.some((s) => s.to === to)) return;
-    g.spots.push({ to, san, main, ...(label ? { label } : {}), ...(note ? { note } : {}) });
+  const addSpot = (g: GhostPiece, to: string, san: string, main: boolean, label?: string, note?: string): boolean => {
+    if (g.spots.length >= MAX_GHOSTS || g.spots.some((s) => s.to === to)) return false;
+    g.spots.push({ to, san, main, ...(label ? { label: fit(label) } : {}), ...(note ? { note: fit(note) } : {}) });
     // Castling: the rook gets a duplicate as well.
     if (g.piece[1] === 'K' && /^O-O/.test(san)) {
       const rank = g.square[1];
@@ -127,14 +143,21 @@ export function buildGhosts(args: {
       const rook = pieceAt(`${long ? 'a' : 'h'}${rank}`);
       if (rook && rook.piece[1] === 'R' && isHome(rook.square, rook.piece)) addSpot(rook, `${long ? 'd' : 'f'}${rank}`, san, main, label, note);
     }
+    return true;
   };
-  const addArrow = (g: GhostPiece, from: string, to: string, san: string, provoked: boolean, label?: string, note?: string) => {
-    if (g.arrows.length >= MAX_GHOSTS || from === to || g.arrows.some((a) => a.from === from && a.to === to)) return;
+  const addArrow = (g: GhostPiece, from: string, to: string, san: string, provoked: boolean, label?: string, note?: string): boolean => {
+    if (g.arrows.length >= MAX_GHOSTS || from === to || g.arrows.some((a) => a.from === from && a.to === to)) return false;
     // Not where the piece goes first anyway (a rule that repeats a duplicate).
-    if (from === g.square && g.spots.some((s) => s.to === to)) return;
-    g.arrows.push({ from, to, san, provoked, ...(label ? { label } : {}), ...(note ? { note } : {}) });
+    if (from === g.square && g.spots.some((s) => s.to === to)) return false;
+    g.arrows.push({ from, to, san, provoked, ...(label ? { label: fit(label) } : {}), ...(note ? { note: fit(note) } : {}) });
+    return true;
   };
+  // The position before a family's move (a step or an exception).
+  const pathBefore = (f: BoardSheet['families'][number], m: { san: string; step: number; exception?: boolean }): string[] | undefined =>
+    m.exception ? f.exceptions.find((e) => e.at === m.step && bare(e.answer) === bare(m.san))?.path : f.steps.find((st) => st.n === m.step && bare(st.answer) === bare(m.san))?.path;
   const pct = (x: number) => `${Math.round(x * 100)}%`;
+  // The import allows 40 characters.
+  const fit = (t?: string) => (t && t.length > 40 ? `${t.slice(0, 39)}…` : t);
 
   const exceptions: (() => void)[] = [];
   // The families' own moves: the most played first, then the others.
@@ -151,12 +174,14 @@ export function buildGhosts(args: {
       let cur = p.square;
       chain.forEach((m, k) => {
         const lab = condLabel(m.cond);
+        const before = pathBefore(f, m);
+        const path = before ? [...before, m.san] : undefined;
         if (k === 0 && home) {
           if (isMain) addSpot(g, m.to, m.san, true, undefined, `Step ${m.step}${lab ? `, after ${lab}` : ''}`);
-          else if (!g.spots.some((s) => s.to === m.to)) addSpot(g, m.to, m.san, false, withFamily(lab, fam), `${f.title}, ${pct(f.share)} of the games`);
+          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, withFamily(lab, fam), `${f.title}, ${pct(f.share)} of the games`)) arrive(g, m.to, path);
         } else {
           const provoked = !!lab;
-          addArrow(g, cur, m.to, m.san, provoked, provoked ? withFamily(lab, fam) : fam, isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`);
+          if (addArrow(g, cur, m.to, m.san, provoked, provoked ? withFamily(lab, fam) : fam, isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`) && (provoked || !isMain)) arrive(g, m.to, path);
         }
         cur = m.to;
       });
@@ -168,9 +193,10 @@ export function buildGhosts(args: {
         const from = before ? before.to : p.square;
         const lab = condLabel(m.cond);
         const note = `Instead of step ${m.step} in ${f.title}`;
+        const exPath = pathBefore(f, m);
+        const path = exPath ? [...exPath, m.san] : undefined;
         exceptions.push(() => {
-          if (from === p.square && home) addSpot(g, m.to, m.san, false, lab, note);
-          else addArrow(g, from, m.to, m.san, true, lab, note);
+          if (from === p.square && home ? addSpot(g, m.to, m.san, false, lab, note) : addArrow(g, from, m.to, m.san, true, lab, note)) arrive(g, m.to, path);
         });
       }
     }
@@ -190,10 +216,14 @@ export function buildGhosts(args: {
     const g = origin ? pieceAt(origin) : null;
     if (!g || !origin) continue;
     const label = withFamily(r.label, famOf(r.path));
-    if (r.from === origin && isHome(origin, g.piece)) addSpot(g, r.to, r.san, false, label, r.note);
-    else addArrow(g, r.from, r.to, r.san, true, label, r.note);
+    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, label, r.note) : addArrow(g, r.from, r.to, r.san, true, label, r.note)) arrive(g, r.to, [...r.path, r.san]);
   }
   for (const run of exceptions) run();
+  for (const l of args.follow ?? []) {
+    const origin = originAfter(start, l.path, l.from, yourColor);
+    const g = origin ? pieceAt(origin) : null;
+    if (g) addArrow(g, l.from, l.to, l.san, !!l.provoked, l.label, l.note);
+  }
   for (const l of later) {
     const origin = originAfter(start, l.path, l.from, yourColor);
     const g = origin ? pieceAt(origin) : null;

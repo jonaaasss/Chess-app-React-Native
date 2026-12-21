@@ -33,7 +33,7 @@
 //   order: other variations" and the "Reaction: !X" cards. No Summary of all variations.
 // Plain data only (no storage), so it can be tested on its own; the Opening
 // map screen turns it into cards.
-import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
+import { isSquareAttacked, legalMovesFrom, makeMove, pseudoMovesFrom, type GameState } from './chessEngine';
 import type { ExplorerResult } from './lichessExplorer';
 import type { LineMove } from './importOpening';
 import { groupLine, isForcing, moveLabel, type MapGroup, type MapMove, type MapNode, type MapResult, type MapSplit } from './openingMap';
@@ -43,7 +43,7 @@ import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas, threatAnswer
 import { DEFAULT_LINE_RULE_OPTIONS, DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findLineRules, findRulesOfThumb, findStockfishRules, isAboutBest, lineRuleText, stockfishRuleText } from './rulesOfThumb';
 import { engineLinesFor, type EngineLines } from './planMaker';
 import type { Arrow, ArrowColor, BoardGhosts, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
-import { buildGhosts, type GhostMoveIn } from './ghostSummary';
+import { buildGhosts, type GhostArrival, type GhostMoveIn } from './ghostSummary';
 import { annotateSheet, buildSummarySheet, toBoardSheet } from './summarySheet';
 import { toFen } from './chess';
 import { findPieceRoutes, type RouteFamily } from './pieceRoutes';
@@ -1145,8 +1145,12 @@ export async function buildOpening(args: {
       const ans = b.arrows.find((a) => b.final.pieces[a.from]?.[0] === yourColor);
       if (!ans) continue;
       const trig = b.rule.triggers?.length ? b.rule.triggers : [b.rule.trigger];
+      // A rule board shows the position before the opponent's move: the
+      // path to your answer goes through it.
+      const path = b.path.slice(rootLen).map((m) => m.san);
+      if (b.final.turn !== yourColor && moveForSan(b.final, b.rule.trigger)) path.push(b.rule.trigger);
       rules.push({
-        path: b.path.slice(rootLen).map((m) => m.san),
+        path,
         from: ans.from,
         to: ans.to,
         san: b.rule.answer,
@@ -1175,7 +1179,7 @@ export async function buildOpening(args: {
           if (share < 0.3) break;
           mine += 1;
           const piece = st.pieces[mv.from];
-          if (piece && piece[1] !== 'P') later.push({ path: [...sans], from: mv.from, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players play ${top.san} here` });
+          if (piece && piece[1] !== 'P') later.push({ path: [...sans], from: mv.from, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players` });
         }
         sans.push(top.san);
         // Your capture starts an exchange: what follows is taking back.
@@ -1188,7 +1192,88 @@ export async function buildOpening(args: {
         if (took) break;
       }
     }
-    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later });
+    // What a red piece does next (Jonas, 2026-12-21: "Bb5 and then !a6: what
+    // do I do?"): from where it arrives, along the most played moves, an
+    // opponent's move (≥ 10% of the games) that attacks it with a cheaper
+    // piece or while it is undefended, and your most played answer there when
+    // it moves that piece (red, "!a6"); its own next move whatever comes
+    // (orange). At most 10 plies and 2 moves of that piece; 12 arrivals.
+    const arrivals: GhostArrival[] = [];
+    buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, arrivals });
+    const follow = await followUps(arrivals.slice(0, 12));
+    return buildGhosts({ start: at.state, yourColor, sheet, mainIdx, others, rules, later, follow });
+  };
+  const VALUE: Record<string, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+  const followUps = async (arrivals: GhostArrival[]): Promise<GhostMoveIn[]> => {
+    const out: GhostMoveIn[] = [];
+    const opp = yourColor === 'w' ? 'b' : 'w';
+    const fenOf = (st: GameState) => toFen(st.pieces, st.turn, st.castling, st.enPassant);
+    const play = (st: GameState, san: string): GameState | null => {
+      const mv = moveForSan(st, san);
+      if (!mv) return null;
+      try {
+        return makeMove(st, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        return null;
+      }
+    };
+    for (const a of arrivals) {
+      if (cancelled?.()) break;
+      let st: GameState | null = at.state;
+      for (const san of a.path) st = st ? play(st, san) : null;
+      if (!st) continue;
+      let sq = a.square;
+      const sans = [...a.path];
+      let moved = 0;
+      for (let ply = 0; ply < 10 && moved < 2; ply++) {
+        const res = await fetcher(fenOf(st)).catch(() => null);
+        if (!res || res.games < 50 || res.moves.length === 0) break;
+        const sorted = [...res.moves].sort((x, y) => y.games - x.games);
+        if (st.turn === opp) {
+          const mine = st.pieces[sq];
+          if (!mine) break;
+          for (const m of sorted.filter((x) => x.games / res.games >= 0.1)) {
+            const mv = moveForSan(st, m.san);
+            if (!mv || mv.to === sq) continue;
+            const after = play(st, m.san);
+            if (!after || after.pieces[sq] !== mine) continue;
+            const hits = pseudoMovesFrom(after, mv.to).includes(sq);
+            const cheaper = VALUE[st.pieces[mv.from]?.[1] ?? 'K'] < VALUE[mine[1]];
+            if (!hits || !(cheaper || !isSquareAttacked(after.pieces, sq, yourColor))) continue;
+            const r2 = await fetcher(fenOf(after)).catch(() => null);
+            if (!r2 || r2.games < 30) continue;
+            const top = [...r2.moves].sort((x, y) => y.games - x.games)[0];
+            const ans = top ? moveForSan(after, top.san) : null;
+            if (!top || !ans || ans.from !== sq || top.games / r2.games < 0.3) continue;
+            // One answer per move: the first (most played line) wins.
+            if (out.some((o) => o.provoked && o.from === sq && o.label === `!${m.san}`)) continue;
+            out.push({ path: [...sans, m.san], from: sq, to: ans.to, san: top.san, provoked: true, label: `!${m.san}`, note: `After !${m.san}: ${Math.round((top.games / r2.games) * 100)}% of the players` });
+          }
+          const top = sorted[0];
+          const mv = moveForSan(st, top.san);
+          if (!mv || mv.to === sq) break; // they take it
+          sans.push(top.san);
+          st = play(st, top.san);
+        } else {
+          const top = sorted[0];
+          const share = top.games / res.games;
+          const mv = moveForSan(st, top.san);
+          if (!mv || share < 0.3) break;
+          if (mv.from === sq) {
+            out.push({ path: [...sans], from: sq, to: mv.to, san: top.san, note: `Later: ${Math.round(share * 100)}% of the players` });
+            moved += 1;
+          }
+          // The piece takes: an exchange follows.
+          const took = mv.from === sq && !!st.pieces[mv.to];
+          sans.push(top.san);
+          st = play(st, top.san);
+          if (mv.from === sq) sq = mv.to;
+          if (took) break;
+        }
+        if (!st) break;
+      }
+    }
+    return out;
   };
     if (sheet && rawMain && mainIdx >= 0) {
       // Level 2 (Jonas, 2026-12-20): one card, "In order: <variation>": your
