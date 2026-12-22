@@ -1311,7 +1311,10 @@ export async function buildOpening(args: {
     // no arrows of other pieces).
     const addStay = (path: string[], sq: string, san: string, trig: string, keep: string[]) => {
       const label = labelFor(path, trig, `=${sq}`);
-      if (label) out.push({ path, from: sq, to: sq, san, provoked: true, stay: true, label, note: `Stays: ${keep.length ? `${keep.join(', ')}, then ${san}` : san}`, ...(vkey ? { vkey } : {}) });
+      // "g5 and h5 keep it, then h4"; without such pawn moves just the answer.
+      const list = keep.length > 1 ? `${keep.slice(0, -1).join(', ')} and ${keep[keep.length - 1]}` : keep[0];
+      const note = list ? `${list} ${keep.length > 1 ? 'keep' : 'keeps'} it, then ${san}` : `Then ${san}`;
+      if (label) out.push({ path, from: sq, to: sq, san, provoked: true, stay: true, label, note, ...(vkey ? { vkey } : {}) });
     };
     // The squares a pawn on `sq` of `color` attacks.
     const pawnHits = (sq: string, color: 'w' | 'b'): string[] => {

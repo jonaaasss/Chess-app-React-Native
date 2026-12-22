@@ -103,7 +103,7 @@ export function GhostSummaryView({
 
   const labelFs = Math.max(9, cell * 0.2);
   const chip = (cx: number, cy: number, text: string, color: string, key: string, opacity = 1) => {
-    const w = Math.min(cell * 2.6, text.length * labelFs * 0.62 + 10);
+    const w = Math.min(cell * 3.4, text.length * labelFs * 0.62 + 10);
     const x = Math.max(1, Math.min(boardSize - w - 1, cx - w / 2));
     const h = labelFs + 5;
     return (
@@ -179,9 +179,29 @@ export function GhostSummaryView({
     }
   }
   // A ring on the square where the piece stays when attacked (Jonas, 2026-12-22).
+  // The piece itself in the ring, see-through, with a lock (Jonas, 2026-12-22:
+  // "it is not clear that the knight stays there").
   const stayEls = (vars ? selected?.stays ?? [] : []).map((t, i) => {
     const { x, y } = xy(t.at);
-    return <SvgCircle key={`st${i}`} cx={x + cell / 2} cy={y + cell / 2} r={cell * 0.43} fill="none" stroke={vColor(t.v)} strokeWidth={Math.max(3, cell * 0.08)} />;
+    const color = vColor(t.v);
+    const s = cell * 0.8;
+    const cx = x + cell / 2;
+    const cy = y + cell / 2;
+    const r = Math.max(8, cell * 0.17);
+    const lx = x + cell - r - 1;
+    const ly = y + r + 1;
+    return (
+      <G key={`st${i}`}>
+        <SvgCircle cx={cx} cy={cy} r={cell * 0.43} fill={color} fillOpacity={0.22} stroke={color} strokeWidth={Math.max(3, cell * 0.08)} />
+        {selected ? (
+          <G transform={`translate(${cx - s * 0.42} ${cy - s * 0.42}) scale(${(s * 0.84) / 45})`} opacity={0.8}>
+            <PieceArt code={selected.piece} />
+          </G>
+        ) : null}
+        <SvgCircle cx={lx} cy={ly} r={r} fill={colors.cream} stroke={color} strokeWidth={2} />
+        <LockPath x={lx} y={ly} size={r * 1.15} color={color} />
+      </G>
+    );
   });
   const dashedEls = dashed.map((d, i) => arrow(d.m.from, d.m.to, d.color, `d${i}`, true));
   const numR = Math.max(7, cell * 0.14);
@@ -234,13 +254,13 @@ export function GhostSummaryView({
     ...(selected?.arrows ?? []).map((a) => ({ label: a.label, provoked: a.provoked, from: a.from, to: a.to, color: arrowColor(a), item: a as unknown }))
   ];
   const arrowLabels = labelled.flatMap((a, i) => {
-    if (vars && !shared.has(a.item as GhostArrow)) return [];
-    const text = a.label ?? (a.provoked ? '' : 'later');
+    if (vars && !a.ring && !shared.has(a.item as GhostArrow)) return [];
+    const text = a.ring && a.label ? `${a.label}: stays` : a.label ?? (a.provoked ? '' : 'later');
     if (!text) return [];
     const f = xy(a.from);
     const t = a.ring ? { x: f.x, y: f.y + cell } : xy(a.to);
     const cx = (f.x + t.x) / 2 + cell / 2;
-    const w = Math.min(cell * 2.6, text.length * labelFs * 0.62 + 10);
+    const w = Math.min(cell * 3.4, text.length * labelFs * 0.62 + 10);
     const h = labelFs + 5;
     const x = Math.max(1, Math.min(boardSize - w - 1, cx - w / 2));
     const hits = (y: number) => placed.some((r) => x < r.x + r.w && r.x < x + w && y - h / 2 < r.y + r.h / 2 + 1 && r.y - r.h / 2 - 1 < y + h / 2);
@@ -366,6 +386,7 @@ export function GhostSummaryView({
           ))}
           <Legend color={colors.textSecondary} dashed text="their move" />
           <Legend color={colors.textSecondary} line text="your move" />
+          {selected?.stays?.length ? <Legend color={colors.textSecondary} lock text="stays put" /> : null}
         </View>
       ) : (
         <View style={styles.legend}>
@@ -385,7 +406,7 @@ export function GhostSummaryView({
             <Row key={`a${i}`} san={a.san} tag={tagOf(a, a.provoked, false)} color={arrowColor(a)} note={a.note} num={numOf(a)} />
           ))}
           {(vars ? selected.stays ?? [] : []).map((t, i) => (
-            <Row key={`t${i}`} san={`${selected.piece[1] === 'P' ? '' : selected.piece[1]}${t.at}`} tag={tagOf(t, true, false)} color={vColor(t.v)} note={t.note} num={numOf(t)} />
+            <Row key={`t${i}`} san={`${selected.piece[1] === 'P' ? '' : selected.piece[1]}${t.at} stays`} tag={tagOf(t, true, false)} color={vColor(t.v)} note={t.note} num={numOf(t)} />
           ))}
           <Pressable onPress={() => setSel(null)} style={styles.allBtn} accessibilityRole="button">
             <Text style={styles.allText}>Show all pieces</Text>
@@ -399,10 +420,28 @@ export function GhostSummaryView({
   );
 }
 
-function Legend({ color, text, line, dashed }: { color: string; text: string; line?: boolean; dashed?: boolean }) {
+// A small padlock centred on (x, y), `size` wide.
+function LockPath({ x, y, size, color }: { x: number; y: number; size: number; color: string }) {
+  const w = size;
+  const h = size * 0.62;
+  const top = y - size * 0.12;
+  const sh = size * 0.3;
+  return (
+    <G>
+      <Rect x={x - w / 2} y={top} width={w} height={h} rx={size * 0.12} fill={color} />
+      <Path d={`M${x - sh} ${top} V${top - sh * 0.6} A${sh} ${sh} 0 0 1 ${x + sh} ${top - sh * 0.6} V${top}`} stroke={color} strokeWidth={Math.max(1.5, size * 0.14)} fill="none" />
+    </G>
+  );
+}
+
+function Legend({ color, text, line, dashed, lock }: { color: string; text: string; line?: boolean; dashed?: boolean; lock?: boolean }) {
   return (
     <View style={styles.legItem}>
-      {dashed ? (
+      {lock ? (
+        <Svg width={14} height={14}>
+          <LockPath x={7} y={8} size={11} color={color} />
+        </Svg>
+      ) : dashed ? (
         <View style={styles.legDash}>
           {[0, 1, 2].map((k) => (
             <View key={k} style={[styles.legDashBit, { backgroundColor: color }]} />
