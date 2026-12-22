@@ -215,6 +215,10 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### A ring where a piece stays (2026-12-22, run `n10`)
+
+Jonas on the phone: "still a mess; I only need to know where the knight goes, not the rest of my moves; for green Nd5 and Nb6 are enough". A piece now shows only its own moves. When the most played answer to an attack does not move it, it gets a ring on its square in that variation's colour, with the attack dashed and one list row ("Ng4 · !h3 after !Bf4 · Stays: g5, h5, then h4"); only in the other variations, never in the most played one. Scotch 4...Nf6, the knight: green Nd5 (!Qe2), Nb6 (!Qf2, !Qe4); blue Ng4 (!e5), Nxe5 (!h3) and the ring on g4 (!h3 after !Bf4). !f4 (3% after 7...Ng4; then Bc5 88%, and after !h3 Qh4+ 60% or Nf2 39%) stays out: under the 10% bar, Jonas agreed.
+
 ### Numbers per colour, how a piece is kept (2026-12-22, run `n9`)
 
 Mean of all generated openings 0.961 (`n8`: 0.961), a and h 1.00 everywhere. Jonas on the phone: number the threats from 1 within each colour (green 1, 2 and blue 1, 2, not 1, 3 and 2, 4); "what do I do after !Bf4, which defends e5, and then !h3, when Nxe5 is not possible?"; the two answers to !Nb3 get their labels on the board; labels in English. Now: numbers per colour (only in a colour with two or more threats), two answers to one move share its number and show their labels ("!Nb3", "!Nb3 after !exd5"); when the most played answer to an attack does not move the piece, the piece's list gets your pawn moves on the way that defend it or attack an opponent's piece and that answer. Scotch 4...Nf6, the knight on g4 in 6.Bd3 (blue): after !h3 Nxe5 (69%), but after !Bf4 g5 (50%), after !Bg3 h5 (99%) and then !h3 h4 (99%, "!h3 after !Bf4"); the knight stays. The context of a second answer is the opponent's capture after the two lines part, else their first move there. Taking back the piece that took (bxc6 after !Nxc6 on Bb4) is no answer. "na" became "after" in every label.

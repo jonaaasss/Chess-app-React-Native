@@ -20,7 +20,7 @@ import { allSquares, flipIndex, fromFen, squareIndex, squareFromIndex } from '..
 import { arrowColors, boardStyles, colors, ghostColors, radius, touchTarget } from '../theme';
 import { BoardCoords, PieceGlyph } from './ChessBoard';
 import { PieceArt } from './pieceArt';
-import type { BoardGhosts, GhostArrow, GhostPiece, GhostSpot, GhostSquares, PieceCode } from '../types';
+import type { BoardGhosts, GhostArrow, GhostPiece, GhostSpot, GhostSquares, GhostStay, PieceCode } from '../types';
 
 const GREEN = arrowColors.darkGreen;
 const RED = colors.danger;
@@ -161,7 +161,7 @@ export function GhostSummaryView({
     if (m && !dashed.some((d) => d.m.from === m.from && d.m.to === m.to && d.color === color)) dashed.push({ m, color });
   };
   // Answers to a threat, numbered when there are several (1: their move and your answer).
-  const pairs: { item: GhostSpot | GhostArrow; their: GhostSquares; color: string }[] = [];
+  const pairs: { item: GhostSpot | GhostArrow | GhostStay; their: GhostSquares; color: string }[] = [];
   if (vars) {
     if (!selected) vars.forEach((x, i) => addDashed(x.move, vColor(i)));
     else {
@@ -173,9 +173,16 @@ export function GhostSummaryView({
         if (a.their) pairs.push({ item: a, their: a.their, color: arrowColor(a) });
         else if (a.v !== undefined && !selected.spots.some((s) => s.v === a.v)) addDashed(vars[a.v]?.move, vColor(a.v));
       }
+      // Where it stays when attacked (a ring): after its arrows.
+      for (const t of selected.stays ?? []) if (t.their) pairs.push({ item: t, their: t.their, color: vColor(t.v) });
       for (const p of pairs) addDashed(p.their, p.color);
     }
   }
+  // A ring on the square where the piece stays when attacked (Jonas, 2026-12-22).
+  const stayEls = (vars ? selected?.stays ?? [] : []).map((t, i) => {
+    const { x, y } = xy(t.at);
+    return <SvgCircle key={`st${i}`} cx={x + cell / 2} cy={y + cell / 2} r={cell * 0.43} fill="none" stroke={vColor(t.v)} strokeWidth={Math.max(3, cell * 0.08)} />;
+  });
   const dashedEls = dashed.map((d, i) => arrow(d.m.from, d.m.to, d.color, `d${i}`, true));
   const numR = Math.max(7, cell * 0.14);
   const numBadge = (cx: number, cy: number, n: number, color: string, key: string) => (
@@ -212,19 +219,26 @@ export function GhostSummaryView({
       // (Two answers to one move: their labels on the board say which.)
       const n = groupOf(p)?.n ?? 0;
       if (!n || shared.has(p.item)) return [];
-      const own = 'from' in p.item ? mid(p.item) : { x: xy(p.item.to).x + numR + 2, y: xy(p.item.to).y + numR + 2 };
+      const sq = 'at' in p.item ? p.item.at : 'from' in p.item ? null : p.item.to;
+      const own = 'from' in p.item ? mid(p.item) : { x: xy(sq ?? 'a1').x + numR + 2, y: xy(sq ?? 'a1').y + numR + 2 };
       return [numBadge(own.x, own.y, n, p.color, `po${i}`)];
     })
   ];
   // Labels that would cover each other move up or down until they are free
   // (two short arrows from one square, Bc5: Bb6 and Bd6).
   const placed: { x: number; y: number; w: number; h: number }[] = [];
-  const arrowLabels = (selected?.arrows ?? []).flatMap((a, i) => {
-    if (vars && !shared.has(a)) return [];
+  // (A ring's label goes first, on the lower edge of its square, so the ring
+  // stays visible; the arrows' labels move aside.)
+  const labelled: { label?: string; provoked: boolean; from: string; to: string; color: string; item: unknown; ring?: boolean }[] = [
+    ...(selected?.stays ?? []).map((t) => ({ label: t.label, provoked: true, from: t.at, to: t.at, color: vColor(t.v), item: t as unknown, ring: true })),
+    ...(selected?.arrows ?? []).map((a) => ({ label: a.label, provoked: a.provoked, from: a.from, to: a.to, color: arrowColor(a), item: a as unknown }))
+  ];
+  const arrowLabels = labelled.flatMap((a, i) => {
+    if (vars && !shared.has(a.item as GhostArrow)) return [];
     const text = a.label ?? (a.provoked ? '' : 'later');
     if (!text) return [];
     const f = xy(a.from);
-    const t = xy(a.to);
+    const t = a.ring ? { x: f.x, y: f.y + cell } : xy(a.to);
     const cx = (f.x + t.x) / 2 + cell / 2;
     const w = Math.min(cell * 2.6, text.length * labelFs * 0.62 + 10);
     const h = labelFs + 5;
@@ -237,7 +251,7 @@ export function GhostSummaryView({
       cy = Math.max(h / 2, Math.min(boardSize - h / 2, base + k * (h + 2)));
     }
     placed.push({ x, y: cy, w, h });
-    return [chip(cx, cy, text, arrowColor(a), `al${i}`)];
+    return [chip(cx, cy, text, a.color, `al${i}`)];
   });
 
   // A badge on every piece or duplicate that arrows leave from (the arrows
@@ -257,12 +271,12 @@ export function GhostSummaryView({
 
   // The list's tag: the threat it answers ("!h3"), else its variation; older
   // Summaries: the label (red) or "later".
-  const tagOf = (x: GhostSpot | GhostArrow, threat: boolean, main: boolean): string => {
+  const tagOf = (x: GhostSpot | GhostArrow | GhostStay, threat: boolean, main: boolean): string => {
     if (!vars) return main ? ghosts.main.title : x.label ?? ('provoked' in x && !x.provoked ? 'later' : '');
     if (threat && x.label) return x.label;
     return x.v === undefined ? ghosts.main.title : vars[x.v]?.title ?? '';
   };
-  const numOf = (x: GhostSpot | GhostArrow) => {
+  const numOf = (x: GhostSpot | GhostArrow | GhostStay) => {
     const p = pairs.find((q) => q.item === x);
     const n = p ? groupOf(p)?.n : 0;
     return n ? n : undefined;
@@ -319,6 +333,7 @@ export function GhostSummaryView({
             );
           })}
           {dashedEls}
+          {stayEls}
           {arrowEls}
           {arrowLabels}
           {pairEls}
@@ -368,6 +383,9 @@ export function GhostSummaryView({
           ))}
           {selected.arrows.map((a, i) => (
             <Row key={`a${i}`} san={a.san} tag={tagOf(a, a.provoked, false)} color={arrowColor(a)} note={a.note} num={numOf(a)} />
+          ))}
+          {(vars ? selected.stays ?? [] : []).map((t, i) => (
+            <Row key={`t${i}`} san={`${selected.piece[1] === 'P' ? '' : selected.piece[1]}${t.at}`} tag={tagOf(t, true, false)} color={vColor(t.v)} note={t.note} num={numOf(t)} />
           ))}
           <Pressable onPress={() => setSel(null)} style={styles.allBtn} accessibilityRole="button">
             <Text style={styles.allText}>Show all pieces</Text>

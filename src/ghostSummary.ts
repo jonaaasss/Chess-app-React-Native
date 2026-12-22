@@ -21,7 +21,7 @@
 import { makeMove, type GameState } from './chessEngine';
 import { toFen } from './chess';
 import { moveForSan } from './lichessExplorer';
-import type { BoardGhosts, BoardSheet, GhostArrow, GhostPiece, GhostSpot, GhostSquares, GhostVariation, PieceCode } from './types';
+import type { BoardGhosts, BoardSheet, GhostArrow, GhostPiece, GhostSpot, GhostSquares, GhostStay, GhostVariation, PieceCode } from './types';
 
 // A rule of thumb or a later move: SAN from the opening's start to the
 // position where it is played, the move's squares and its label.
@@ -39,7 +39,7 @@ export interface GhostMoveIn {
   note?: string;
   provoked?: boolean; // a follow-up: right after the opponent's move in `label`, or later
   vkey?: string; // a follow-up: the variation of the piece it follows (GhostArrival)
-  owner?: string; // a follow-up: the piece it belongs to (its square on the start; a pawn move that keeps it)
+  stay?: boolean; // a follow-up: the piece stays on `from` (= `to`) and `san` is your answer there
 }
 
 // Where a red duplicate or red arrow puts a piece: `origin` its square on the
@@ -144,7 +144,7 @@ export function buildGhosts(args: {
   if (!mainFam) return null;
   const out = new Map<string, GhostPiece>();
   // The variation of every duplicate and arrow (undefined: the most played).
-  const keyOf = new Map<GhostSpot | GhostArrow, string>();
+  const keyOf = new Map<GhostSpot | GhostArrow | GhostStay, string>();
   const vars = new Map<string, GhostVariation>();
   const arrive = (g: GhostPiece, square: string, path: string[] | undefined, vkey: string | undefined) => {
     if (path && args.arrivals && !args.arrivals.some((a) => a.origin === g.square && a.square === square)) args.arrivals.push({ origin: g.square, square, path, ...(vkey ? { vkey } : {}) });
@@ -179,6 +179,17 @@ export function buildGhosts(args: {
     const arrow: GhostArrow = { from, to, san, provoked, ...extras(x) };
     g.arrows.push(arrow);
     if (x.vkey) keyOf.set(arrow, x.vkey);
+    return true;
+  };
+  // Where the piece stays when attacked: only in the other variations (the
+  // most played one is learned move by move on its In order card; Jonas,
+  // 2026-12-22: "for green, Nd5 and Nb6 are enough").
+  const addStay = (g: GhostPiece, at: string, san: string, x: Extra): boolean => {
+    const stays = g.stays ?? [];
+    if (!x.vkey || stays.length >= MAX_GHOSTS || stays.some((s) => s.at === at && s.label === x.label)) return false;
+    const stay: GhostStay = { at, san, ...extras(x) };
+    g.stays = [...stays, stay];
+    if (x.vkey) keyOf.set(stay, x.vkey);
     return true;
   };
   // The position after `path` (SAN from the opening's start).
@@ -340,9 +351,10 @@ export function buildGhosts(args: {
   for (const run of exceptions) run();
   for (const l of args.follow ?? []) {
     if (l.vkey && !vars.has(l.vkey)) continue;
-    const origin = l.owner ?? originAfter(start, l.path, l.from, yourColor);
+    const origin = originAfter(start, l.path, l.from, yourColor);
     const g = origin ? pieceAt(origin) : null;
-    if (g) addArrow(g, l.from, l.to, l.san, !!l.provoked, { label: l.label, note: l.note, vkey: l.vkey, their: theirOf(!!l.provoked, l.path) });
+    if (g && l.stay) addStay(g, l.from, l.san, { label: l.label, note: l.note, vkey: l.vkey, their: theirOf(true, l.path) });
+    else if (g) addArrow(g, l.from, l.to, l.san, !!l.provoked, { label: l.label, note: l.note, vkey: l.vkey, their: theirOf(!!l.provoked, l.path) });
   }
   for (const l of later) {
     const origin = originAfter(start, l.path, l.from, yourColor);
@@ -359,7 +371,7 @@ export function buildGhosts(args: {
   const used = new Set(keyOf.values());
   const order = [...vars.entries()].filter(([k]) => used.has(k)).sort((a, b) => b[1].share - a[1].share).slice(0, MAX_VARIATIONS);
   const index = new Map(order.map(([k], i) => [k, i]));
-  const keep = <T extends GhostSpot | GhostArrow>(x: T): boolean => {
+  const keep = <T extends GhostSpot | GhostArrow | GhostStay>(x: T): boolean => {
     const k = keyOf.get(x);
     if (k === undefined) return true;
     const i = index.get(k);
@@ -370,8 +382,12 @@ export function buildGhosts(args: {
   for (const g of out.values()) {
     g.spots = g.spots.filter(keep);
     g.arrows = g.arrows.filter(keep);
+    if (g.stays) {
+      g.stays = g.stays.filter(keep);
+      if (g.stays.length === 0) delete g.stays;
+    }
   }
-  const pieces = [...out.values()].filter((g) => g.spots.length > 0 || g.arrows.length > 0);
+  const pieces = [...out.values()].filter((g) => g.spots.length > 0 || g.arrows.length > 0 || (g.stays?.length ?? 0) > 0);
   if (pieces.length === 0) return null;
   return {
     fen: toFen(start.pieces, start.turn, start.castling, start.enPassant),

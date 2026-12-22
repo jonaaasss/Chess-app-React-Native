@@ -1294,13 +1294,24 @@ export async function buildOpening(args: {
       const theirs = path.slice(0, -1).flatMap((m, i) => (i >= k && oppAt(i) ? [m] : []));
       return [...theirs].reverse().find((m) => m.includes('x')) ?? theirs[0];
     };
-    const addAnswer = (path: string[], from: string, to: string, san: string, trig: string, share: number) => {
+    // The label of an answer (`to`: where the piece goes, "=g4" when it stays), null when known.
+    const labelFor = (path: string[], trig: string, to: string): string | null => {
       const same = answered.filter((x) => x.piece === piece && x.trig === trig);
-      if (same.some((x) => x.to === to)) return;
+      if (same.some((x) => x.to === to)) return null;
       const prev = same.length > 0 ? contextOf(path, same[0].path) : undefined;
-      const label = prev ? `!${trig} after !${prev}` : `!${trig}`;
       answered.push({ piece, trig, to, path });
-      out.push({ path, from, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players`, owner: piece, ...(vkey ? { vkey } : {}) });
+      return prev ? `!${trig} after !${prev}` : `!${trig}`;
+    };
+    const addAnswer = (path: string[], from: string, to: string, san: string, trig: string, share: number) => {
+      const label = labelFor(path, trig, to);
+      if (label) out.push({ path, from, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players`, ...(vkey ? { vkey } : {}) });
+    };
+    // The piece stays where it is: your answer and the pawn moves on the way
+    // that keep it, as text (Jonas, 2026-12-22: only where the piece goes,
+    // no arrows of other pieces).
+    const addStay = (path: string[], sq: string, san: string, trig: string, keep: string[]) => {
+      const label = labelFor(path, trig, `=${sq}`);
+      if (label) out.push({ path, from: sq, to: sq, san, provoked: true, stay: true, label, note: `Stays: ${keep.length ? `${keep.join(', ')}, then ${san}` : san}`, ...(vkey ? { vkey } : {}) });
     };
     // The squares a pawn on `sq` of `color` attacks.
     const pawnHits = (sq: string, color: 'w' | 'b'): string[] => {
@@ -1324,7 +1335,7 @@ export async function buildOpening(args: {
       // opponent's piece (g5 on Bf4, h5 for the knight on g4): how you keep it
       // there when an attack on it is not answered by moving it (Jonas,
       // 2026-12-22: "after !Bf4 and !h3, Nxe5 is not possible").
-      const support: GhostMoveIn[] = [];
+      const support: string[] = [];
       let kept = false;
       for (let ply = 0; ply < 10 && moved < 2 && !kept; ply++) {
         const res = await fetcher(fenOf(st)).catch(() => null);
@@ -1348,8 +1359,7 @@ export async function buildOpening(args: {
             else if (!kept) {
               // The piece stays: the pawn moves that keep it, then the answer.
               kept = true;
-              out.push(...support);
-              addAnswer([...sans, m.san], ans.from, ans.to, top.san, m.san, top.games / r2.games);
+              addStay([...sans, m.san], sq, top.san, m.san, support);
             }
           }
           const top = sorted[0];
@@ -1367,9 +1377,7 @@ export async function buildOpening(args: {
           if (mover?.[1] === 'P' && mv.from !== sq && support.length < 3) {
             const after = play(st, top.san);
             const hits = pawnHits(mv.to, yourColor);
-            const prev = sans[sans.length - 1];
-            if (after && prev && (hits.includes(sq) || hits.some((h) => after.pieces[h]?.[0] === opp)))
-              support.push({ path: [...sans], from: mv.from, to: mv.to, san: top.san, provoked: true, label: `!${prev}`, note: `After !${prev}: ${Math.round(share * 100)}% of the players`, owner: piece, ...(vkey ? { vkey } : {}) });
+            if (after && (hits.includes(sq) || hits.some((h) => after.pieces[h]?.[0] === opp))) support.push(top.san);
           }
           if (mv.from === sq) {
             // Right after an attack on it: an answer, else later whatever

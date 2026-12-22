@@ -657,8 +657,22 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
       const their = squares(x.their, `${aw} "their"`);
       return { from, to, san, provoked: x.provoked === true, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}), ...(vi !== undefined ? { v: vi } : {}), ...(their ? { their } : {}) };
     });
-    if (spots.length + arrows.length === 0) return fail(`${w} needs at least one spot or arrow.`);
-    return { square: sq, piece, spots, arrows };
+    const staysRaw = p.stays === undefined ? [] : p.stays;
+    if (!Array.isArray(staysRaw) || staysRaw.length > 8) return fail(`${w}: "stays" must be a list of at most 8.`);
+    const stays = staysRaw.map((x: unknown, k: number) => {
+      const tw = `${w}, stay ${k + 1}`;
+      if (!isRecord(x)) return fail(`${tw} must be an object.`);
+      const at = square(x.at, `${tw} "at"`);
+      const san = optStr(x.san, `${tw} "san"`)?.trim();
+      if (!san) return fail(`${tw} needs "san".`);
+      const lab = label(x.label, `${tw} "label"`);
+      const note = label(x.note, `${tw} "note"`);
+      const vi = varOf(x.v, `${tw} "v"`);
+      const their = squares(x.their, `${tw} "their"`);
+      return { at, san, ...(lab ? { label: lab } : {}), ...(note ? { note } : {}), ...(vi !== undefined ? { v: vi } : {}), ...(their ? { their } : {}) };
+    });
+    if (spots.length + arrows.length + stays.length === 0) return fail(`${w} needs at least one spot, arrow or stay.`);
+    return { square: sq, piece, spots, arrows, ...(stays.length ? { stays } : {}) };
   });
   return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), main: { title, share }, ...(variations ? { variations } : {}), pieces };
 }

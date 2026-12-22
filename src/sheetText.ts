@@ -90,7 +90,8 @@ export function ghostLines(g: BoardGhosts): string[] {
   for (const p of g.pieces) {
     const spots = p.spots.map((s) => `${s.san} [${nameOf(s.v)}${s.their ? `, after ${s.label ?? ''}`.trimEnd() : ''}]`);
     const arrows = p.arrows.map((a) => `${a.from}-${a.to} ${a.san} [${nameOf(a.v)}${a.provoked ? `, after ${a.label ?? ''}`.trimEnd() : ''}]`);
-    out.push(`  ${p.square}: ${[...spots, ...arrows].join(', ')}`);
+    const stays = (p.stays ?? []).map((s) => `stays on ${s.at} [${nameOf(s.v)}, after ${s.label ?? ''}${s.note ? `: ${s.note}` : ''}]`);
+    out.push(`  ${p.square}: ${[...spots, ...arrows, ...stays].join(', ')}`);
   }
   return out;
 }

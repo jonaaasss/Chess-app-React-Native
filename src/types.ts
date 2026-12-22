@@ -256,6 +256,18 @@ export interface GhostPiece {
   piece: PieceCode;
   spots: GhostSpot[];
   arrows: GhostArrow[];
+  stays?: GhostStay[]; // where it stays when attacked (Jonas, 2026-12-22)
+}
+// The piece stays on `at` when the opponent's move `their` attacks it:
+// `san` is your answer there (h4 after !h3: the pawn on h5 keeps the knight
+// on g4), `note` the moves that keep it ("Stays: g5, h5, then h4").
+export interface GhostStay {
+  at: string;
+  san: string;
+  label?: string;
+  note?: string;
+  v?: number;
+  their?: GhostSquares;
 }
 export interface GhostSpot {
   to: string;
