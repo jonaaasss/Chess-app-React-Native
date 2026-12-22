@@ -206,9 +206,11 @@ export function OpeningsScreen({
     const name = await promptDialog('New opening', prefill ?? '', 'e.g. Italian');
     if (name && rep) {
       // The tutorial only knows the "make your own cards" path, so it skips this choice.
-      const how = inTutorial ? 'Make your own cards' : await simpleMenu(['Make your own cards', 'Variations (Lichess)', 'Opening map (Lichess)', 'Import PGN', 'Import PGN with AI'], 'How do you want to start?');
+      const how = inTutorial ? 'Make your own cards' : await simpleMenu(['Make your own cards', 'Variations (Lichess)', 'Opening map (Lichess)', 'Levels 1 and 2 (Lichess)', 'Import PGN', 'Import PGN with AI'], 'How do you want to start?');
       if (how === null) return;
-      if ((how === 'Opening map (Lichess)' || how === 'Variations (Lichess)') && !(await getLichessToken())) {
+      // "Levels 1 and 2" is the Opening map with only those levels' cards.
+      const map = how === 'Opening map (Lichess)' || how === 'Levels 1 and 2 (Lichess)';
+      if ((map || how === 'Variations (Lichess)') && !(await getLichessToken())) {
         await alertDialog(`${how === 'Variations (Lichess)' ? 'Variations use' : 'The opening map uses'} the Lichess explorer. Add your Lichess token first in Settings → Lichess.`);
         return;
       }
@@ -223,11 +225,11 @@ export function OpeningsScreen({
       const chosen = await openOpeningStartPositionPicker(name, rep.group === 'black' ? 'b' : 'w', boardStyle, how === 'Variations (Lichess)');
       if (chosen === null) return;
       const picked = chosen.start;
-      if (how === 'Opening map (Lichess)' || how === 'Variations (Lichess)') {
+      if (map || how === 'Variations (Lichess)') {
         const openingId =
           how === 'Variations (Lichess)'
             ? await openVariationMap(repertoireId, name, picked, rep.group === 'black' ? 'b' : 'w', chosen.names)
-            : await openOpeningMap(repertoireId, name, picked, rep.group === 'black' ? 'b' : 'w');
+            : await openOpeningMap(repertoireId, name, picked, rep.group === 'black' ? 'b' : 'w', how === 'Levels 1 and 2 (Lichess)' ? '2' : undefined);
         await load();
         if (openingId) onOpenOpening(openingId);
         return;

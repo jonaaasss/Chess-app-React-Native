@@ -215,6 +215,10 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### Levels 1 and 2 from the app (2026-12-22, run `n12`)
+
+Jonas: "a new opening, its moves, then an option to make levels 1 and 2". New opening → "Levels 1 and 2 (Lichess)" is the Opening map with `upTo: '2'`: the same level 1 and 2 cards (Scotch 4...Nf6 in the eval with `EVAL_UP_TO=2`: identical to the full run, 24 s instead of 46 s; in the web test build with the live explorer the same Summary with the ring on g4). Your threats (3b) and the other variations (4) are skipped; the Specific lines and rules of thumb are still worked out because the Summary's arrows come from them.
+
 ### A ring where a piece stays (2026-12-22, run `n10`)
 
 Jonas on the phone: "still a mess; I only need to know where the knight goes, not the rest of my moves; for green Nd5 and Nb6 are enough". A piece now shows only its own moves. When the most played answer to an attack does not move it, it gets a ring on its square in that variation's colour, with the attack dashed and one list row ("Ng4 · !h3 after !Bf4 · Stays: g5, h5, then h4"); only in the other variations, never in the most played one. Scotch 4...Nf6, the knight: green Nd5 (!Qe2), Nb6 (!Qf2, !Qe4); blue Ng4 (!e5), Nxe5 (!h3) and the ring on g4 (!h3 after !Bf4). !f4 (3% after 7...Ng4; then Bc5 88%, and after !h3 Qh4+ 60% or Nf2 39%) stays out: under the 10% bar, Jonas agreed. Then (Jonas: "that it stays is not clear") the knight itself is drawn see-through in the ring with a lock badge, the label says "!h3 after !Bf4: stays", the legend "stays put", the list "Ng4 stays · g5 and h5 keep it, then h4" (run `n11`).

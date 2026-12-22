@@ -27,7 +27,7 @@ import { HELP_OPENING_MAP, HELP_YOUR_MOVE } from '../helpContent';
 import { makePlanBoard, makeReactionsBoard } from '../importOpening';
 import { allowScreenOff, keepScreenOn } from '../keepAwake';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from '../storage';
-import type { Arrow, BoardMove, Card, CardMode, OpeningStartPosition } from '../types';
+import type { Arrow, BoardMove, Card, CardLevel, CardMode, OpeningStartPosition } from '../types';
 
 const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
 
@@ -36,12 +36,14 @@ function OpeningMapOverlay({
   name,
   start,
   yourColor,
+  upTo,
   close
 }: {
   repertoireId: string;
   name: string;
   start: OpeningStartPosition;
   yourColor: 'w' | 'b';
+  upTo?: CardLevel; // "Levels 1 and 2 (Lichess)": only the cards up to this level
   close: (openingId: string | null) => void;
 }) {
   const [result, setResult] = useState<MapResult | null>(null);
@@ -114,6 +116,7 @@ function OpeningMapOverlay({
         onProgress: setStatus,
         cancelled: () => cancelled.current,
         engineEval: referee,
+        upTo,
         // Rules of thumb: the Lichess cloud analysis first, else Stockfish on the phone.
         engineLines: cloudThenPhone(
           () => (engineRef.current.ready ? engineRef.current.analyzeOnce : null),
@@ -217,12 +220,14 @@ function OpeningMapOverlay({
         >
           <Text style={styles.cancel}>Cancel</Text>
         </Pressable>
-        <Text style={styles.title} numberOfLines={1}>{`Opening map: ${name}`}</Text>
+        <Text style={styles.title} numberOfLines={1}>{upTo === '2' ? `Levels 1 and 2: ${name}` : `Opening map: ${name}`}</Text>
         <HelpButton topics={[HELP_OPENING_MAP, HELP_YOUR_MOVE]} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.intro}>
-          Cards made from the Lichess explorer, one or more per level: 1 the moves, 2 your setup, 3a reactions, 3b your threats, 4 other variations. Tick the ones you want; nothing is saved before Create.
+          {upTo === '2'
+            ? 'Cards made from the Lichess explorer for levels 1 and 2: 1 the moves, 2 where your pieces go and your setup move by move. Tick the ones you want; nothing is saved before Create.'
+            : 'Cards made from the Lichess explorer, one or more per level: 1 the moves, 2 your setup, 3a reactions, 3b your threats, 4 other variations. Tick the ones you want; nothing is saved before Create.'}
         </Text>
         {status && (
           <View style={styles.statusRow}>
@@ -306,8 +311,8 @@ function OpeningMapOverlay({
   );
 }
 
-export function openOpeningMap(repertoireId: string, name: string, start: OpeningStartPosition, yourColor: 'w' | 'b'): Promise<string | null> {
-  return showOverlay<string | null>((close) => <OpeningMapOverlay repertoireId={repertoireId} name={name} start={start} yourColor={yourColor} close={close} />, {
+export function openOpeningMap(repertoireId: string, name: string, start: OpeningStartPosition, yourColor: 'w' | 'b', upTo?: CardLevel): Promise<string | null> {
+  return showOverlay<string | null>((close) => <OpeningMapOverlay repertoireId={repertoireId} name={name} start={start} yourColor={yourColor} upTo={upTo} close={close} />, {
     animation: 'none'
   });
 }

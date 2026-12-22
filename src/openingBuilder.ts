@@ -117,9 +117,15 @@ export async function buildOpening(args: {
   engineEval?: EngineEval; // Stockfish as referee between your popular moves (ownMove.ts)
   engineLines?: EngineLines; // Stockfish's best moves (Lichess cloud, else the phone) for the rules of thumb
   levels?: boolean; // the cards per level of understanding (default); false = the older set with one Summary
+  // Only the cards up to this level (Jonas, 2026-12-22: "Levels 1 and 2"):
+  // everything the kept cards are made from is still worked out (the
+  // Summary's rules of thumb need the specific lines and the rules), only
+  // your threats (3b) and the other variations (4) are skipped.
+  upTo?: CardLevel;
 }): Promise<BuiltOpening> {
   const { result, yourColor, setup, fetcher, source, newId, onProgress, cancelled, engineEval, engineLines } = args;
   const levels = args.levels !== false;
+  const upTo = levels ? LEVEL_RANK[args.upTo ?? '4'] : LEVEL_RANK['4'];
   const startPly = setup.length;
   // The Summary is at the opening's start, so every branch is on it; the
   // groups are those of the first split in each branch (e.g. after 4.c3 Nf6
@@ -1501,7 +1507,7 @@ export async function buildOpening(args: {
     } else cards.push({ ...oldSummary(), level: '2' });
 
     // Level 3b: your own threats and when they work (ownThreats.ts).
-    if (engineLines) {
+    if (engineLines && upTo >= LEVEL_RANK['3b']) {
       onProgress?.('Your threats: asking Stockfish…');
       const threats = await findOwnThreats(result, yourColor, engineLines, DEFAULT_OWN_THREAT_OPTIONS, cancelled, fetcher);
       if (threats.length > 0)
@@ -1529,7 +1535,7 @@ export async function buildOpening(args: {
     // Level 4: the other variations (at least 10% of the games) with what
     // differs from level 2, and the most played variation's exceptions to a
     // quiet move.
-    if (sheet && rawMain && mainIdx >= 0) {
+    if (sheet && rawMain && mainIdx >= 0 && upTo >= LEVEL_RANK['4']) {
       const mainFam = sheet.families[mainIdx];
       const others = rawSheet.families.map((_, i) => i).filter((i) => i !== mainIdx && rawSheet.families[i].steps.length > 0 && rawSheet.families[i].share >= OTHER_SHARE);
       const quiet = rawMain.exceptions.map((_, ei) => ei).filter((ei) => !confrontingEx.has(ei));
@@ -1632,6 +1638,18 @@ export async function buildOpening(args: {
       if (c.boards.length === 0) cards.splice(ci, 1);
       else c.info = c.boards.map((b) => ruleNames.get(b.id) ?? '').filter(Boolean).join(', ');
     }
+  }
+  if (upTo < LEVEL_RANK['4']) {
+    // Only the cards up to `upTo`; links to a card left out are undone.
+    const out = new Set(cards.filter((c) => LEVEL_RANK[c.level ?? '4'] > upTo).map((c) => c.id));
+    for (let i = cards.length - 1; i >= 0; i--) if (out.has(cards[i].id)) cards.splice(i, 1);
+    const drop = (a: Arrow): Arrow => {
+      if (!a.notes?.linkCardId || !out.has(a.notes.linkCardId)) return a;
+      const { linkCardId: _c, linkBoardId: _b, ...rest } = a.notes;
+      const { notes: _n, ...bare } = a;
+      return Object.keys(rest).length ? { ...bare, notes: rest } : bare;
+    };
+    for (const c of cards) for (const b of c.boards) if (b.kind === 'plan') b.arrows = b.arrows.map(drop);
   }
   cards.sort((a, b) => (levels ? LEVEL_RANK[a.level ?? '4'] - LEVEL_RANK[b.level ?? '4'] : 0) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 
