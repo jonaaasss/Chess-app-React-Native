@@ -1279,18 +1279,35 @@ export async function buildOpening(args: {
       return cheaper || !isSquareAttacked(after.pieces, sq, yourColor) ? after : null;
     };
     // Your answer to an attack. A second, other answer to the same move gets
-    // the opponent's move before it as context ("!Nb3 na !exd5": after
-    // ...d5 exd5 cxd5 Nb3 the bishop goes to d6, right after Nd2 Bc5 Nb3 to b6).
-    const answered: { piece: string; from: string; trig: string; to: string }[] = [];
+    // the opponent's move where its line left the first one's as context
+    // ("!h3 after !Bf4": after O-O Bc5 h3 the knight takes on e5, after
+    // !Bf4 g5 Bg3 h5 h3 Black plays h4). Labels in English (Jonas, 2026-12-22).
+    const answered: { piece: string; trig: string; to: string; path: string[] }[] = [];
     let piece = ''; // the piece followed (its square on the opening's start)
     let vkey: string | undefined; // its variation
-    const addAnswer = (path: string[], sq: string, to: string, san: string, trig: string, share: number) => {
-      const same = answered.filter((x) => x.piece === piece && x.from === sq && x.trig === trig);
+    const oppAt = (i: number) => (i % 2 === 0) === (at.state.turn === opp); // path[i] is the opponent's
+    // The opponent's capture after the two lines part (exd5 changes the
+    // structure), else their first move there (!Bf4).
+    const contextOf = (path: string[], other: string[]): string | undefined => {
+      let k = 0;
+      while (k < path.length && k < other.length && path[k] === other[k]) k++;
+      const theirs = path.slice(0, -1).flatMap((m, i) => (i >= k && oppAt(i) ? [m] : []));
+      return [...theirs].reverse().find((m) => m.includes('x')) ?? theirs[0];
+    };
+    const addAnswer = (path: string[], from: string, to: string, san: string, trig: string, share: number) => {
+      const same = answered.filter((x) => x.piece === piece && x.trig === trig);
       if (same.some((x) => x.to === to)) return;
-      const prev = path.length >= 3 ? path[path.length - 3] : undefined;
-      const label = same.length > 0 && prev ? `!${trig} na !${prev}` : `!${trig}`;
-      answered.push({ piece, from: sq, trig, to });
-      out.push({ path, from: sq, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players`, ...(vkey ? { vkey } : {}) });
+      const prev = same.length > 0 ? contextOf(path, same[0].path) : undefined;
+      const label = prev ? `!${trig} after !${prev}` : `!${trig}`;
+      answered.push({ piece, trig, to, path });
+      out.push({ path, from, to, san, provoked: true, label, note: `After !${trig}: ${Math.round(share * 100)}% of the players`, owner: piece, ...(vkey ? { vkey } : {}) });
+    };
+    // The squares a pawn on `sq` of `color` attacks.
+    const pawnHits = (sq: string, color: 'w' | 'b'): string[] => {
+      const f = sq.charCodeAt(0);
+      const r = Number(sq[1]) + (color === 'w' ? 1 : -1);
+      if (r < 1 || r > 8) return [];
+      return [f - 1, f + 1].filter((x) => x >= 97 && x <= 104).map((x) => `${String.fromCharCode(x)}${r}`);
     };
     for (const a of arrivals) {
       if (cancelled?.()) break;
@@ -1303,7 +1320,13 @@ export async function buildOpening(args: {
       const sans = [...a.path];
       let moved = 0;
       let attackedBy: string | null = null; // the opponent's move just played attacks the piece
-      for (let ply = 0; ply < 10 && moved < 2; ply++) {
+      // Your pawn moves on the way that defend the piece or attack an
+      // opponent's piece (g5 on Bf4, h5 for the knight on g4): how you keep it
+      // there when an attack on it is not answered by moving it (Jonas,
+      // 2026-12-22: "after !Bf4 and !h3, Nxe5 is not possible").
+      const support: GhostMoveIn[] = [];
+      let kept = false;
+      for (let ply = 0; ply < 10 && moved < 2 && !kept; ply++) {
         const res = await fetcher(fenOf(st)).catch(() => null);
         if (!res || res.games < 50 || res.moves.length === 0) break;
         const sorted = [...res.moves].sort((x, y) => y.games - x.games);
@@ -1317,8 +1340,17 @@ export async function buildOpening(args: {
             if (!r2 || r2.games < 30) continue;
             const top = [...r2.moves].sort((x, y) => y.games - x.games)[0];
             const ans = top ? moveForSan(after, top.san) : null;
-            if (!top || !ans || ans.from !== sq || top.games / r2.games < 0.3) continue;
-            addAnswer([...sans, m.san], sq, ans.to, top.san, m.san, top.games / r2.games);
+            if (!top || !ans || top.games / r2.games < 0.3) continue;
+            // Taking back the piece that took (bxc6 after !Nxc6) is obvious.
+            const took = moveForSan(st, m.san);
+            if (took && /x/.test(m.san) && ans.to === took.to && ans.from !== sq) continue;
+            if (ans.from === sq) addAnswer([...sans, m.san], sq, ans.to, top.san, m.san, top.games / r2.games);
+            else if (!kept) {
+              // The piece stays: the pawn moves that keep it, then the answer.
+              kept = true;
+              out.push(...support);
+              addAnswer([...sans, m.san], ans.from, ans.to, top.san, m.san, top.games / r2.games);
+            }
           }
           const top = sorted[0];
           const mv = moveForSan(st, top.san);
@@ -1331,6 +1363,14 @@ export async function buildOpening(args: {
           const share = top.games / res.games;
           const mv = moveForSan(st, top.san);
           if (!mv || share < 0.3) break;
+          const mover = st.pieces[mv.from];
+          if (mover?.[1] === 'P' && mv.from !== sq && support.length < 3) {
+            const after = play(st, top.san);
+            const hits = pawnHits(mv.to, yourColor);
+            const prev = sans[sans.length - 1];
+            if (after && prev && (hits.includes(sq) || hits.some((h) => after.pieces[h]?.[0] === opp)))
+              support.push({ path: [...sans], from: mv.from, to: mv.to, san: top.san, provoked: true, label: `!${prev}`, note: `After !${prev}: ${Math.round(share * 100)}% of the players`, owner: piece, ...(vkey ? { vkey } : {}) });
+          }
           if (mv.from === sq) {
             // Right after an attack on it: an answer, else later whatever
             // comes (only from a position of 500 games or more: Rb4 after

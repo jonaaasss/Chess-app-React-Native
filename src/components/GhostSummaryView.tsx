@@ -89,7 +89,7 @@ export function GhostSummaryView({
     if (col < 0 || col > 7 || row < 0 || row > 7) return;
     const sq = squareFromIndex(flipIndex(col, flipped), flipIndex(row, flipped));
     if (!sq) return;
-    const owns = (p: GhostPiece) => (p.square === sq && !gone.has(p.square)) || p.spots.some((s) => s.to === sq) || p.arrows.some((a) => a.to === sq || a.from === sq);
+    const owns = (p: GhostPiece) => (p.square === sq && !gone.has(p.square)) || p.spots.some((s) => s.to === sq) || p.arrows.some((a) => !/^[a-h]/.test(a.san) && (a.to === sq || a.from === sq));
     // Two duplicates on one square: the half you tapped.
     const pair = bySquare.get(sq);
     const half = pair && pair.length > 1 ? pair[fx - col < 0.5 ? 0 : 1].owner : null;
@@ -103,7 +103,7 @@ export function GhostSummaryView({
 
   const labelFs = Math.max(9, cell * 0.2);
   const chip = (cx: number, cy: number, text: string, color: string, key: string, opacity = 1) => {
-    const w = Math.min(cell * 2.6, text.length * labelFs * 0.58 + 10);
+    const w = Math.min(cell * 2.6, text.length * labelFs * 0.62 + 10);
     const x = Math.max(1, Math.min(boardSize - w - 1, cx - w / 2));
     const h = labelFs + 5;
     return (
@@ -191,33 +191,42 @@ export function GhostSummaryView({
     const t = xy(m.to);
     return { x: (f.x + t.x) / 2 + cell / 2, y: (f.y + t.y) / 2 + cell / 2 };
   };
-  // One number per opponent's move (two answers to !Nb3 share it).
-  const groups: { their: GhostSquares; color: string }[] = [];
-  for (const p of pairs) if (!groups.some((g) => g.their.from === p.their.from && g.their.to === p.their.to && g.color === p.color)) groups.push({ their: p.their, color: p.color });
-  const groupOf = (p: (typeof pairs)[number]) => groups.findIndex((g) => g.their.from === p.their.from && g.their.to === p.their.to && g.color === p.color);
-  const pairEls =
-    groups.length < 2
-      ? []
-      : [
-          ...groups.map((g, i) => {
-            const a = mid(g.their);
-            return numBadge(a.x, a.y, i + 1, g.color, `pt${i}`);
-          }),
-          ...pairs.map((p, i) => {
-            const own = 'from' in p.item ? mid(p.item) : { x: xy(p.item.to).x + numR + 2, y: xy(p.item.to).y + numR + 2 };
-            return numBadge(own.x, own.y, groupOf(p) + 1, p.color, `po${i}`);
-          })
-        ];
+  // One number per opponent's move, counted from 1 in each colour (Jonas,
+  // 2026-12-22), only in a colour with two or more; two answers to one move
+  // share its number and get their label on the board (!Nb3, !Nb3 after !exd5).
+  const groups: { their: GhostSquares; color: string; n: number }[] = [];
+  for (const p of pairs) if (!groups.some((g) => g.their.from === p.their.from && g.their.to === p.their.to && g.color === p.color)) groups.push({ their: p.their, color: p.color, n: 0 });
+  for (const g of groups) {
+    const same = groups.filter((x) => x.color === g.color);
+    g.n = same.length >= 2 ? same.indexOf(g) + 1 : 0;
+  }
+  const groupOf = (p: (typeof pairs)[number]) => groups.find((g) => g.their.from === p.their.from && g.their.to === p.their.to && g.color === p.color);
+  const shared = new Set(pairs.filter((p) => pairs.filter((q) => groupOf(q) === groupOf(p)).length >= 2).map((p) => p.item));
+  const pairEls = [
+    ...groups.flatMap((g, i) => {
+      if (!g.n) return [];
+      const a = mid(g.their);
+      return [numBadge(a.x, a.y, g.n, g.color, `pt${i}`)];
+    }),
+    ...pairs.flatMap((p, i) => {
+      // (Two answers to one move: their labels on the board say which.)
+      const n = groupOf(p)?.n ?? 0;
+      if (!n || shared.has(p.item)) return [];
+      const own = 'from' in p.item ? mid(p.item) : { x: xy(p.item.to).x + numR + 2, y: xy(p.item.to).y + numR + 2 };
+      return [numBadge(own.x, own.y, n, p.color, `po${i}`)];
+    })
+  ];
   // Labels that would cover each other move up or down until they are free
   // (two short arrows from one square, Bc5: Bb6 and Bd6).
   const placed: { x: number; y: number; w: number; h: number }[] = [];
-  const arrowLabels = (vars ? [] : selected?.arrows ?? []).flatMap((a, i) => {
+  const arrowLabels = (selected?.arrows ?? []).flatMap((a, i) => {
+    if (vars && !shared.has(a)) return [];
     const text = a.label ?? (a.provoked ? '' : 'later');
     if (!text) return [];
     const f = xy(a.from);
     const t = xy(a.to);
     const cx = (f.x + t.x) / 2 + cell / 2;
-    const w = Math.min(cell * 2.6, text.length * labelFs * 0.58 + 10);
+    const w = Math.min(cell * 2.6, text.length * labelFs * 0.62 + 10);
     const h = labelFs + 5;
     const x = Math.max(1, Math.min(boardSize - w - 1, cx - w / 2));
     const hits = (y: number) => placed.some((r) => x < r.x + r.w && r.x < x + w && y - h / 2 < r.y + r.h / 2 + 1 && r.y - r.h / 2 - 1 < y + h / 2);
@@ -228,7 +237,7 @@ export function GhostSummaryView({
       cy = Math.max(h / 2, Math.min(boardSize - h / 2, base + k * (h + 2)));
     }
     placed.push({ x, y: cy, w, h });
-    return [chip(cx, cy, text, a.provoked ? RED : ORANGE, `al${i}`)];
+    return [chip(cx, cy, text, arrowColor(a), `al${i}`)];
   });
 
   // A badge on every piece or duplicate that arrows leave from (the arrows
@@ -254,8 +263,9 @@ export function GhostSummaryView({
     return x.v === undefined ? ghosts.main.title : vars[x.v]?.title ?? '';
   };
   const numOf = (x: GhostSpot | GhostArrow) => {
-    const p = groups.length >= 2 ? pairs.find((q) => q.item === x) : undefined;
-    return p ? groupOf(p) + 1 : undefined;
+    const p = pairs.find((q) => q.item === x);
+    const n = p ? groupOf(p)?.n : 0;
+    return n ? n : undefined;
   };
 
   return (

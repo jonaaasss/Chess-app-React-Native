@@ -235,7 +235,7 @@ export interface ReactionBoard {
 // blue, red, purple, pink: theme.ts ghostColors) for its opponent's move
 // (`move`, dashed) and your pieces in it (`v` = its index; none = green).
 // Without `variations` (older Summaries): red duplicates with `label` ("!Nc3",
-// "!e5 na !Bd3"), red arrows after the opponent's move, orange later ones.
+// "!e5 after !Bd3"), red arrows after the opponent's move, orange later ones.
 export interface BoardGhosts {
   fen: string;
   main: { title: string; share: number }; // the most played variation (share 0–1)

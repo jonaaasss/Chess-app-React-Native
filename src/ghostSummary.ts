@@ -39,6 +39,7 @@ export interface GhostMoveIn {
   note?: string;
   provoked?: boolean; // a follow-up: right after the opponent's move in `label`, or later
   vkey?: string; // a follow-up: the variation of the piece it follows (GhostArrival)
+  owner?: string; // a follow-up: the piece it belongs to (its square on the start; a pawn move that keeps it)
 }
 
 // Where a red duplicate or red arrow puts a piece: `origin` its square on the
@@ -94,11 +95,11 @@ export function originAfter(start: GameState, path: string[], square: string, yo
   return at.get(square) ?? null;
 }
 
-// "If !e5" → "!e5"; "If !Qf2 (after !h4)" → "!Qf2 na !h4"; "then" → undefined.
+// "If !e5" → "!e5"; "If !Qf2 (after !h4)" → "!Qf2 after !h4"; "then" → undefined.
 function condLabel(cond: string): string | undefined {
   const m = /^If (!\S+)(?: \(after (.+)\))?$/.exec(cond);
   if (!m) return undefined;
-  return m[2] ? `${m[1]} na ${m[2]}` : m[1];
+  return m[2] ? `${m[1]} after ${m[2]}` : m[1];
 }
 
 // The opponent's move that makes a family ("!Nxc6 !Bd3" → "!Bd3"; several
@@ -108,11 +109,11 @@ function familyMove(label: string): string {
 }
 
 // A move's label within a family: the move itself, with the family's move
-// after "na" when that is another one ("!e5 na !Bd3").
+// after "after" when that is another one ("!e5 after !Bd3"; labels in English, Jonas 2026-12-22).
 function withFamily(label: string | undefined, fam: string | undefined): string | undefined {
   if (!fam) return label;
   if (!label) return fam;
-  return label === fam || label.endsWith(` na ${fam}`) ? label : `${label} na ${fam}`;
+  return label === fam || label.endsWith(` after ${fam}`) ? label : `${label} after ${fam}`;
 }
 
 // At most this many other variations get a colour (theme.ts ghostColors).
@@ -259,8 +260,8 @@ export function buildGhosts(args: {
   // The opponent's move right before your move (the end of `path`) is a direct threat.
   const threatAt = (path?: string[]) => !!path && path.length > 0 && (args.threatens ? args.threatens(path.slice(0, -1), path[path.length - 1]) : true);
   const theirOf = (threat: boolean, path?: string[]) => (threat ? lastMove(path) : undefined);
-  // "!e5" → "na !e5"; "!Qf2 na !h4" → "na !Qf2" (somewhere after that move, not right after it).
-  const naOf = (label: string) => (label.startsWith('na ') ? label : `na ${label.split(' na ')[0].split(', ')[0]}`);
+  // "!e5" → "after !e5"; "!Qf2 after !h4" → "after !Qf2" (somewhere after that move, not right after it).
+  const naOf = (label: string) => (label.startsWith('after ') ? label : `after ${label.split(' after ')[0].split(', ')[0]}`);
   // The import allows 40 characters.
   const fit = (t?: string) => (t && t.length > 40 ? `${t.slice(0, 39)}…` : t);
 
@@ -285,7 +286,7 @@ export function buildGhosts(args: {
         const threat = !!lab && threatAt(before);
         const their = theirOf(threat, before);
         if (k === 0 && home) {
-          // Right after the variation's own move: "!Nc3"; later in it: "na !Bd3".
+          // Right after the variation's own move: "!Nc3"; later in it: "after !Bd3".
           const direct = !!fam && !!before?.length && `!${bare(before[before.length - 1])}` === fam;
           const spotLabel = threat ? withFamily(lab, fam) : fam ? (direct ? fam : naOf(fam)) : lab;
           if (isMain) addSpot(g, m.to, m.san, true, { note: `Step ${m.step}${lab ? `, after ${lab}` : ''}`, their });
@@ -316,7 +317,7 @@ export function buildGhosts(args: {
   }
 
   // The family a rule's position belongs to (not the most played one): its
-  // move goes after "na".
+  // move goes after "after".
   const famOf = (path: string[]): string | undefined => {
     const fi = others.find((i) => {
       const fp = sheet.families[i]?.path ?? [];
@@ -332,14 +333,14 @@ export function buildGhosts(args: {
     const threat = threatAt(r.path);
     const vkey = keyForPath(r.path);
     const their = theirOf(threat, r.path);
-    // Not a direct threat: the variation it belongs to ("na !Bd3"), else the move.
+    // Not a direct threat: the variation it belongs to ("after !Bd3"), else the move.
     const label = threat ? withFamily(r.label, fam) : fam ? naOf(fam) : r.label;
     if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, { label, note: r.note, vkey, their }) : addArrow(g, r.from, r.to, r.san, threat, { label: threat || !label ? label : naOf(label), note: r.note, vkey, their })) arrive(g, r.to, [...r.path, r.san], vkey);
   }
   for (const run of exceptions) run();
   for (const l of args.follow ?? []) {
     if (l.vkey && !vars.has(l.vkey)) continue;
-    const origin = originAfter(start, l.path, l.from, yourColor);
+    const origin = l.owner ?? originAfter(start, l.path, l.from, yourColor);
     const g = origin ? pieceAt(origin) : null;
     if (g) addArrow(g, l.from, l.to, l.san, !!l.provoked, { label: l.label, note: l.note, vkey: l.vkey, their: theirOf(!!l.provoked, l.path) });
   }

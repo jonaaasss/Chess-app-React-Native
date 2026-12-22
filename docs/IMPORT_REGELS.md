@@ -67,7 +67,7 @@ Read this before creating, importing or reviewing opening cards. The app checks 
 
 ## Card styles (as in "Anti Scandinavian")
 
-- **Where your pieces go** (`"ghosts"`, Jonas 2026-12-20, option B; on a Summary or Plan board, which then needs no arrows; not on Reactions boards): duplicates of your pieces on the board's own position, shown in Study instead of drawing the arrows (only to read, never scored). `main` names the most played variation (`title`, `share` 0–1). Per piece (`square` must hold a piece; at most 16): `spots` (at most 8: `to`, `san`, `main` true = green and the piece leaves its square, else red with `label` = the opponent's move, "!Nc3" or "!e5 na !Bd3"; `note` for the list) and `arrows` (at most 8: `from`, `to`, `san`, `provoked` true = red with `label`, else orange "later"; `note`). Since 2026-12-21 also `variations` (at most 5, most played first: `title` at most 40 characters, `share` 0–1, `move` `{ "from", "to" }` = the opponent's move that makes it, drawn dashed), and on a spot or arrow `v` (the variation's index from 0; none = the most played one, green) and `their` (`{ "from", "to" }`: the opponent's threat it answers). With `variations` every duplicate and arrow takes its variation's colour (orange, blue, red, purple, pink) and the labels only show in the list. Labels and notes at most 40 characters; each piece needs a spot or an arrow.
+- **Where your pieces go** (`"ghosts"`, Jonas 2026-12-20, option B; on a Summary or Plan board, which then needs no arrows; not on Reactions boards): duplicates of your pieces on the board's own position, shown in Study instead of drawing the arrows (only to read, never scored). `main` names the most played variation (`title`, `share` 0–1). Per piece (`square` must hold a piece; at most 16): `spots` (at most 8: `to`, `san`, `main` true = green and the piece leaves its square, else red with `label` = the opponent's move, "!Nc3" or "!e5 after !Bd3"; `note` for the list) and `arrows` (at most 8: `from`, `to`, `san`, `provoked` true = red with `label`, else orange "later"; `note`). Since 2026-12-21 also `variations` (at most 5, most played first: `title` at most 40 characters, `share` 0–1, `move` `{ "from", "to" }` = the opponent's move that makes it, drawn dashed), and on a spot or arrow `v` (the variation's index from 0; none = the most played one, green) and `their` (`{ "from", "to" }`: the opponent's threat it answers). With `variations` every duplicate and arrow takes its variation's colour (orange, blue, red, purple, pink) and the labels only show in the list. Labels and notes at most 40 characters; each piece needs a spot or an arrow.
 
 ```json
 "ghosts": {
@@ -75,7 +75,7 @@ Read this before creating, importing or reviewing opening cards. The app checks 
   "variations": [{ "title": "5.Nc3", "share": 0.3, "move": { "from": "b1", "to": "c3" } }, { "title": "6.Bd3", "share": 0.19, "move": { "from": "f1", "to": "d3" } }],
   "pieces": [
     { "square": "f8", "spots": [{ "to": "g7", "san": "Bg7", "main": true, "note": "Step 6" }, { "to": "b4", "san": "Bb4", "main": false, "label": "!Nc3", "note": "5.Nc3, 30% of the games", "v": 0 }], "arrows": [] },
-    { "square": "f6", "spots": [], "arrows": [{ "from": "f6", "to": "g4", "san": "Ng4", "provoked": true, "label": "!e5 na !Bd3", "v": 1, "their": { "from": "e4", "to": "e5" } }] }
+    { "square": "f6", "spots": [], "arrows": [{ "from": "f6", "to": "g4", "san": "Ng4", "provoked": true, "label": "!e5 after !Bd3", "v": 1, "their": { "from": "e4", "to": "e5" } }] }
   ]
 }
 ```
