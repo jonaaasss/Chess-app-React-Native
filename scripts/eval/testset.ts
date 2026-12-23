@@ -12,6 +12,7 @@ export interface TestCase {
   names?: string[]; // Variations by name: Lichess names (one card per name)
   gold?: 'italian';
   rules?: keyof typeof JONAS_RULES; // criterion d4: Jonas's own rules of thumb for this opening
+  upTo?: '2'; // the app's "Levels 1 and 2 (Lichess)": only the level 1 and 2 cards
 }
 
 // Jonas's rules of thumb for an opening he described but did not make
@@ -51,6 +52,13 @@ const SCOTCH = ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4', 'Nxd4'];
 // Jonas's own Scotch openings start after 4...Nf6 (his answer, as with the Berlin's 3...Nf6).
 const SCOTCH_NF6 = [...SCOTCH, 'Nf6'];
 const ACC_DRAGON_MAROCZY = ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'g6', 'c4'];
+// Jonas's White openings made with "Levels 1 and 2 (Lichess)" (2026-12-23;
+// the Lichess names' positions: Vienna Gambit, Vienna Game, French Tarrasch,
+// the Scandinavian after 2.exd5, the Accelerated Dragon's Maróczy Bind).
+const VIENNA_GAMBIT = ['e4', 'e5', 'Nc3', 'Nf6', 'f4'];
+const VIENNA = ['e4', 'e5', 'Nc3'];
+const FRENCH_TARRASCH = ['e4', 'e6', 'd4', 'd5', 'Nd2'];
+const SCANDINAVIAN = ['e4', 'd5', 'exd5'];
 
 export const TESTS: TestCase[] = [
   { id: 'italian-map', title: 'Italian (Black), Opening map', color: 'b', pipeline: 'openingMap', startSans: ITALIAN, gold: 'italian' },
@@ -62,6 +70,11 @@ export const TESTS: TestCase[] = [
   { id: 'scotch-nf6-combo', title: 'Scotch 4...Nf6 (Black), Map + plans', color: 'b', pipeline: 'combo', startSans: SCOTCH_NF6, rules: 'scotch-nf6' },
   { id: 'maroczy-combo', title: 'Maróczy (White), Map + plans', color: 'w', pipeline: 'combo', startSans: ACC_DRAGON_MAROCZY },
   { id: 'maroczy-map', title: 'Maróczy (White), Opening map', color: 'w', pipeline: 'openingMap', startSans: ACC_DRAGON_MAROCZY },
+  { id: 'vienna-gambit-l2', title: 'Vienna Gambit (White), Levels 1 and 2', color: 'w', pipeline: 'openingMap', startSans: VIENNA_GAMBIT, upTo: '2' },
+  { id: 'vienna-l2', title: 'Vienna Game (White), Levels 1 and 2', color: 'w', pipeline: 'openingMap', startSans: VIENNA, upTo: '2' },
+  { id: 'tarrasch-l2', title: 'Anti French: Tarrasch (White), Levels 1 and 2', color: 'w', pipeline: 'openingMap', startSans: FRENCH_TARRASCH, upTo: '2' },
+  { id: 'scandi-l2', title: 'Anti Scandinavian (White), Levels 1 and 2', color: 'w', pipeline: 'openingMap', startSans: SCANDINAVIAN, upTo: '2' },
+  { id: 'maroczy-l2', title: 'Anti Sicilian: Maróczy (White), Levels 1 and 2', color: 'w', pipeline: 'openingMap', startSans: ACC_DRAGON_MAROCZY, upTo: '2' },
   {
     id: 'maroczy-names',
     title: 'Maróczy (White), Variations by name',

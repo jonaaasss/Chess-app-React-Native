@@ -173,9 +173,11 @@ export function buildGhosts(args: {
     return true;
   };
   const addArrow = (g: GhostPiece, from: string, to: string, san: string, provoked: boolean, x: Extra = {}): boolean => {
-    if (g.arrows.length >= MAX_GHOSTS || from === to || g.arrows.some((a) => a.from === from && a.to === to)) return false;
+    // The same move in another variation is an arrow of its own (Jonas,
+    // 2026-12-23: the Evans's Bxb4 went missing next to the Center Attack's Bb4+).
+    if (g.arrows.length >= MAX_GHOSTS || from === to || g.arrows.some((a) => a.from === from && a.to === to && keyOf.get(a) === x.vkey)) return false;
     // Not where the piece goes first anyway (a rule that repeats a duplicate).
-    if (from === g.square && g.spots.some((s) => s.to === to)) return false;
+    if (from === g.square && g.spots.some((s) => s.to === to && keyOf.get(s) === x.vkey)) return false;
     const arrow: GhostArrow = { from, to, san, provoked, ...extras(x) };
     g.arrows.push(arrow);
     if (x.vkey) keyOf.set(arrow, x.vkey);

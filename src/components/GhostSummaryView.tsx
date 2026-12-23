@@ -41,7 +41,17 @@ export function GhostSummaryView({
   boardSize: number;
   footer?: React.ReactNode;
 }) {
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSelRaw] = useState<string | null>(null);
+  // Per colour of the chosen piece only its first move shows; a tap on it (or
+  // its row) shows the rest of that colour (Jonas, 2026-12-23). -1 = the most
+  // played variation.
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  // A tap on a colour in the legend shows only that variation.
+  const [only, setOnly] = useState<number | null>(null);
+  const setSel = (sq: string | null) => {
+    setSelRaw(sq);
+    setOpen(new Set());
+  };
   const boardRef = useRef<View>(null);
   const flipped = yourColor === 'b';
   const styleSet = boardStyles[boardStyle] ?? boardStyles[0];
@@ -54,8 +64,54 @@ export function GhostSummaryView({
   const spotColor = (s: GhostSpot) => (vars ? vColor(s.v) : s.main ? GREEN : RED);
   const arrowColor = (a: GhostArrow) => (vars ? vColor(a.v) : a.provoked ? RED : ORANGE);
 
-  // A piece that goes elsewhere in the most played variation leaves its square.
-  const gone = useMemo(() => new Set(ghosts.pieces.filter((p) => p.spots.some((s) => s.main)).map((p) => p.square)), [ghosts]);
+  // A piece with a duplicate leaves its square (Jonas, 2026-12-23: in any
+  // variation; older Summaries: in the most played one).
+  const gone = useMemo(() => new Set(ghosts.pieces.filter((p) => p.spots.some((s) => s.main || !!ghosts.variations)).map((p) => p.square)), [ghosts]);
+
+  // The chosen piece's moves per colour: the first (a duplicate, else the
+  // arrow from its square, else a ring) and the rest, shown on a tap.
+  type Item = GhostSpot | GhostArrow | GhostStay;
+  const colourOf = (x: Item) => x.v ?? -1;
+  const chains = new Map<number, { first: Item; rest: Item[] }>();
+  if (vars && selected) {
+    const all: Item[] = [...selected.spots, ...selected.arrows, ...(selected.stays ?? [])];
+    for (const c of [...new Set(all.map(colourOf))]) {
+      const list = all.filter((x) => colourOf(x) === c);
+      const first = list.find((x) => 'main' in x) ?? list.find((x) => 'from' in x && x.from === selected.square) ?? list.find((x) => 'at' in x) ?? list[0];
+      chains.set(c, { first, rest: list.filter((x) => x !== first) });
+    }
+  }
+  const shows = (x: Item) => {
+    if (!vars || !selected) return true;
+    const c = colourOf(x);
+    if (only !== null) return c === only;
+    const ch = chains.get(c);
+    return !ch || ch.first === x || open.has(c);
+  };
+  const toggle = (c: number) => {
+    const next = new Set(open);
+    if (next.has(c)) next.delete(c);
+    else next.add(c);
+    setOpen(next);
+  };
+  const selSpots = selected ? selected.spots.filter(shows) : [];
+  const selArrows = selected ? selected.arrows.filter(shows) : [];
+  const selStays = selected ? (selected.stays ?? []).filter(shows) : [];
+  const pieceLetter = selected && selected.piece[1] !== 'P' ? selected.piece[1] : '';
+  const itemSan = (x: Item) => ('at' in x ? `${pieceLetter}${x.at} stays` : x.san);
+  // The first move's note says what comes next while the rest is hidden:
+  // "Then: !O-O Bxc3, !d5 Bf6 · or Bb6".
+  const noteOf = (x: Item): string | undefined => {
+    const c = colourOf(x);
+    const ch = chains.get(c);
+    if (!ch || ch.first !== x || ch.rest.length === 0 || open.has(c) || only !== null) return x.note;
+    const alts = ch.rest.filter((r) => 'from' in r && 'from' in x && r.label === x.label && r.from === x.from);
+    const next = ch.rest
+      .filter((r) => !alts.includes(r))
+      .map((r) => (r.label?.startsWith('!') ? `${r.label.split(' after ')[0]} ${itemSan(r)}` : r.label?.startsWith('after ') && r.label !== x.label ? `${itemSan(r)} ${r.label}` : itemSan(r)));
+    return [x.note, next.length ? `Then: ${next.join(', ')}` : '', alts.length ? `or ${alts.map(itemSan).join(', or ')}` : ''].filter(Boolean).join(' · ');
+  };
+  const hitsItem = (x: Item, sq: string) => ('at' in x ? x.at === sq : x.to === sq);
   // The duplicates per square (two on one square stand side by side).
   const bySquare = useMemo(() => {
     const m = new Map<string, { owner: GhostPiece; piece: PieceCode; spot: GhostSpot }[]>();
@@ -89,6 +145,13 @@ export function GhostSummaryView({
     if (col < 0 || col > 7 || row < 0 || row > 7) return;
     const sq = squareFromIndex(flipIndex(col, flipped), flipIndex(row, flipped));
     if (!sq) return;
+    // A tap on the chosen piece's first move of a colour shows (or hides) the rest.
+    if (selected && vars && only === null)
+      for (const [c, ch] of chains)
+        if (ch.rest.length > 0 && hitsItem(ch.first, sq)) {
+          toggle(c);
+          return;
+        }
     const owns = (p: GhostPiece) => (p.square === sq && !gone.has(p.square)) || p.spots.some((s) => s.to === sq) || p.arrows.some((a) => !/^[a-h]/.test(a.san) && (a.to === sq || a.from === sq));
     // Two duplicates on one square: the half you tapped.
     const pair = bySquare.get(sq);
@@ -152,7 +215,7 @@ export function GhostSummaryView({
     );
   };
   // The arrows of the chosen piece.
-  const arrowEls = (selected?.arrows ?? []).map((a, i) => arrow(a.from, a.to, arrowColor(a), `a${i}`));
+  const arrowEls = selArrows.map((a, i) => arrow(a.from, a.to, arrowColor(a), `a${i}`));
   // The opponent's moves (dashed): with nothing chosen, the move of every
   // other variation; with a piece chosen, the moves of its variations and
   // the threats its moves answer.
@@ -163,25 +226,25 @@ export function GhostSummaryView({
   // Answers to a threat, numbered when there are several (1: their move and your answer).
   const pairs: { item: GhostSpot | GhostArrow | GhostStay; their: GhostSquares; color: string }[] = [];
   if (vars) {
-    if (!selected) vars.forEach((x, i) => addDashed(x.move, vColor(i)));
+    if (!selected) vars.forEach((x, i) => (only === null || only === i) && addDashed(x.move, vColor(i)));
     else {
-      for (const s of selected.spots) {
+      for (const s of selSpots) {
         if (s.their) pairs.push({ item: s, their: s.their, color: spotColor(s) });
         else if (s.v !== undefined) addDashed(vars[s.v]?.move, vColor(s.v));
       }
-      for (const a of selected.arrows) {
+      for (const a of selArrows) {
         if (a.their) pairs.push({ item: a, their: a.their, color: arrowColor(a) });
-        else if (a.v !== undefined && !selected.spots.some((s) => s.v === a.v)) addDashed(vars[a.v]?.move, vColor(a.v));
+        else if (a.v !== undefined && !selSpots.some((s) => s.v === a.v)) addDashed(vars[a.v]?.move, vColor(a.v));
       }
       // Where it stays when attacked (a ring): after its arrows.
-      for (const t of selected.stays ?? []) if (t.their) pairs.push({ item: t, their: t.their, color: vColor(t.v) });
+      for (const t of selStays) if (t.their) pairs.push({ item: t, their: t.their, color: vColor(t.v) });
       for (const p of pairs) addDashed(p.their, p.color);
     }
   }
   // A ring on the square where the piece stays when attacked (Jonas, 2026-12-22).
   // The piece itself in the ring, see-through, with a lock (Jonas, 2026-12-22:
   // "it is not clear that the knight stays there").
-  const stayEls = (vars ? selected?.stays ?? [] : []).map((t, i) => {
+  const stayEls = (vars ? selStays : []).map((t, i) => {
     const { x, y } = xy(t.at);
     const color = vColor(t.v);
     const s = cell * 0.8;
@@ -250,8 +313,8 @@ export function GhostSummaryView({
   // (A ring's label goes first, on the lower edge of its square, so the ring
   // stays visible; the arrows' labels move aside.)
   const labelled: { label?: string; provoked: boolean; from: string; to: string; color: string; item: unknown; ring?: boolean }[] = [
-    ...(selected?.stays ?? []).map((t) => ({ label: t.label, provoked: true, from: t.at, to: t.at, color: vColor(t.v), item: t as unknown, ring: true })),
-    ...(selected?.arrows ?? []).map((a) => ({ label: a.label, provoked: a.provoked, from: a.from, to: a.to, color: arrowColor(a), item: a as unknown }))
+    ...selStays.map((t) => ({ label: t.label, provoked: true, from: t.at, to: t.at, color: vColor(t.v), item: t as unknown, ring: true })),
+    ...selArrows.map((a) => ({ label: a.label, provoked: a.provoked, from: a.from, to: a.to, color: arrowColor(a), item: a as unknown }))
   ];
   const arrowLabels = labelled.flatMap((a, i) => {
     if (vars && !a.ring && !shared.has(a.item as GhostArrow)) return [];
@@ -280,7 +343,8 @@ export function GhostSummaryView({
   const badges = ghosts.pieces.flatMap((p) => {
     const at = new Map<string, string>(); // square → the colour of its first arrow
     for (const a of p.arrows) {
-      const from = a.from === p.square && gone.has(p.square) ? p.spots.find((s) => s.main)?.to : a.from;
+      if (only !== null && (a.v ?? -1) !== only) continue;
+      const from = a.from === p.square && gone.has(p.square) ? (p.spots.find((s) => s.main) ?? p.spots[0])?.to : a.from;
       if (!from || (from !== p.square && !p.spots.some((s) => s.to === from))) continue;
       // (Older Summaries: red when any arrow from there is red.)
       const prev = at.get(from);
@@ -329,6 +393,7 @@ export function GhostSummaryView({
           {[...bySquare.entries()].map(([sq, list]) => {
             const { x, y } = xy(sq);
             return list.map((g, j) => {
+              if (vars && ((only !== null && (g.spot.v ?? -1) !== only) || (g.owner === selected && !shows(g.spot)))) return null;
               const half = list.length > 1;
               const s = half ? cell * 0.5 : cell * 0.8;
               const cx = half ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2;
@@ -380,9 +445,10 @@ export function GhostSummaryView({
 
       {vars ? (
         <View style={styles.legend}>
-          <Legend color={ghostColors.main} text={`${ghosts.main.title} (${pct(ghosts.main.share)})`} />
+          {/* A tap on a variation shows only that one (again: all). */}
+          <Legend color={ghostColors.main} text={`${ghosts.main.title} (${pct(ghosts.main.share)})`} active={only === -1} onPress={() => setOnly(only === -1 ? null : -1)} />
           {vars.map((x, i) => (
-            <Legend key={i} color={vColor(i)} text={`${x.title} (${pct(x.share)})`} />
+            <Legend key={i} color={vColor(i)} text={`${x.title} (${pct(x.share)})`} active={only === i} onPress={() => setOnly(only === i ? null : i)} />
           ))}
           <Legend color={colors.textSecondary} dashed text="their move" />
           <Legend color={colors.textSecondary} line text="your move" />
@@ -399,15 +465,22 @@ export function GhostSummaryView({
 
       {selected ? (
         <View style={styles.list}>
-          {selected.spots.map((s, i) => (
-            <Row key={`s${i}`} san={s.san} tag={tagOf(s, !!s.their, s.main)} color={spotColor(s)} note={s.note} num={numOf(s)} />
-          ))}
-          {selected.arrows.map((a, i) => (
-            <Row key={`a${i}`} san={a.san} tag={tagOf(a, a.provoked, false)} color={arrowColor(a)} note={a.note} num={numOf(a)} />
-          ))}
-          {(vars ? selected.stays ?? [] : []).map((t, i) => (
-            <Row key={`t${i}`} san={`${selected.piece[1] === 'P' ? '' : selected.piece[1]}${t.at} stays`} tag={tagOf(t, true, false)} color={vColor(t.v)} note={t.note} num={numOf(t)} />
-          ))}
+          {[...selSpots.map((x) => ({ x, tag: tagOf(x, !!x.their, x.main), color: spotColor(x) })), ...selArrows.map((x) => ({ x, tag: tagOf(x, x.provoked, false), color: arrowColor(x) })), ...(vars ? selStays : []).map((x) => ({ x, tag: tagOf(x, true, false), color: vColor(x.v) }))].map(({ x, tag, color }, i) => {
+            const ch = chains.get(colourOf(x));
+            const head = !!ch && ch.first === x && ch.rest.length > 0 && only === null;
+            return (
+              <Row
+                key={`r${i}`}
+                san={itemSan(x)}
+                tag={tag}
+                color={color}
+                note={noteOf(x)}
+                num={numOf(x)}
+                more={head ? (open.has(colourOf(x)) ? 'open' : ch.rest.length) : undefined}
+                onPress={head ? () => toggle(colourOf(x)) : undefined}
+              />
+            );
+          })}
           <Pressable onPress={() => setSel(null)} style={styles.allBtn} accessibilityRole="button">
             <Text style={styles.allText}>Show all pieces</Text>
           </Pressable>
@@ -434,9 +507,9 @@ function LockPath({ x, y, size, color }: { x: number; y: number; size: number; c
   );
 }
 
-function Legend({ color, text, line, dashed, lock }: { color: string; text: string; line?: boolean; dashed?: boolean; lock?: boolean }) {
-  return (
-    <View style={styles.legItem}>
+function Legend({ color, text, line, dashed, lock, active, onPress }: { color: string; text: string; line?: boolean; dashed?: boolean; lock?: boolean; active?: boolean; onPress?: () => void }) {
+  const body = (
+    <View style={[styles.legItem, active ? [styles.legActive, { borderColor: color }] : null]}>
       {lock ? (
         <Svg width={14} height={14}>
           <LockPath x={7} y={8} size={11} color={color} />
@@ -453,10 +526,16 @@ function Legend({ color, text, line, dashed, lock }: { color: string; text: stri
       <Text style={styles.legText}>{text}</Text>
     </View>
   );
+  if (!onPress) return body;
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityState={{ selected: !!active }} accessibilityLabel={active ? `Show every variation` : `Show only ${text}`}>
+      {body}
+    </Pressable>
+  );
 }
 
-function Row({ san, tag, color, note, num }: { san: string; tag: string; color: string; note?: string; num?: number }) {
-  return (
+function Row({ san, tag, color, note, num, more, onPress }: { san: string; tag: string; color: string; note?: string; num?: number; more?: number | 'open'; onPress?: () => void }) {
+  const body = (
     <View style={styles.row}>
       {num !== undefined ? (
         <View style={[styles.num, { backgroundColor: color }]}>
@@ -470,7 +549,14 @@ function Row({ san, tag, color, note, num }: { san: string; tag: string; color: 
         </View>
       ) : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
+      {more !== undefined ? <Text style={[styles.more, { color }]}>{more === 'open' ? 'Hide' : `+${more}`}</Text> : null}
     </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={more === 'open' ? `Hide what comes after ${san}` : `Show what comes after ${san}`}>
+      {body}
+    </Pressable>
   );
 }
 
@@ -489,9 +575,11 @@ const styles = StyleSheet.create({
   num: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   numText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
   legText: { color: colors.textSecondary, fontSize: 12 },
+  legActive: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1, backgroundColor: colors.surfaceHigh },
+  more: { fontSize: 13, fontWeight: '700', marginLeft: 'auto' },
   tip: { color: colors.textTertiary, fontSize: 13 },
-  list: { alignSelf: 'stretch', gap: 2, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surface },
-  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, minHeight: 34 },
+  list: { alignSelf: 'stretch', gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surface },
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 2, minHeight: 34, paddingVertical: 2 },
   san: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', minWidth: 44 },
   tag: { borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 2 },
   tagText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },

@@ -1118,7 +1118,7 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
   const h2 = sum2 ? mean(parts2) : 0;
   // h3
   let h3: number | null = null;
-  if (engine) {
+  if (engine && !o.upTo) {
     let ok = 0;
     let all = 0;
     const seen = new Set<string>();
@@ -1146,7 +1146,7 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
   }
   // h4
   let h4: number | null = null;
-  if (engine) {
+  if (engine && !o.upTo) {
     let ok = 0;
     let all = 0;
     for (const c of o.cards.filter((x) => x.level === '3b'))
@@ -1171,8 +1171,9 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
     h4 = ratio(ok, all);
   }
   // h5
+  // (h3–h5 judge levels 3a–4: not made by "Levels 1 and 2".)
   let h5: number | null = null;
-  {
+  if (!o.upTo) {
     const start = playLine(o.startMoves);
     let st = start ? start.states[start.states.length - 1] : null;
     const pre: string[] = [];
@@ -1222,7 +1223,40 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
     }
   }
   const h6 = ratio(o.cards.filter((c) => c.level).length, o.cards.length);
-  const parts = { h1, h2, h3, h4, h5, h6 };
+  // h7 (2026-12-23): the Summary shows per piece and colour one move first
+  // and the rest on a tap, so each colour must hang together: every arrow
+  // starts where the piece is in that colour (its square, a duplicate, a ring
+  // or the end of an earlier arrow of that colour; the Evans's Bb4-a5 without
+  // Bxb4 did not), and each colour's first arrow says when (the opponent's
+  // move it answers or, another variation, that variation's own move).
+  let h7: number | null = null;
+  if (ghosts2?.variations) {
+    let ok = 0;
+    let all = 0;
+    const vars = ghosts2.variations;
+    for (const p of ghosts2.pieces) {
+      const stays = p.stays ?? [];
+      const cols = [...new Set([...p.spots, ...p.arrows, ...stays].map((x) => x.v ?? -1))];
+      for (const c of cols) {
+        const name = c < 0 ? ghosts2.main.title : vars[c]?.title ?? '?';
+        const inC = <T extends { v?: number }>(xs: T[]) => xs.filter((x) => (x.v ?? -1) === c);
+        const arrows = inC(p.arrows);
+        const here = new Set([p.square, ...p.spots.filter((x) => x.main || (x.v ?? -1) === c).map((x) => x.to), ...inC(stays).map((x) => x.at), ...arrows.map((a) => a.to)]);
+        for (const a of arrows) {
+          all += 1;
+          if (here.has(a.from)) ok += 1;
+          else if (notes.length < 16) notes.push(`level 2: Summary: ${a.san} (${name}) starts on ${a.from}, where the ${p.piece} from ${p.square} never is`);
+        }
+        const first = inC(p.spots)[0] ? null : arrows.find((a) => a.from === p.square) ?? arrows[0];
+        if (!first) continue;
+        all += 1;
+        if (first.their || first.label || (c >= 0 && vars[c]?.move)) ok += 1;
+        else if (notes.length < 16) notes.push(`level 2: Summary: ${first.san} (${name}) does not say when`);
+      }
+    }
+    h7 = ratio(ok, all);
+  }
+  const parts = { h1, h2, h3, h4, h5, h6, h7 };
   const score = mean(Object.values(parts));
   return { score, pass: score === null ? null : score >= THRESHOLDS.h, parts, notes };
 }

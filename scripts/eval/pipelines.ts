@@ -39,7 +39,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
   const r = await scanOpening(stateOf(start), tc.color, fetcher, new Map(), DEFAULT_MAP_OPTIONS, undefined, () => false, referee);
   let n = 0;
   const setup = start.setupMoves.map((m, i) => ({ from: m.from, to: m.to, promotion: m.promotion, san: played.sans[i] }));
-  const built = await buildOpening({ result: r, yourColor: tc.color, setup, fetcher, source: SOURCE, newId: () => `id${++n}`, engineEval: referee, engineLines: cloudThenPhone(() => eng.analyzeOnce), ...(process.env.EVAL_UP_TO === '2' ? { upTo: '2' as const } : {}) });
+  const built = await buildOpening({ result: r, yourColor: tc.color, setup, fetcher, source: SOURCE, newId: () => `id${++n}`, engineEval: referee, engineLines: cloudThenPhone(() => eng.analyzeOnce), ...(tc.upTo === '2' || process.env.EVAL_UP_TO === '2' ? { upTo: '2' as const } : {}) });
   const nameOf = new Map(built.cards.map((c) => [c.id, c]));
   const linkify = (a: GenArrow): GenArrow => {
     if (!a.notes?.linkCardId) return a;
@@ -66,7 +66,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
         : { moves: b.fromStandard ? [] : [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: [], circles: [], line: lineMovesText(b.line), ...(b.sheet ? { sheet: b.sheet } : {}) }
     )
   }));
-  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves: played.sans, summary: built.openingSummary, cards, problems: [] };
+  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves: played.sans, summary: built.openingSummary, cards, problems: [], ...(tc.upTo ? { upTo: tc.upTo } : {}) };
 }
 
 interface Step {

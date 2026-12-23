@@ -1,7 +1,7 @@
 // The opening evaluation (docs/DOEL_OPENINGEN.md). Run through scripts/eval/run.sh:
 //   gold <store.json> <opening name> <out.json>   Jonas's opening as the gold set
 //   pgn <opening.json> <out.pgn>                  an opening as a Lichess study PGN
-//   generate --out <dir> [--strict] [--only <id>]  generate every test opening
+//   generate --out <dir> [--strict] [--only <id,id>]  generate every test opening
 //   score --run <dir> [--compare <dir>]            score a run (and repeatability)
 // Lichess and Stockfish answers come from web-build/eval-snapshot (recorded on
 // the first run; --strict uses only what is recorded).
@@ -41,7 +41,7 @@ async function generate() {
   const timing: Record<string, number> = {};
   try {
     for (const tc of TESTS) {
-      if (only && tc.id !== only) continue;
+      if (only && !only.split(',').includes(tc.id)) continue;
       const t0 = Date.now();
       process.stderr.write(`${tc.id} …\n`);
       let o: GenOpening;

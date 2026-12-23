@@ -192,6 +192,51 @@ function adviceAt(st: GameState, path: string[], last: Mv | null, boards: PlanBo
   return advice;
 }
 
+// The Summary with duplicates (2026-12-23): in the variations whose
+// opponent's move is on the way (else the most played one) a piece still on
+// its square goes to its duplicate, and a piece on an arrow's start follows
+// it; one with an opponent's move ("!h3") only right after that move.
+interface GhostBoard {
+  path: string[];
+  g: NonNullable<GenBoard['ghosts']>;
+}
+function ghostBoards(o: GenOpening): GhostBoard[] {
+  const out: GhostBoard[] = [];
+  for (const c of o.cards)
+    for (const b of c.boards) {
+      if (!b.ghosts) continue;
+      const p = playLine(b.moves);
+      if (p) out.push({ path: p.sans, g: b.ghosts });
+    }
+  return out;
+}
+function ghostAdvice(st: GameState, path: string[], last: Mv | null, gbs: GhostBoard[], you: 'w' | 'b'): Mv[] {
+  const out: Mv[] = [];
+  const same = (a: string, b: string) => a.replace(/[+#]/g, '') === b.replace(/[+#]/g, '');
+  for (const { path: at, g } of gbs) {
+    if (at.length > path.length || !at.every((x, i) => same(x, path[i]))) continue;
+    const p = playLine(path);
+    if (!p) continue;
+    const theirs = p.moves.slice(at.length).filter((_, i) => p.states[at.length + i].turn !== you);
+    const vs = (g.variations ?? []).flatMap((v, i) => (v.move && theirs.some((m) => m.from === v.move!.from && m.to === v.move!.to) ? [i] : []));
+    const inColour = (v?: number) => (v === undefined ? true : vs.includes(v));
+    const now = (t?: { from: string; to: string }) => !t || (!!last && last.from === t.from && last.to === t.to);
+    for (const piece of g.pieces) {
+      if (st.pieces[piece.square] === piece.piece) {
+        const spot = piece.spots.find((x) => x.v !== undefined && vs.includes(x.v) && now(x.their)) ?? piece.spots.find((x) => x.v === undefined && now(x.their));
+        if (spot) {
+          const to = spot.san.startsWith('O-O') ? `${spot.san === 'O-O' ? 'g' : 'c'}${you === 'w' ? '1' : '8'}` : spot.to;
+          const m = { from: piece.square, to };
+          if (legal(st, m, you)) out.push(m);
+        }
+      }
+      for (const a of piece.arrows)
+        if (st.pieces[a.from] === piece.piece && inColour(a.v) && now(a.their) && legal(st, a, you)) out.push({ from: a.from, to: a.to });
+    }
+  }
+  return out;
+}
+
 export interface Coverage {
   score: number | null;
   nodes: number;
@@ -205,6 +250,7 @@ export async function coverage(o: GenOpening): Promise<Coverage> {
   const boards = planBoards(o);
   const lines = lineAdvice(o);
   const paths = pathAdvice(o);
+  const ghosts = ghostBoards(o);
   const you = o.color;
   let requests = 0;
   let covered = 0;
@@ -246,7 +292,7 @@ export async function coverage(o: GenOpening): Promise<Coverage> {
       .filter((m) => m.games / res.games >= COVERAGE.PLAYED)
       .map((m) => ({ m, mv: moveForSan(n.st, m.san) }))
       .filter((x): x is { m: (typeof res.moves)[number]; mv: NonNullable<ReturnType<typeof moveForSan>> } => !!x.mv);
-    const advice = adviceAt(n.st, n.path, n.last, boards, lines, paths, you);
+    const advice = [...adviceAt(n.st, n.path, n.last, boards, lines, paths, you), ...ghostAdvice(n.st, n.path, n.last, ghosts, you)];
     const said = played.filter((p) => advice.some((a) => a.from === p.mv.from && a.to === p.mv.to));
     // An obvious answer (taking back where the shield shows it, a free
     // piece) needs no advice: the opening covers it by leaving it out.
