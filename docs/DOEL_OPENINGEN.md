@@ -215,6 +215,30 @@ Known gaps: !O-O => Be7 (Jonas's "e7 without !Nc3") is not a rule: Be7 is also p
 
 Delivered: the same copy page, version 5: https://claude.ai/artifact/SLKdVVFnmjU1dbjeZ1D6cZ
 
+### Five White openings, levels 1 and 2 (2026-12-23, run `w6`)
+
+Jonas: per colour one dashed move of theirs and one arrow of your piece, the rest in the row's note and on a tap; a legend colour shows only that variation; then five White openings with "Levels 1 and 2", run by the code only. New test cases (pipeline `openingMap`, `upTo: '2'`): `vienna-gambit-l2` (1.e4 e5 2.Nc3 Nf6 3.f4), `vienna-l2` (1.e4 e5 2.Nc3), `tarrasch-l2` (1.e4 e6 2.d4 d5 3.Nd2), `scandi-l2` (1.e4 d5 2.exd5), `maroczy-l2` (the Accelerated Dragon Maróczy, 5.c4). Their live explorer answers took about 17 minutes per opening (recorded in the snapshot; later runs one minute).
+
+Eval changes: h3–h5 are not measured for a Levels 1 and 2 opening (no level 3 and 4 cards); new h7: on the Summary every arrow starts where the piece stands in that colour (its square, a duplicate of the most played variation or of the same colour, a ring or the end of another arrow of that colour) and each colour's first arrow comes with the opponent's move or a label. Coverage (g) reads the duplicates (`ghostAdvice` in `coverage.ts`): it found Vienna Gambit 0.72 → 0.85 and the Italian 0.94 → 0.98, both from duplicates the old reading missed.
+
+Rounds:
+- `w1`/`w1b` (first output): Tarrasch h7 0.86, the Open System's Bxc6+ and Bxd7+ started on b5 while that colour's bishop went to c4 → a rule's piece first gets its way there along the rule's own line, labelled after the opponent's move before it ("Bb5 !Nc6 after !c5").
+- Vienna Game g 0.72: 2...Nf6 47% and 2...Nc6 41%, and only the first had an In order card → `CLOSE_SECOND` 0.75: a variation played at least 3/4 as often as the most played one gets its own level 2 card "In order: Max Lange Defense" (and no level 4 drill); g 0.88.
+- `w3`: that change also left the old "Summary" card in (two Summary cards, parse failed on 12 openings) → fixed (`w4`, mean 0.969).
+- Web test of the five Summaries: the Maróczy queen had a duplicate on its own square d1 (an exception after !Ng4 Qxg4 !Nxd4 read from d1) → exceptions follow the piece along their own line (Qd1 is the arrow g4 → d1).
+
+Results `w6` (compare `w6b`, same code); all five pass every criterion:
+
+| Opening | g | h | Total |
+|---|---|---|---|
+| Vienna Gambit | 0.85 ✓ | 1.00 ✓ | 0.98 |
+| Vienna Game | 0.88 ✓ | 1.00 ✓ | 0.98 |
+| Anti French: Tarrasch | 0.81 ✓ | 1.00 ✓ | 0.97 |
+| Anti Scandinavian | 0.86 ✓ | 1.00 ✓ | 0.98 |
+| Anti Sicilian: Maróczy | 1.00 ✓ | 1.00 ✓ | 1.00 |
+
+Mean of all 16 test openings 0.969 (was 0.961 at `n12`); a, b, c, e and f are 1.00 for all five. Known gaps: pawn moves of a variation without an In order card are not on the Summary (Vienna Gambit after !f5: d3; Tarrasch after !c5 Ngf3 Nc6: exd5); the Vienna Game's Falkbeer line goes 3.f4 (the shared rule's pick), so it overlaps the Vienna Gambit.
+
 ### Levels 1 and 2 from the app (2026-12-22, run `n12`)
 
 Jonas: "a new opening, its moves, then an option to make levels 1 and 2". New opening → "Levels 1 and 2 (Lichess)" is the Opening map with `upTo: '2'`: the same level 1 and 2 cards (Scotch 4...Nf6 in the eval with `EVAL_UP_TO=2`: identical to the full run, 24 s instead of 46 s; in the web test build with the live explorer the same Summary with the ring on g4). Your threats (3b) and the other variations (4) are skipped; the Specific lines and rules of thumb are still worked out because the Summary's arrows come from them.

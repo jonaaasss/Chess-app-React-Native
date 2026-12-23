@@ -70,6 +70,10 @@ const MAX_CARD_BOARDS = 8;
 // of thumb (the least played lines) are left out.
 const MAX_LEVEL_BOARDS = 24;
 const MAX_OTHER_DRILLS = 4;
+// A variation played at least this share as often as the most played one is
+// level 2 as well: its own "In order" card (2026-12-23, Vienna Game: 2...Nf6
+// 47% and 2...Nc6 41%; one card left 41% of the games without a setup).
+const CLOSE_SECOND = 0.75;
 
 export type BoardSpec =
   | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet; ghosts?: BoardGhosts }
@@ -1137,6 +1141,8 @@ export async function buildOpening(args: {
   // named by its move already (5.Nc3).
   const afterOf = (title: string, label: string) => (label && !/^\d/.test(title) ? `after ${label.replace(/ \/ /g, ' or ')}, ` : '');
   let mainSetup: { from: string; to: string }[] = [];
+  // The variations with an In order card of their own on level 2 (CLOSE_SECOND).
+  const closeSeconds = new Set<number>();
   // The Summary's duplicates (ghostSummary.ts): the sheet's moves per piece,
   // the level 3a rules of thumb and, as the orange "later" arrows, the most
   // played moves after the end of the main line (explorer; your move in at
@@ -1439,7 +1445,7 @@ export async function buildOpening(args: {
           kind: 'summary',
           name: 'Summary: where your pieces go',
           level: '2',
-          info: `Your pieces: green in ${theName(mainFam.title)} (${pct}% of the games), red in other variations and after the opponent's moves`,
+          info: `Your pieces: green in ${theName(mainFam.title)} (${pct}% of the games), a colour per other variation`,
           boards: [
             {
               id: newId(),
@@ -1447,7 +1453,7 @@ export async function buildOpening(args: {
               path: at.path,
               final: at.state,
               text: [
-                `Where your pieces go. Green: in ${several ? `the most played variation, ${theName(mainFam.title)} (${afterOf(mainFam.title, rawMain.label)}${pct}% of the games)` : 'every line'}. Red: in another variation or after the opponent's move under it. Arrows: where a piece goes after that, orange later whatever comes, red after the opponent's move on it. Tap a piece for its arrows and the list.`,
+                `Where your pieces go. Green: in ${several ? `the most played variation, ${theName(mainFam.title)} (${afterOf(mainFam.title, rawMain.label)}${pct}% of the games)` : 'every line'}. Every other variation has its own colour (the legend). A dashed arrow is the opponent's move, the arrow after it where your piece goes. Tap a piece: per colour its first move, the rest in its row; tap that arrow or row for the rest. Tap a colour in the legend for only that variation.`,
                 `Source: ${source}`
               ].join('\n'),
               arrows: [],
@@ -1479,7 +1485,43 @@ export async function buildOpening(args: {
             }
           ]
         });
-      else if (mainSetup.length > 0) {
+      if (drill)
+        for (const fi of sheet.families.map((_, i) => i)) {
+          const f = sheet.families[fi];
+          if (fi === mainIdx || f.steps.length === 0 || f.share < CLOSE_SECOND * mainFam.share) continue;
+          const d = drillOf(rawSheet.families[fi]);
+          if (!d) continue;
+          closeSeconds.add(fi);
+          const p2 = Math.round(f.share * 100);
+          cards.push({
+            id: newId(),
+            kind: 'drill',
+            name: `In order: ${f.title}`,
+            level: '2',
+            info: `Your setup move by move in ${theName(f.title)}, ${p2}% of the games: ${d.own.join(' ')}`,
+            boards: [
+              {
+                id: newId(),
+                kind: 'reactions',
+                path: at.path,
+                start: at.state,
+                line: d.line,
+                sheet: {
+                  ...sheet,
+                  families: [{ ...f, exceptions: [] }],
+                  pieces: sheet.pieces
+                    .map((p) => ({ ...p, moves: p.moves.filter((m) => m.families.includes(fi) && !m.exception).map((m) => ({ ...m, families: [0] })) }))
+                    .filter((p) => p.moves.length > 0)
+                },
+                text: [
+                  `Your setup in ${theName(f.title)} (${afterOf(f.title, rawSheet.families[fi].label)}${p2}% of the games, almost as often as ${theName(mainFam.title)}), one move after the other, in its most played line: ${d.own.join(' ')}.`,
+                  `Source: ${source}`
+                ].join('\n')
+              }
+            ]
+          });
+        }
+      if (!drill && mainSetup.length > 0) {
         const order = mainSetup.map((a) => sanOf(rawMain, a));
         cards.push({
           id: newId(),
@@ -1503,7 +1545,7 @@ export async function buildOpening(args: {
             }
           ]
         });
-      } else cards.push({ ...oldSummary(), level: '2' });
+      } else if (!drill) cards.push({ ...oldSummary(), level: '2' });
     } else cards.push({ ...oldSummary(), level: '2' });
 
     // Level 3b: your own threats and when they work (ownThreats.ts).
@@ -1593,7 +1635,7 @@ export async function buildOpening(args: {
           boards: famBoards
         });
       }
-      const drills = others.slice(0, MAX_OTHER_DRILLS).flatMap((fi): BoardSpec[] => {
+      const drills = others.filter((fi) => !closeSeconds.has(fi)).slice(0, MAX_OTHER_DRILLS).flatMap((fi): BoardSpec[] => {
         const d = drillOf(rawSheet.families[fi]);
         if (!d) return [];
         const f = sheet.families[fi];
@@ -1609,7 +1651,7 @@ export async function buildOpening(args: {
         ];
       });
       if (drills.length > 0)
-        cards.push({ id: newId(), kind: 'drill', name: 'In order: other variations', level: '4', info: others.slice(0, MAX_OTHER_DRILLS).map((fi) => sheet.families[fi].title).join(', '), boards: drills });
+        cards.push({ id: newId(), kind: 'drill', name: 'In order: other variations', level: '4', info: others.filter((fi) => !closeSeconds.has(fi)).slice(0, MAX_OTHER_DRILLS).map((fi) => sheet.families[fi].title).join(', '), boards: drills });
       // A quiet group's "Reaction: !X" card shows where your pieces go after
       // !X: level 2 does that for the most played variation and the Other
       // variations sheet for the others, so such a card is left out (and the

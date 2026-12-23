@@ -108,7 +108,7 @@ export function GhostSummaryView({
     const alts = ch.rest.filter((r) => 'from' in r && 'from' in x && r.label === x.label && r.from === x.from);
     const next = ch.rest
       .filter((r) => !alts.includes(r))
-      .map((r) => (r.label?.startsWith('!') ? `${r.label.split(' after ')[0]} ${itemSan(r)}` : r.label?.startsWith('after ') && r.label !== x.label ? `${itemSan(r)} ${r.label}` : itemSan(r)));
+      .map((r) => (r.label?.startsWith('!') ? `${r.label.split(' after ')[0]} ${itemSan(r)}` : r.label?.startsWith('after ') && !x.label?.endsWith(r.label) ? `${itemSan(r)} ${r.label}` : itemSan(r)));
     return [x.note, next.length ? `Then: ${next.join(', ')}` : '', alts.length ? `or ${alts.map(itemSan).join(', or ')}` : ''].filter(Boolean).join(' · ');
   };
   const hitsItem = (x: Item, sq: string) => ('at' in x ? x.at === sq : x.to === sq);
@@ -357,7 +357,8 @@ export function GhostSummaryView({
   // Summaries: the label (red) or "later".
   const tagOf = (x: GhostSpot | GhostArrow | GhostStay, threat: boolean, main: boolean): string => {
     if (!vars) return main ? ghosts.main.title : x.label ?? ('provoked' in x && !x.provoked ? 'later' : '');
-    if (threat && x.label) return x.label;
+    // A move right after an opponent's move ("!Nc6 after !c5") says when; the colour says the variation.
+    if (x.label && (threat || x.label.startsWith('!'))) return x.label;
     return x.v === undefined ? ghosts.main.title : vars[x.v]?.title ?? '';
   };
   const numOf = (x: GhostSpot | GhostArrow | GhostStay) => {

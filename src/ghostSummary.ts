@@ -323,6 +323,15 @@ export function buildGhosts(args: {
         const threat = threatAt(exPath);
         const their = theirOf(threat, exPath);
         exceptions.push(() => {
+          // Where the piece really stands then (Maróczy: !Ng4 Qxg4 !Nxd4 Qd1,
+          // not a duplicate on d1 itself; 2026-12-23).
+          const way = exPath ? routeOf(exPath, p.square) : [];
+          const at = way.length ? way[way.length - 1].to : from;
+          if (at === m.to) return;
+          if (at !== from) {
+            if (addArrow(g, at, m.to, m.san, threat, { label: threat || !lab ? lab : naOf(lab), note, their })) arrive(g, m.to, path, undefined);
+            return;
+          }
           if (from === p.square && home ? addSpot(g, m.to, m.san, false, { label: lab, note, their }) : addArrow(g, from, m.to, m.san, threat, { label: threat || !lab ? lab : naOf(lab), note, their })) arrive(g, m.to, path, undefined);
         });
       }
@@ -338,6 +347,31 @@ export function buildGhosts(args: {
     });
     return fi === undefined ? undefined : familyMove(sheet.families[fi].label);
   };
+  // Whether the piece is shown on `sq` in variation `vkey` (or in the most played one).
+  const reaches = (g: GhostPiece, sq: string, vkey: string | undefined): boolean => {
+    const ok = (x: GhostSpot | GhostArrow) => keyOf.get(x) === undefined || keyOf.get(x) === vkey;
+    return g.spots.some((s) => s.to === sq && ok(s)) || g.arrows.some((a) => a.to === sq && ok(a));
+  };
+  // The moves of the piece that starts on `origin`, along `path`.
+  const routeOf = (path: string[], origin: string): { from: string; to: string; san: string; path: string[] }[] => {
+    const out: { from: string; to: string; san: string; path: string[] }[] = [];
+    let st = start;
+    let at = origin;
+    for (let i = 0; i < path.length; i++) {
+      const mv = moveForSan(st, path[i]);
+      if (!mv) break;
+      if (mv.from === at) {
+        out.push({ from: mv.from, to: mv.to, san: path[i], path: path.slice(0, i + 1) });
+        at = mv.to;
+      } else if (mv.to === at) break; // taken
+      try {
+        st = makeMove(st, mv.from, mv.to, mv.promotion).next;
+      } catch {
+        break;
+      }
+    }
+    return out;
+  };
   for (const r of rules) {
     const origin = originAfter(start, r.path, r.from, yourColor);
     const g = origin ? pieceAt(origin) : null;
@@ -348,6 +382,19 @@ export function buildGhosts(args: {
     const their = theirOf(threat, r.path);
     // Not a direct threat: the variation it belongs to ("after !Bd3"), else the move.
     const label = threat ? withFamily(r.label, fam) : fam ? naOf(fam) : r.label;
+    // A rule that starts where the piece is not shown in its variation
+    // (Bxc6+ from b5 while the Open System's bishop goes to c4): first its
+    // way there along the rule's own line (2026-12-23, criterion h7).
+    if (r.from !== origin && !reaches(g, r.from, vkey)) {
+      const v = vkey ? vars.get(vkey) : undefined;
+      const note = v ? `${v.title}, ${pct(v.share)} of the games` : r.note;
+      const way = fam ? naOf(fam) : undefined;
+      for (const step of routeOf(r.path, origin)) {
+        // Right after the opponent's move before it ("!exd5 after !c5").
+        const lab = step.path.length > 1 ? withFamily(`!${bare(step.path[step.path.length - 2])}`, fam) : way;
+        if (step.from === origin && isHome(origin, g.piece) ? addSpot(g, step.to, step.san, false, { label: lab, note, vkey }) : addArrow(g, step.from, step.to, step.san, false, { label: lab, note, vkey })) arrive(g, step.to, step.path, vkey);
+      }
+    }
     if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, { label, note: r.note, vkey, their }) : addArrow(g, r.from, r.to, r.san, threat, { label: threat || !label ? label : naOf(label), note: r.note, vkey, their })) arrive(g, r.to, [...r.path, r.san], vkey);
   }
   for (const run of exceptions) run();
