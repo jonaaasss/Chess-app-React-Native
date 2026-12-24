@@ -124,6 +124,27 @@ export function GhostSummaryView({
     return m;
   }, [ghosts]);
 
+  // When a duplicate is played (Jonas, 2026-12-24: "you must see the
+  // conditions to play that move"): the opponent's move that brings it
+  // ("!Nc6"; "after !c5": somewhere after it), the condition of a step of the
+  // most played variation ("Step 3, after !cxd4" → "!cxd4"), nothing for a
+  // plain step (green says: always). With the piece's square in front when
+  // two pieces of that kind have duplicates ("f1 · !Nc6").
+  const twins = new Set(ghosts.pieces.filter((p) => p.spots.length > 0 && ghosts.pieces.some((q) => q !== p && q.piece === p.piece && q.spots.length > 0)).map((p) => p.square));
+  const whenOf = (owner: GhostPiece, sp: GhostSpot): string => {
+    // The rook of a castling: the king says it.
+    if (owner.piece[1] === 'R' && sp.san.startsWith('O-O')) return '';
+    let cond = '';
+    if (sp.label) cond = sp.label.startsWith('after ') ? sp.label : sp.label.split(' after ')[0];
+    else if (sp.main && sp.note) cond = /after (!\S+)/.exec(sp.note)?.[1] ?? '';
+    // The variation's own move ("!c5" in the Open System): the colour says it.
+    const mv = sp.v !== undefined ? vars?.[sp.v]?.move : undefined;
+    const castle = mv && /^e[18]$/.test(mv.from) && /^[gc][18]$/.test(mv.to) ? (mv.to[0] === 'g' ? 'O-O' : 'O-O-O') : null;
+    const bare = cond.replace(/[+#]/g, '');
+    if (mv && (castle ? bare.endsWith(`!${castle}`) : bare.endsWith(mv.to))) return '';
+    return cond;
+  };
+
   if (!start) return <Text style={styles.cap}>This Summary can't be shown: its start position is missing.</Text>;
 
   const xy = (sq: string) => {
@@ -407,6 +428,15 @@ export function GhostSummaryView({
                   <G transform={`translate(${cx - s * 0.42} ${cy - s * 0.42}) scale(${(s * 0.84) / 45})`} opacity={0.8}>
                     <PieceArt code={g.piece} />
                   </G>
+                  {/* Which of two pieces of a kind ("f1"): in the top-left corner. */}
+                  {vars && twins.has(g.owner.square) ? (
+                    <G>
+                      <Rect x={cx - s / 2 - 2} y={cy - s / 2 - 2} width={labelFs * 1.45} height={labelFs + 2} rx={3} fill={color} />
+                      <SvgText x={cx - s / 2 - 2 + labelFs * 0.725} y={cy - s / 2 - 2 + labelFs * 0.86} fontSize={labelFs * 0.9} fontWeight="800" fill="#ffffff" textAnchor="middle">
+                        {g.owner.square}
+                      </SvgText>
+                    </G>
+                  ) : null}
                 </G>
               );
             });
@@ -418,6 +448,19 @@ export function GhostSummaryView({
               !vars && !g.spot.main && g.spot.label ? [chip(list.length > 1 ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2, y + cell - labelFs * 0.55 - 1, g.spot.label, RED, `l${sq}${j}`, dimOf(g.owner))] : []
             );
           })}
+          {/* When each duplicate is played, under it (two on a square: the second one lower). */}
+          {vars &&
+            [...bySquare.entries()].flatMap(([sq, list]) => {
+              const { x, y } = xy(sq);
+              return list.flatMap((g, j) => {
+                if ((only !== null && (g.spot.v ?? -1) !== only) || (selected && g.owner !== selected) || (g.owner === selected && !shows(g.spot))) return [];
+                const text = whenOf(g.owner, g.spot);
+                if (!text) return [];
+                const cx = list.length > 1 ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2;
+                const cy = y + cell - labelFs * 0.55 - 1 + (list.length > 1 && j > 0 ? labelFs + 6 : 0);
+                return [chip(cx, cy, text, spotColor(g.spot), `w${sq}${j}`)];
+              });
+            })}
           {dashedEls}
           {stayEls}
           {arrowEls}
