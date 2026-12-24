@@ -594,6 +594,7 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
   const title = optStr(v.main.title, `${where} "main.title"`)?.trim() ?? '';
   const share = v.main.share;
   if (typeof share !== 'number' || share < 0 || share > 1) return fail(`${where}: "main.share" must be a number from 0 to 1.`);
+  const mainSan = optStr(v.main.san, `${where} "main.san"`)?.trim().slice(0, 40) || undefined;
   if (!Array.isArray(v.pieces) || v.pieces.length === 0 || v.pieces.length > 16) return fail(`${where}: "pieces" must be a list of 1 to 16.`);
   const label = (x: unknown, w: string) => {
     const t = optStr(x, w)?.trim();
@@ -614,7 +615,8 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
     if (!t) return fail(`${vw} needs "title".`);
     if (typeof x.share !== 'number' || x.share < 0 || x.share > 1) return fail(`${vw}: "share" must be a number from 0 to 1.`);
     const move = squares(x.move, `${vw} "move"`);
-    return { title: t, share: x.share, ...(move ? { move } : {}) };
+    const san = label(x.san, `${vw} "san"`);
+    return { title: t, share: x.share, ...(move ? { move } : {}), ...(san ? { san } : {}) };
   });
   const varOf = (x: unknown, w: string): number | undefined => {
     if (x === undefined) return undefined;
@@ -674,7 +676,7 @@ function parseGhosts(v: unknown, where: string, final: GameState): BoardGhosts {
     if (spots.length + arrows.length + stays.length === 0) return fail(`${w} needs at least one spot, arrow or stay.`);
     return { square: sq, piece, spots, arrows, ...(stays.length ? { stays } : {}) };
   });
-  return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), main: { title, share }, ...(variations ? { variations } : {}), pieces };
+  return { fen: toFen(final.pieces, final.turn, final.castling, final.enPassant), main: { title, share, ...(mainSan ? { san: mainSan } : {}) }, ...(variations ? { variations } : {}), pieces };
 }
 
 export function parseOpeningImport(raw: string): ParseResult {

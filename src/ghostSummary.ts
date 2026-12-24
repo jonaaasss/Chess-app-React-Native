@@ -18,7 +18,7 @@
 // the explorer (a piece that only moves there gets its duplicate too) and
 // what a piece does next after a threat or later in its variation.
 
-import { makeMove, type GameState } from './chessEngine';
+import { makeMove, pseudoMovesFrom, type GameState } from './chessEngine';
 import { toFen } from './chess';
 import { moveForSan } from './lichessExplorer';
 import type { BoardGhosts, BoardSheet, GhostArrow, GhostPiece, GhostSpot, GhostSquares, GhostStay, GhostVariation, PieceCode } from './types';
@@ -104,6 +104,9 @@ function condLabel(cond: string): string | undefined {
 
 // The opponent's move that makes a family ("!Nxc6 !Bd3" → "!Bd3"; several
 // moves of one choice, "!O-O / !d3", stay whole).
+// A family's move for the legend, without "!" ("Nf6", "O-O / d3").
+const sanOf = (fm: string): string | undefined => fm.replace(/!/g, '').trim() || undefined;
+
 function familyMove(label: string): string {
   return label.includes('/') ? label : (label.split(' ').pop() ?? label);
 }
@@ -156,12 +159,15 @@ export function buildGhosts(args: {
     out.set(sq, g);
     return g;
   };
-  type Extra = { label?: string; note?: string; vkey?: string; their?: GhostSquares };
+  // `path`: the moves from the opening's start up to and with this one (not stored).
+  type Extra = { label?: string; note?: string; vkey?: string; their?: GhostSquares; path?: string[] };
+  const spotPath = new Map<GhostSpot, string[]>();
   const extras = (x: Extra) => ({ ...(x.label ? { label: fit(x.label) } : {}), ...(x.note ? { note: fit(x.note) } : {}), ...(x.their ? { their: x.their } : {}) });
   const addSpot = (g: GhostPiece, to: string, san: string, main: boolean, x: Extra = {}): boolean => {
     if (g.spots.length >= MAX_GHOSTS || g.spots.some((s) => s.to === to)) return false;
     const spot: GhostSpot = { to, san, main, ...extras(x) };
     g.spots.push(spot);
+    if (x.path) spotPath.set(spot, x.path);
     if (x.vkey) keyOf.set(spot, x.vkey);
     // Castling: the rook gets a duplicate as well.
     if (g.piece[1] === 'K' && /^O-O/.test(san)) {
@@ -240,7 +246,8 @@ export function buildGhosts(args: {
   const famKey = (fi: number): string => {
     const k = `f${fi}`;
     const f = sheet.families[fi];
-    if (!vars.has(k)) vars.set(k, { title: f.title, share: f.share, ...(famMove(f.path ?? []) ? { move: famMove(f.path ?? []) } : {}) });
+    const san = sanOf(familyMove(f.label));
+    if (!vars.has(k)) vars.set(k, { title: f.title, share: f.share, ...(famMove(f.path ?? []) ? { move: famMove(f.path ?? []) } : {}), ...(san ? { san } : {}) });
     return k;
   };
   const prefixOf = (a: string[], b: string[]) => a.length <= b.length && a.every((s, k) => bare(s) === bare(b[k]));
@@ -279,6 +286,21 @@ export function buildGhosts(args: {
   const fit = (t?: string) => (t && t.length > 40 ? `${t.slice(0, 39)}…` : t);
 
   const exceptions: (() => void)[] = [];
+  // The most played variation's own move, when there are others: its
+  // duplicates say it too (Jonas, 2026-12-24: Bd3 "after !Nf6" and Bc4
+  // "after !c5" looked the same with only their colours).
+  const mainMove = others.some((i) => i !== mainIdx) ? familyMove(mainFam.label) : undefined;
+  const mainPath = mainFam.path ?? [];
+  // A label in the most played variation: with its move after "after".
+  // Only past the variation's own move: a move before it is played in every
+  // variation (Vienna Gambit: 5.Qf3 comes before 5...Nxc3).
+  const pastMain = (path: string[] | undefined): boolean => !!mainMove && !!path && path.length >= mainPath.length && mainPath.every((x, k) => bare(x) === bare(path[k]));
+  const inMain = (lab: string | undefined, path: string[] | undefined): string | undefined => {
+    if (!mainMove || !pastMain(path)) return lab;
+    if (lab) return withFamily(lab, mainMove);
+    const direct = !!path?.length && `!${bare(path[path.length - 1])}` === mainMove;
+    return direct ? mainMove : naOf(mainMove);
+  };
   // The families' own moves: the most played first, then the others.
   for (const fi of [mainIdx, ...others.filter((i) => i !== mainIdx)]) {
     const f = sheet.families[fi];
@@ -302,8 +324,8 @@ export function buildGhosts(args: {
           // Right after the variation's own move: "!Nc3"; later in it: "after !Bd3".
           const direct = !!fam && !!before?.length && `!${bare(before[before.length - 1])}` === fam;
           const spotLabel = threat ? withFamily(lab, fam) : fam ? (direct ? fam : naOf(fam)) : lab;
-          if (isMain) addSpot(g, m.to, m.san, true, { note: `Step ${m.step}${lab ? `, after ${lab}` : ''}`, their });
-          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, { label: spotLabel, note: `${f.title}, ${pct(f.share)} of the games`, vkey, their })) arrive(g, m.to, path, vkey);
+          if (isMain) addSpot(g, m.to, m.san, true, { label: inMain(lab, before), note: `Step ${m.step}${lab ? `, after ${lab}` : ''}`, their, path });
+          else if (!g.spots.some((s) => s.to === m.to) && addSpot(g, m.to, m.san, false, { label: spotLabel, note: `${f.title}, ${pct(f.share)} of the games`, vkey, their, path })) arrive(g, m.to, path, vkey);
         } else {
           const label = threat ? withFamily(lab, fam) : fam ? naOf(fam) : lab ? naOf(lab) : undefined;
           if (addArrow(g, cur, m.to, m.san, threat, { label, note: isMain ? `Step ${m.step}` : `${f.title}, ${pct(f.share)} of the games`, vkey, their }) && (threat || !isMain)) arrive(g, m.to, path, vkey);
@@ -332,7 +354,7 @@ export function buildGhosts(args: {
             if (addArrow(g, at, m.to, m.san, threat, { label: threat || !lab ? lab : naOf(lab), note, their })) arrive(g, m.to, path, undefined);
             return;
           }
-          if (from === p.square && home ? addSpot(g, m.to, m.san, false, { label: lab, note, their }) : addArrow(g, from, m.to, m.san, threat, { label: threat || !lab ? lab : naOf(lab), note, their })) arrive(g, m.to, path, undefined);
+          if (from === p.square && home ? addSpot(g, m.to, m.san, false, { label: inMain(lab, exPath), note, their, path }) : addArrow(g, from, m.to, m.san, threat, { label: threat || !lab ? lab : naOf(lab), note, their })) arrive(g, m.to, path, undefined);
         });
       }
     }
@@ -381,7 +403,8 @@ export function buildGhosts(args: {
     const vkey = keyForPath(r.path);
     const their = theirOf(threat, r.path);
     // Not a direct threat: the variation it belongs to ("after !Bd3"), else the move.
-    const label = threat ? withFamily(r.label, fam) : fam ? naOf(fam) : r.label;
+    // In the most played variation (past its move): that move too.
+    const label = !vkey && mainPath.length > 0 && prefixOf(mainPath, r.path) ? inMain(r.label, r.path) : threat ? withFamily(r.label, fam) : fam ? naOf(fam) : r.label;
     // A rule that starts where the piece is not shown in its variation
     // (Bxc6+ from b5 while the Open System's bishop goes to c4): first its
     // way there along the rule's own line (2026-12-23, criterion h7).
@@ -391,11 +414,15 @@ export function buildGhosts(args: {
       const way = fam ? naOf(fam) : undefined;
       for (const step of routeOf(r.path, origin)) {
         // Right after the opponent's move before it ("!exd5 after !c5").
-        const lab = step.path.length > 1 ? withFamily(`!${bare(step.path[step.path.length - 2])}`, fam) : way;
-        if (step.from === origin && isHome(origin, g.piece) ? addSpot(g, step.to, step.san, false, { label: lab, note, vkey }) : addArrow(g, step.from, step.to, step.san, false, { label: lab, note, vkey })) arrive(g, step.to, step.path, vkey);
+        const prevLab = step.path.length > 1 ? `!${bare(step.path[step.path.length - 2])}` : undefined;
+        const lab = !prevLab ? way : vkey ? withFamily(prevLab, fam) : inMain(prevLab, step.path.slice(0, -1));
+        if (step.from === origin && isHome(origin, g.piece) ? addSpot(g, step.to, step.san, false, { label: lab, note, vkey, path: step.path }) : addArrow(g, step.from, step.to, step.san, false, { label: lab, note, vkey })) arrive(g, step.to, step.path, vkey);
       }
     }
-    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, { label, note: r.note, vkey, their }) : addArrow(g, r.from, r.to, r.san, threat, { label: threat || !label ? label : naOf(label), note: r.note, vkey, their })) arrive(g, r.to, [...r.path, r.san], vkey);
+    // A duplicate keeps the rule's own move ("!Bc5 after !Nc6"), threat or not:
+    // it says when it is played (Jonas, 2026-12-24).
+    const spotLabel = label === r.label || !r.label || label?.startsWith('!') ? label : withFamily(r.label, fam);
+    if (r.from === origin && isHome(origin, g.piece) ? addSpot(g, r.to, r.san, false, { label: spotLabel, note: r.note, vkey, their, path: [...r.path, r.san] }) : addArrow(g, r.from, r.to, r.san, threat, { label: threat || !label ? label : naOf(label), note: r.note, vkey, their })) arrive(g, r.to, [...r.path, r.san], vkey);
   }
   for (const run of exceptions) run();
   for (const l of args.follow ?? []) {
@@ -411,12 +438,80 @@ export function buildGhosts(args: {
     if (!g || !origin) continue;
     // A piece that leaves its square only later in the main line (Rae8):
     // a duplicate there, and its own square empties (Jonas, 2026-12-21).
-    if (l.from === origin && isHome(origin, g.piece)) addSpot(g, l.to, l.san, true, { note: l.note });
+    if (l.from === origin && isHome(origin, g.piece)) addSpot(g, l.to, l.san, true, { label: inMain(undefined, l.path), note: l.note, path: [...l.path, l.san] });
     else addArrow(g, l.from, l.to, l.san, false, { note: l.note });
   }
 
   // The other variations in use, most played first, with their colour index;
   // the duplicates and arrows of variations beyond the colours go.
+  // A piece with several duplicates in one variation: each must say when it
+  // is played (Jonas, 2026-12-24: Bd3 and Bc4 looked the same). One with only
+  // a general label ("after !c5", or none, or the same as another), or one
+  // whose move is also played in another one's line (Scandinavian: Bc4 "!Nf6",
+  // while ...Nf6 comes in Bb5's line too), gets the opponent's move that
+  // decides it, in this order:
+  // 1. the latest opponent's move whose piece it hits from its new square
+  //    (Bc4 hits the queen of !Qxd5, Bf4 the bishop of !Bd6, Bb5 the
+  //    knight of !Nc6), when that piece is still there;
+  // 2. else the opponent's move where its line leaves the line of the nearest
+  //    other duplicate of that piece (Scandinavian: Bc4 after !c6, Bb5 after
+  //    !Nc6); when that move is yours, the opponent's move before it;
+  // 3. else the opponent's move right before it.
+  const youMove = (path: string[], i: number): boolean => (start.turn === yourColor ? i % 2 === 0 : i % 2 === 1);
+  const hitMove = (path: string[], from: number, skip: Set<string>): string | undefined => {
+    const st = play(path);
+    const mv = st ? moveForSan(play(path.slice(0, -1)) ?? start, path[path.length - 1]) : null;
+    if (!st || !mv) return undefined;
+    const hits = new Set(pseudoMovesFrom(st, mv.to).filter((sq) => st.pieces[sq] && st.pieces[sq]![0] !== yourColor));
+    for (let i = path.length - 2; i >= from; i--) {
+      if (youMove(path, i) || skip.has(bare(path[i]))) continue;
+      const before = play(path.slice(0, i));
+      const om = before ? moveForSan(before, path[i]) : null;
+      if (om && hits.has(om.to)) return path[i];
+    }
+    return undefined;
+  };
+  const splitMove = (path: string[], others: string[][], from: number): string | undefined => {
+    let at = -1;
+    for (const o of others) {
+      let k = 0;
+      while (k < path.length - 1 && k < o.length && bare(o[k]) === bare(path[k])) k++;
+      at = Math.max(at, k);
+    }
+    for (let i = Math.min(at, path.length - 2); i >= from; i--) if (!youMove(path, i)) return path[i];
+    return undefined;
+  };
+  for (const g of out.values()) {
+    const groups = new Map<string, GhostSpot[]>();
+    for (const sp of g.spots) {
+      if (g.piece[1] === 'R' && sp.san.startsWith('O-O')) continue;
+      const k = keyOf.get(sp) ?? '';
+      groups.set(k, [...(groups.get(k) ?? []), sp]);
+    }
+    for (const [k, list] of groups) {
+      if (list.length < 2) continue;
+      const fm = k.startsWith('f') ? familyMove(sheet.families[Number(k.slice(1))]?.label ?? '') : k ? undefined : mainMove;
+      // The moves of the other duplicates' lines, before their own move.
+      const seenBy = (sp: GhostSpot) => new Set(list.filter((o) => o !== sp).flatMap((o) => (spotPath.get(o) ?? []).slice(0, -1).map(bare)));
+      const general = (sp: GhostSpot) => {
+        if (!sp.label || sp.label.startsWith('after ') || list.filter((o) => o.label === sp.label).length > 1) return true;
+        const m = /^!(\S+)/.exec(sp.label)?.[1];
+        return !!m && seenBy(sp).has(bare(m));
+      };
+      for (const sp of list.filter(general)) {
+        const p = spotPath.get(sp);
+        if (!p || p.length < 2) continue;
+        // Search past the variation's own move (it is in the label already).
+        const own = fm ? p.findIndex((x) => `!${bare(x)}` === fm) : -1;
+        const from = own + 1;
+        const others = list.filter((o) => o !== sp).map((o) => spotPath.get(o)).filter((x): x is string[] => !!x);
+        const why = hitMove(p, from, seenBy(sp)) ?? splitMove(p, others, from) ?? (youMove(p, p.length - 2) ? undefined : p[p.length - 2]);
+        if (!why) continue;
+        const w = `!${bare(why)}`;
+        sp.label = fit(w === fm ? w : withFamily(w, fm));
+      }
+    }
+  }
   const used = new Set(keyOf.values());
   const order = [...vars.entries()].filter(([k]) => used.has(k)).sort((a, b) => b[1].share - a[1].share).slice(0, MAX_VARIATIONS);
   const index = new Map(order.map(([k], i) => [k, i]));
@@ -440,8 +535,30 @@ export function buildGhosts(args: {
   if (pieces.length === 0) return null;
   return {
     fen: toFen(start.pieces, start.turn, start.castling, start.enPassant),
-    main: { title: mainFam.title, share: mainFam.share },
+    main: { title: mainFam.title, share: mainFam.share, ...(others.length && sanOf(familyMove(mainFam.label)) ? { san: sanOf(familyMove(mainFam.label)) } : {}) },
     variations: order.map(([, v]) => v),
     pieces
   };
+}
+
+// When a duplicate is played (Jonas, 2026-12-24: "you must see the
+// conditions to play that move"): its label ("!Qxd5 after !c5"); older
+// Summaries without labels on the most played variation: the condition in
+// its note. Nothing for the rook of a castling (the king says it).
+export function ghostWhen(piece: GhostPiece, spot: GhostSpot): string {
+  if (piece.piece[1] === 'R' && spot.san.startsWith('O-O')) return '';
+  if (spot.label) return spot.label;
+  if (spot.main && spot.note) return /after (!\S+)/.exec(spot.note)?.[1] ?? '';
+  return '';
+}
+
+// The text under each of a piece's duplicates, as the Summary shows it: the
+// deciding move alone ("!Bb4+"; the legend names each variation's move),
+// with its "after !X" only where two of the piece's duplicates would
+// otherwise read the same (Vienna: Bc4 "!Nc6", Bb5 "!Nc6 after !Nf6").
+// Used by the eval (h8) as well.
+export function ghostChips(piece: GhostPiece): string[] {
+  const full = piece.spots.map((sp) => ghostWhen(piece, sp));
+  const short = full.map((t) => (t.startsWith('!') ? t.split(' after ')[0] : t));
+  return short.map((t, i) => (t && short.some((o, j) => j !== i && o === t) ? full[i] : t));
 }

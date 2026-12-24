@@ -14,6 +14,7 @@ import { checkPgn, toLichessPgn } from './pgn';
 import { moveIdea } from '../../src/moveIdeas';
 import { engineLinesFor, type EngineLines } from '../../src/planMaker';
 import { linePaths } from './pipelines';
+import { ghostChips } from '../../src/ghostSummary';
 
 // Stockfish for b14/b15 (the same source as the generators: Lichess cloud,
 // else Node Stockfish), set by main.ts before scoring.
@@ -1250,15 +1251,44 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
         const first = inC(p.spots)[0] ? null : arrows.find((a) => a.from === p.square) ?? arrows[0];
         if (!first) continue;
         all += 1;
-        if (first.their || first.label || (c >= 0 && vars[c]?.move)) ok += 1;
+        // (Not "its colour says it": the legend names the variation, not its move; Jonas, 2026-12-24.)
+        if (first.their || first.label) ok += 1;
         else if (notes.length < 16) notes.push(`level 2: Summary: ${first.san} (${name}) does not say when`);
       }
     }
     h7 = ratio(ok, all);
   }
-  const parts = { h1, h2, h3, h4, h5, h6, h7 };
+  // h8 (Jonas, 2026-12-24: "there is no difference between the conditions
+  // for Bd3 and Bc4"): on the overview, every duplicate of a piece that has
+  // more than one, and every duplicate outside the most played variation,
+  // shows when it is played (ghostChips, the text under it), and a piece's
+  // duplicates never show the same text.
+  let h8: number | null = null;
+  if (ghosts2?.variations?.length) {
+    let ok = 0;
+    let all = 0;
+    for (const p of ghosts2.pieces) {
+      // The texts as the Summary shows them (ghostChips: the deciding move, "after" only where needed).
+      const chips = ghostChips(p);
+      const spots = p.spots.filter((x) => !(p.piece[1] === 'R' && x.san.startsWith('O-O')));
+      const texts = spots.map((x) => chips[p.spots.indexOf(x)] ?? '');
+      spots.forEach((x, i) => {
+        if (spots.length < 2 && x.main) return;
+        all += 1;
+        const t = texts[i];
+        if (!t) {
+          if (notes.length < 20) notes.push(`level 2: Summary: ${x.san} (the ${p.piece} from ${p.square}) does not say when it is played`);
+        } else if (texts.indexOf(t) !== i) {
+          if (notes.length < 20) notes.push(`level 2: Summary: ${x.san} and ${spots[texts.indexOf(t)].san} (the ${p.piece} from ${p.square}) both say "${t}"`);
+        } else ok += 1;
+      });
+    }
+    h8 = ratio(ok, all);
+  }
+  const parts = { h1, h2, h3, h4, h5, h6, h7, h8 };
   const score = mean(Object.values(parts));
-  return { score, pass: score === null ? null : score >= THRESHOLDS.h, parts, notes };
+  // h8 is a must: one duplicate that doesn't say when is a failed Summary.
+  return { score, pass: score === null ? null : score >= THRESHOLDS.h && (h8 === null || h8 === 1), parts, notes };
 }
 
 // Is `san` clearly the best move here (h3)? The moves played in at least 10%

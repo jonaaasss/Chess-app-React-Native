@@ -238,7 +238,7 @@ export interface ReactionBoard {
 // "!e5 after !Bd3"), red arrows after the opponent's move, orange later ones.
 export interface BoardGhosts {
   fen: string;
-  main: { title: string; share: number }; // the most played variation (share 0–1)
+  main: { title: string; share: number; san?: string }; // the most played variation (share 0–1)
   variations?: GhostVariation[];
   pieces: GhostPiece[];
 }
@@ -246,6 +246,7 @@ export interface GhostVariation {
   title: string; // "5.Nc3", "6...Bb4"
   share: number; // of the games at the opening's start (0–1)
   move?: GhostSquares; // the opponent's move that makes it
+  san?: string; // that move as shown in the legend ("Nf6", "O-O / d3"; 2026-12-24)
 }
 export interface GhostSquares {
   from: string;

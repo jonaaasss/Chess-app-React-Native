@@ -21,6 +21,7 @@ import { arrowColors, boardStyles, colors, ghostColors, radius, touchTarget } fr
 import { BoardCoords, PieceGlyph } from './ChessBoard';
 import { PieceArt } from './pieceArt';
 import type { BoardGhosts, GhostArrow, GhostPiece, GhostSpot, GhostSquares, GhostStay, PieceCode } from '../types';
+import { ghostChips } from '../ghostSummary';
 
 const GREEN = arrowColors.darkGreen;
 const RED = colors.danger;
@@ -124,27 +125,8 @@ export function GhostSummaryView({
     return m;
   }, [ghosts]);
 
-  // When a duplicate is played (Jonas, 2026-12-24: "you must see the
-  // conditions to play that move"): the opponent's move that brings it
-  // ("!Nc6"; "after !c5": somewhere after it), the condition of a step of the
-  // most played variation ("Step 3, after !cxd4" → "!cxd4"), nothing for a
-  // plain step (green says: always). With the piece's square in front when
-  // two pieces of that kind have duplicates ("f1 · !Nc6").
-  const twins = new Set(ghosts.pieces.filter((p) => p.spots.length > 0 && ghosts.pieces.some((q) => q !== p && q.piece === p.piece && q.spots.length > 0)).map((p) => p.square));
-  const whenOf = (owner: GhostPiece, sp: GhostSpot): string => {
-    // The rook of a castling: the king says it.
-    if (owner.piece[1] === 'R' && sp.san.startsWith('O-O')) return '';
-    let cond = '';
-    if (sp.label) cond = sp.label.startsWith('after ') ? sp.label : sp.label.split(' after ')[0];
-    else if (sp.main && sp.note) cond = /after (!\S+)/.exec(sp.note)?.[1] ?? '';
-    // The variation's own move ("!c5" in the Open System): the colour says it.
-    const mv = sp.v !== undefined ? vars?.[sp.v]?.move : undefined;
-    const castle = mv && /^e[18]$/.test(mv.from) && /^[gc][18]$/.test(mv.to) ? (mv.to[0] === 'g' ? 'O-O' : 'O-O-O') : null;
-    const bare = cond.replace(/[+#]/g, '');
-    if (mv && (castle ? bare.endsWith(`!${castle}`) : bare.endsWith(mv.to))) return '';
-    return cond;
-  };
-
+  // "Closed Variation · !Nf6 (37%)": the variation's move, so a chip's colour is never the only clue.
+  const legendText = (x: { title: string; share: number; san?: string }) => `${x.title}${x.san && !x.title.includes(x.san) ? ` · !${x.san}` : ''} (${pct(x.share)})`;
   if (!start) return <Text style={styles.cap}>This Summary can't be shown: its start position is missing.</Text>;
 
   const xy = (sq: string) => {
@@ -186,14 +168,16 @@ export function GhostSummaryView({
   const dimOf = (owner: GhostPiece | null) => (selected && owner !== selected ? 0.22 : 1);
 
   const labelFs = Math.max(9, cell * 0.2);
-  const chip = (cx: number, cy: number, text: string, color: string, key: string, opacity = 1) => {
-    const w = Math.min(cell * 3.4, text.length * labelFs * 0.62 + 10);
+  // A label; with `maxW` a long one gets a smaller font instead of covering the next squares.
+  const chip = (cx: number, cy: number, text: string, color: string, key: string, opacity = 1, maxW?: number) => {
+    const fs = maxW ? Math.max(7, Math.min(labelFs, (maxW - 8) / (text.length * 0.58))) : labelFs;
+    const w = Math.min(maxW ?? cell * 3.4, text.length * fs * 0.6 + 8);
     const x = Math.max(1, Math.min(boardSize - w - 1, cx - w / 2));
     const h = labelFs + 5;
     return (
       <G key={key} opacity={opacity}>
         <Rect x={x} y={cy - h / 2} width={w} height={h} rx={h / 2} fill={color} stroke="#ffffff" strokeWidth={1} />
-        <SvgText x={x + w / 2} y={cy + labelFs * 0.36} fontSize={labelFs} fontWeight="700" fill="#ffffff" textAnchor="middle">
+        <SvgText x={x + w / 2} y={cy + fs * 0.36} fontSize={fs} fontWeight="700" fill="#ffffff" textAnchor="middle">
           {text}
         </SvgText>
       </G>
@@ -428,15 +412,6 @@ export function GhostSummaryView({
                   <G transform={`translate(${cx - s * 0.42} ${cy - s * 0.42}) scale(${(s * 0.84) / 45})`} opacity={0.8}>
                     <PieceArt code={g.piece} />
                   </G>
-                  {/* Which of two pieces of a kind ("f1"): in the top-left corner. */}
-                  {vars && twins.has(g.owner.square) ? (
-                    <G>
-                      <Rect x={cx - s / 2 - 2} y={cy - s / 2 - 2} width={labelFs * 1.45} height={labelFs + 2} rx={3} fill={color} />
-                      <SvgText x={cx - s / 2 - 2 + labelFs * 0.725} y={cy - s / 2 - 2 + labelFs * 0.86} fontSize={labelFs * 0.9} fontWeight="800" fill="#ffffff" textAnchor="middle">
-                        {g.owner.square}
-                      </SvgText>
-                    </G>
-                  ) : null}
                 </G>
               );
             });
@@ -454,11 +429,11 @@ export function GhostSummaryView({
               const { x, y } = xy(sq);
               return list.flatMap((g, j) => {
                 if ((only !== null && (g.spot.v ?? -1) !== only) || (selected && g.owner !== selected) || (g.owner === selected && !shows(g.spot))) return [];
-                const text = whenOf(g.owner, g.spot);
+                const text = ghostChips(g.owner)[g.owner.spots.indexOf(g.spot)] ?? '';
                 if (!text) return [];
                 const cx = list.length > 1 ? x + cell * (j === 0 ? 0.27 : 0.73) : x + cell / 2;
                 const cy = y + cell - labelFs * 0.55 - 1 + (list.length > 1 && j > 0 ? labelFs + 6 : 0);
-                return [chip(cx, cy, text, spotColor(g.spot), `w${sq}${j}`)];
+                return [chip(cx, cy, text, spotColor(g.spot), `w${sq}${j}`, 1, cell * 2.1)];
               });
             })}
           {dashedEls}
@@ -490,9 +465,9 @@ export function GhostSummaryView({
       {vars ? (
         <View style={styles.legend}>
           {/* A tap on a variation shows only that one (again: all). */}
-          <Legend color={ghostColors.main} text={`${ghosts.main.title} (${pct(ghosts.main.share)})`} active={only === -1} onPress={() => setOnly(only === -1 ? null : -1)} />
+          <Legend color={ghostColors.main} text={legendText(ghosts.main)} active={only === -1} onPress={() => setOnly(only === -1 ? null : -1)} />
           {vars.map((x, i) => (
-            <Legend key={i} color={vColor(i)} text={`${x.title} (${pct(x.share)})`} active={only === i} onPress={() => setOnly(only === i ? null : i)} />
+            <Legend key={i} color={vColor(i)} text={legendText(x)} active={only === i} onPress={() => setOnly(only === i ? null : i)} />
           ))}
           <Legend color={colors.textSecondary} dashed text="their move" />
           <Legend color={colors.textSecondary} line text="your move" />
