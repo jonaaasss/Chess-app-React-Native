@@ -221,6 +221,36 @@ export interface ReactionBoard {
   // duplicates on the opening's start position (src/ghostSummary.ts). In
   // Study it replaces the drawing exercise. Optional.
   ghosts?: BoardGhosts;
+  // Reactions boards (level 2, Jonas 2026-12-25, "Naspelen vanaf de
+  // splitsing"): another variation played from where it splits off, compared
+  // with the most played one: your moves that are the same there play
+  // themselves, after each other move Study shows where that piece went in
+  // the most played variation (a small board) and why it goes elsewhere
+  // here. Optional: older boards have none.
+  compare?: BoardCompare;
+}
+
+// A variation compared with the most played one (`main`, its name: "Closed
+// Variation"). One entry per move of yours along the board's recorded main
+// line (children[0]), by its index on that line (`ply`, 0 = the first move
+// from the board's position).
+export interface BoardCompare {
+  main: string;
+  moves: CompareMove[];
+}
+export interface CompareMove {
+  ply: number;
+  // The same piece goes to the same square in the main variation: plays itself.
+  same?: boolean;
+  // Where that piece goes in the main variation: its moves from the board's
+  // position up to and including that move (`line`, SAN), the move with its
+  // number ("5.Bd3"), the position before it (FEN) and its squares. None
+  // when the piece doesn't move that often there.
+  mainMove?: { label: string; line: string[]; fen: string; from: string; to: string };
+  // Without mainMove: that piece never moves in the main variation's line.
+  stays?: boolean;
+  // Why it goes elsewhere here ("attacks the queen on d5", "after !cxd4").
+  why?: string;
 }
 
 // Where your pieces go, on the opening's start position (`fen`). A piece

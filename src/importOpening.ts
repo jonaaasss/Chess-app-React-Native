@@ -27,7 +27,7 @@ import { MAX_BOARDS, startingPosition, toFen } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, GhostSquares, BoardRule, BoardSheet, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, GhostSquares, BoardRule, BoardSheet, BoardCompare, CompareMove, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
 import { isCardLevel } from './levels';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
@@ -69,6 +69,7 @@ interface ParsedBoard {
   pieceRoutes?: PieceRoute[];
   sheet?: BoardSheet;
   ghosts?: BoardGhosts;
+  compare?: BoardCompare;
 }
 interface ParsedCard {
   name: string;
@@ -332,7 +333,62 @@ function parseBoard(v: unknown, where: string, mode: 'plan' | 'reactions' | 'sum
   const pieceRoutes = v.pieceRoutes === undefined ? undefined : parsePieceRoutes(v.pieceRoutes, `${where}, pieceRoutes`, final);
   const sheet = v.sheet === undefined ? undefined : parseSheet(v.sheet, `${where}, sheet`, final, history.length);
   const ghosts = v.ghosts === undefined ? undefined : parseGhosts(v.ghosts, `${where}, ghosts`, final);
-  return { history, final, text: optStr(v.text, `${where} text`) ?? '', arrows, circles, line, ...(rule ? { rule } : {}), ...(pieceRoutes ? { pieceRoutes } : {}), ...(sheet ? { sheet } : {}), ...(ghosts ? { ghosts } : {}) };
+  if (v.compare !== undefined && mode !== 'reactions') return fail(`${where}: "compare" is for Reactions boards.`);
+  const compare = v.compare === undefined ? undefined : parseCompare(v.compare, `${where}, compare`, final, history.length, line);
+  return { history, final, text: optStr(v.text, `${where} text`) ?? '', arrows, circles, line, ...(rule ? { rule } : {}), ...(pieceRoutes ? { pieceRoutes } : {}), ...(sheet ? { sheet } : {}), ...(ghosts ? { ghosts } : {}), ...(compare ? { compare } : {}) };
+}
+
+// "compare" (level 2, 2026-12-25): { main, moves: [{ ply, same?, mainLine?,
+// why? }] }. `ply` is a move of yours on the board's line (0 = its first
+// move); `mainLine` the main variation's moves from the board's position up
+// to and including that piece's move there (the importer works out its
+// number, position and squares).
+function parseCompare(v: unknown, where: string, start: GameState, startPly: number, line: LineMove[]): BoardCompare {
+  if (!isRecord(v)) return fail(`${where} must be an object.`);
+  if (typeof v.main !== 'string' || !v.main.trim()) return fail(`${where} needs a "main" (the most played variation's name).`);
+  if (!Array.isArray(v.moves)) return fail(`${where} needs "moves", a list.`);
+  const mainLineNodes: LineMove[] = [];
+  for (let n: LineMove | undefined = line[0]; n; n = n.children[0]) mainLineNodes.push(n);
+  let you: 'w' | 'b' | null = null;
+  const moves = v.moves.map((m: unknown, i: number): CompareMove => {
+    const w = `${where}, move ${i + 1}`;
+    if (!isRecord(m)) return fail(`${w} must be an object.`);
+    if (typeof m.ply !== 'number' || !Number.isInteger(m.ply) || m.ply < 0 || m.ply >= mainLineNodes.length) return fail(`${w}: "ply" must be a move on the board's line (0 to ${mainLineNodes.length - 1}).`);
+    const before = m.ply === 0 ? start : mainLineNodes[m.ply - 1].after;
+    you ??= before.turn;
+    if (before.turn !== you) return fail(`${w}: "ply" ${m.ply} is not a move of the same side as the first one; only your moves are compared.`);
+    if (m.same !== undefined && m.same !== true) return fail(`${w}: "same" can only be true.`);
+    if (m.stays !== undefined && m.stays !== true) return fail(`${w}: "stays" can only be true.`);
+    if (m.stays && (m.same || m.mainLine !== undefined)) return fail(`${w}: "stays" goes without "same" and "mainLine".`);
+    const why = optStr(m.why, `${w} why`);
+    let mainMove: CompareMove['mainMove'];
+    if (m.mainLine !== undefined) {
+      if (m.same) return fail(`${w}: a move that is the same has no "mainLine".`);
+      if (typeof m.mainLine !== 'string' || !m.mainLine.trim()) return fail(`${w}: "mainLine" must be moves like "Nf6 e5 Nfd7 Bd3".`);
+      const sans = m.mainLine.trim().split(/\s+/);
+      let st = start;
+      let last: { from: string; to: string; san: string } | null = null;
+      let fen = '';
+      let lastSide: 'w' | 'b' = st.turn;
+      sans.forEach((san, k) => {
+        if (k === sans.length - 1) {
+          fen = toFen(st.pieces, st.turn, st.castling, st.enPassant);
+          lastSide = st.turn;
+        }
+        const r = moveOn(st, san, `${w}, mainLine move ${k + 1}`);
+        last = { from: r.from, to: r.to, san: r.san };
+        st = r.next;
+      });
+      const lastMove = last as { from: string; to: string; san: string } | null;
+      if (!lastMove) return fail(`${w}: "mainLine" is empty.`);
+      const abs = startPly + sans.length - 1;
+      if (lastSide !== you) return fail(`${w}: the last move of "mainLine" must be yours.`);
+      const label = abs % 2 === 0 ? `${Math.floor(abs / 2) + 1}.${lastMove.san}` : `${Math.floor(abs / 2) + 1}...${lastMove.san}`;
+      mainMove = { label, line: sans, fen, from: lastMove.from, to: lastMove.to };
+    }
+    return { ply: m.ply, ...(m.same ? { same: true } : {}), ...(mainMove ? { mainMove } : {}), ...(m.stays ? { stays: true } : {}), ...(why ? { why } : {}) };
+  });
+  return { main: v.main.trim(), moves };
 }
 
 // A move of `state` by its SAN, or an error naming where.
@@ -834,8 +890,8 @@ function buildBoard(order: number, pb: ParsedBoard): ReactionBoard {
 
 // A Reactions board starting at `start` (reached by `history`), with `line`
 // as the recorded move tree — used by the Opening map.
-export function makeReactionsBoard(order: number, history: BoardMove[], start: GameState, text: string, line: LineMove[], sheet?: BoardSheet): ReactionBoard {
-  return buildReactionsBoard(order, { history, final: start, text, arrows: [], circles: [], line, ...(sheet ? { sheet } : {}) });
+export function makeReactionsBoard(order: number, history: BoardMove[], start: GameState, text: string, line: LineMove[], sheet?: BoardSheet, compare?: BoardCompare): ReactionBoard {
+  return buildReactionsBoard(order, { history, final: start, text, arrows: [], circles: [], line, ...(sheet ? { sheet } : {}), ...(compare ? { compare } : {}) });
 }
 
 // A Plan board for the position reached by `history` (from the standard
@@ -899,7 +955,8 @@ function buildReactionsBoard(order: number, pb: ParsedBoard): ReactionBoard {
     front: faceFor(true),
     back: faceFor(false),
     ...(pb.sheet ? { sheet: JSON.parse(JSON.stringify(pb.sheet)) as BoardSheet } : {}),
-    ...(pb.ghosts ? { ghosts: JSON.parse(JSON.stringify(pb.ghosts)) as BoardGhosts } : {})
+    ...(pb.ghosts ? { ghosts: JSON.parse(JSON.stringify(pb.ghosts)) as BoardGhosts } : {}),
+    ...(pb.compare ? { compare: JSON.parse(JSON.stringify(pb.compare)) as BoardCompare } : {})
   };
 }
 

@@ -3,10 +3,11 @@
 // the sheets of level 2 (the most played variation as a whole) and level 4
 // (the other variations, with what differs from level 2), and the recorded
 // lines of the "In order" drills. Plain data only.
-import { legalMovesFrom, makeMove, type GameState } from './chessEngine';
+import { isInCheck, legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import type { LineMove } from './importOpening';
 import { moveIdea, threatsMade } from './moveIdeas';
-import type { BoardRule, BoardSheet, BoardSheetFamily, PieceCode, RuleLeaves } from './types';
+import { toFen } from './chess';
+import type { BoardCompare, BoardRule, BoardSheet, BoardSheetFamily, CompareMove, PieceCode, RuleLeaves } from './types';
 
 type Mv = { from: string; to: string; promotion?: LineMove['promotion'] };
 
@@ -213,3 +214,86 @@ export function leavesDots(pieces: Partial<Record<string, PieceCode>>, leaves: R
   const except = new Set((leaves.except ?? []).map((s) => bare(s).match(/([a-h][1-8])(=[QRBN])?$/)?.[1]).filter(Boolean));
   return legalMovesFrom(st, from).filter((sq) => !leaves.keep.includes(sq) && !except.has(sq));
 }
+
+// Level 2 "Naspelen vanaf de splitsing" (Jonas, 2026-12-25): a variation's
+// line compared with the most played variation's line, both recorded from
+// the same position (`start`, `startPly` half-moves after the standard
+// start). Each piece of yours is followed by the square it stood on at
+// `start`. A move of yours is `same` when that piece goes to the same square
+// in the main line (it plays itself in Study); every other move gets the
+// main line's move of that piece with the same number (its first move there
+// for its first move here; none when it doesn't move that often there:
+// `stays` when it never moves there) and why it goes elsewhere here: out of
+// check ("blocks the check"), what the move does (moveIdea), else the
+// opponent's move it answers.
+type Own = { ply: number; origin: string; from: string; to: string; san: string; before: GameState; prevOpp?: string };
+function ownMoves(start: GameState, line: LineMove[], you: 'w' | 'b'): Own[] {
+  const origin = new Map<string, string>();
+  for (const [sq, p] of Object.entries(start.pieces)) if (p && p[0] === you) origin.set(sq, sq);
+  const out: Own[] = [];
+  let st = start;
+  let prevOpp: string | undefined;
+  let ply = 0;
+  for (let n: LineMove | undefined = line[0]; n; n = n.children[0], ply += 1) {
+    const mover = st.pieces[n.from];
+    if (mover && mover[0] === you) {
+      const o = origin.get(n.from) ?? n.from;
+      out.push({ ply, origin: o, from: n.from, to: n.to, san: n.san, before: st, prevOpp });
+      origin.delete(n.from);
+      origin.set(n.to, o);
+      // Castling: the rook goes along.
+      if (mover[1] === 'K' && Math.abs(n.from.charCodeAt(0) - n.to.charCodeAt(0)) === 2) {
+        const rank = n.from[1];
+        const [rf, rt] = n.to[0] === 'g' ? [`h${rank}`, `f${rank}`] : [`a${rank}`, `d${rank}`];
+        const ro = origin.get(rf) ?? rf;
+        origin.delete(rf);
+        origin.set(rt, ro);
+      }
+    } else {
+      origin.delete(n.to);
+      prevOpp = n.san;
+    }
+    st = n.after;
+  }
+  return out;
+}
+
+export function compareLines(start: GameState, startPly: number, main: LineMove[], variant: LineMove[], you: 'w' | 'b', mainName: string): BoardCompare {
+  const mainOwn = ownMoves(start, main, you);
+  const mainSans: string[] = [];
+  for (let n: LineMove | undefined = main[0]; n; n = n.children[0]) mainSans.push(n.san);
+  // How many moves each of your pieces (by its square at the start) made so far in the variation.
+  const used = new Map<string, number>();
+  const label = (ply: number, san: string) => {
+    const abs = startPly + ply;
+    return abs % 2 === 0 ? `${Math.floor(abs / 2) + 1}.${san}` : `${Math.floor(abs / 2) + 1}...${san}`;
+  };
+  const moves: CompareMove[] = ownMoves(start, variant, you).map((v) => {
+    const there = mainOwn.filter((m) => m.origin === v.origin);
+    const k = used.get(v.origin) ?? 0;
+    used.set(v.origin, k + 1);
+    if (there.some((m) => m.to === v.to && bare(m.san) === bare(v.san))) return { ply: v.ply, same: true };
+    // That piece's move with the same number in the main line (its first move
+    // for its first move here); none when it doesn't move that often there.
+    const m = there[k];
+    // moveIdea says "Bb5 pins …": the move itself is shown next to it.
+    const idea = moveIdea(v.before, { from: v.from, to: v.to }, you)?.replace(/^\S+ /, '');
+    const piece = v.before.pieces[v.from];
+    const takesChecker = !!v.before.pieces[v.to];
+    const check = isInCheck(v.before, you) && !takesChecker ? (piece?.[1] === 'K' ? 'steps out of the check' : 'blocks the check') : null;
+    const why = check ? (idea ? `${check} and ${idea}` : `${check} of !${bare(v.prevOpp ?? '')}`) : idea ?? (v.prevOpp ? `after !${bare(v.prevOpp)}` : undefined);
+    return {
+      ply: v.ply,
+      ...(m
+        ? { mainMove: { label: label(m.ply, m.san), line: mainSans.slice(0, m.ply + 1), fen: toFen(m.before.pieces, m.before.turn, m.before.castling, m.before.enPassant), from: m.from, to: m.to } }
+        : there.length === 0
+          ? { stays: true }
+          : {}),
+      ...(why ? { why } : {})
+    };
+  });
+  return { main: mainName, moves };
+}
+
+// How many of your moves in the variation go elsewhere than in the main line.
+export const differing = (c: BoardCompare) => c.moves.filter((m) => !m.same).length;

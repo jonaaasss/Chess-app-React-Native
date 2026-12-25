@@ -15,6 +15,7 @@ import { moveIdea } from '../../src/moveIdeas';
 import { engineLinesFor, type EngineLines } from '../../src/planMaker';
 import { linePaths } from './pipelines';
 import { ghostChips } from '../../src/ghostSummary';
+import { confronting } from '../../src/levelCards';
 
 // Stockfish for b14/b15 (the same source as the generators: Lichess cloud,
 // else Node Stockfish), set by main.ts before scoring.
@@ -1285,10 +1286,85 @@ async function criterionH(o: GenOpening): Promise<Criterion> {
     }
     h8 = ratio(ok, all);
   }
-  const parts = { h1, h2, h3, h4, h5, h6, h7, h8 };
+  // h9 (Jonas, 2026-12-25, "Naspelen vanaf de splitsing"): on every level 2
+  // card that plays another variation from the split (board.compare), each
+  // of your moves on its line is either the same as in the most played
+  // variation (its SAN is one of your moves in the main In order card's line:
+  // it plays itself) or says why it goes elsewhere here and, when that piece
+  // moves in the most played variation, where (mainMove: its moves legal from
+  // the board's position, its last move made by the same kind of piece). And
+  // every other variation on the Summary's legend with 10% of the games or
+  // more whose move doesn't confront you (those are reactions, level 3a) has
+  // such a card.
+  let h9: number | null = null;
+  {
+    const l2 = o.cards.filter((x) => x.level === '2' && x.mode === 'reactions');
+    const mainCard = l2.find((x) => !x.boards[0]?.compare);
+    const mainB = mainCard?.boards[0];
+    const mainPlay = mainB ? playLine([...mainB.moves, ...tokens(mainB.line ?? '')]) : null;
+    const mainOwn = new Set<string>();
+    if (mainPlay && mainB) for (let i = mainB.moves.length; i < mainPlay.sans.length; i++) if (mainPlay.states[i].turn === you) mainOwn.add(mainPlay.sans[i].replace(/[+#]$/, ''));
+    let ok = 0;
+    let all = 0;
+    const named: string[] = [];
+    for (const c of l2) {
+      const b = c.boards[0];
+      if (!b?.compare) continue;
+      named.push(c.name);
+      const p = playLine([...b.moves, ...tokens(b.line ?? '')]);
+      if (!p) {
+        notes.push(`level 2: ${c.name}: its line can't be played`);
+        continue;
+      }
+      for (let i = b.moves.length; i < p.sans.length; i++) {
+        if (p.states[i].turn !== you) continue;
+        all += 1;
+        const ply = i - b.moves.length;
+        const san = p.sans[i].replace(/[+#]$/, '');
+        const e = b.compare.moves.find((m) => m.ply === ply);
+        if (!e) {
+          if (notes.length < 24) notes.push(`level 2: ${c.name}: ${san} is not compared`);
+          continue;
+        }
+        if (e.same) {
+          if (mainOwn.has(san)) ok += 1;
+          else if (notes.length < 24) notes.push(`level 2: ${c.name}: ${san} plays itself but is not a move of ${b.compare.main}`);
+          continue;
+        }
+        if (!e.why) {
+          if (notes.length < 24) notes.push(`level 2: ${c.name}: ${san} doesn't say why it goes elsewhere`);
+          continue;
+        }
+        if (e.mainMove) {
+          const q = playLine([...b.moves, ...e.mainMove.line]);
+          const mover = p.states[i].pieces[moveForSan(p.states[i], san)?.from ?? '']?.[1];
+          const there = q ? q.states[q.states.length - 2].pieces[e.mainMove.from]?.[1] : undefined;
+          if (!q || there !== mover) {
+            if (notes.length < 24) notes.push(`level 2: ${c.name}: ${san}: the move there (${e.mainMove.label}) is not that piece's`);
+            continue;
+          }
+        }
+        ok += 1;
+      }
+    }
+    const legend = ghosts2?.variations ?? [];
+    const sumB = o.cards.find((x) => x.level === '2' && x.mode === 'summary' && x.boards[0]?.ghosts)?.boards[0];
+    const startSt = sumB ? playLine(sumB.moves)?.states.slice(-1)[0] : undefined;
+    for (const v of legend) {
+      if (v.share < 0.1) continue;
+      if (startSt && v.move && startSt.pieces[v.move.from] && startSt.pieces[v.move.from]![0] !== you && confronting(startSt, v.move, you)) continue;
+      all += 1;
+      if (named.some((n) => n === `In order: ${v.title}` || n.startsWith(`In order: ${v.title},`))) ok += 1;
+      else if (l2.some((x) => x.name === `In order: ${v.title}`)) ok += 1;
+      else if (notes.length < 24) notes.push(`level 2: ${v.title} (${Math.round(v.share * 100)}%) has no card played from the split`);
+    }
+    h9 = all ? ok / all : null;
+  }
+  const parts = { h1, h2, h3, h4, h5, h6, h7, h8, h9 };
   const score = mean(Object.values(parts));
   // h8 is a must: one duplicate that doesn't say when is a failed Summary.
-  return { score, pass: score === null ? null : score >= THRESHOLDS.h && (h8 === null || h8 === 1), parts, notes };
+  // h9 too: a move that plays itself wrongly or a comparison without why.
+  return { score, pass: score === null ? null : score >= THRESHOLDS.h && (h8 === null || h8 === 1) && (h9 === null || h9 === 1), parts, notes };
 }
 
 // Is `san` clearly the best move here (h3)? The moves played in at least 10%

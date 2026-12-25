@@ -190,7 +190,7 @@ function OpeningMapOverlay({
           const board =
             b.kind === 'plan'
               ? makePlanBoard(i, history(b.path), b.final, b.text, b.arrows.map(unlink), b.circles, { rule: b.rule, pieceRoutes: b.pieceRoutes, sheet: b.sheet, ghosts: b.ghosts })
-              : makeReactionsBoard(i, history(b.path, b.fromStandard), b.start, b.text, b.line, b.sheet);
+              : makeReactionsBoard(i, history(b.path, b.fromStandard), b.start, b.text, b.line, b.sheet, b.compare);
           return { ...board, id: b.id };
         }),
         fastRevision: true,

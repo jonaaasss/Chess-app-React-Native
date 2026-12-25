@@ -51,6 +51,7 @@ export function toImportJson(o: GenOpening): string {
           ...(b.rule ? { rule: b.rule } : {}),
           ...(b.pieceRoutes?.length ? { pieceRoutes: b.pieceRoutes } : {}),
           ...(b.sheet ? { sheet: exportSheet(b.sheet) } : {}),
+          ...(b.compare ? { compare: { main: b.compare.main, moves: b.compare.moves.map((m) => ({ ply: m.ply, ...(m.same ? { same: true } : {}), ...(m.mainMove ? { mainLine: m.mainMove.line.join(' ') } : {}), ...(m.stays ? { stays: true } : {}), ...(m.why ? { why: m.why } : {}) })) } } : {}),
           ...(b.ghosts ? { ghosts: { main: b.ghosts.main, ...(b.ghosts.variations ? { variations: b.ghosts.variations } : {}), pieces: b.ghosts.pieces.map(({ square, spots, arrows, stays }) => ({ square, spots, arrows, ...(stays ? { stays } : {}) })) } } : {})
         }))
       }))

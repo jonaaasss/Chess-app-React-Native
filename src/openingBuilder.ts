@@ -20,7 +20,9 @@
 // those of the levels of understanding instead:
 // 1 "The moves" (the moves to the opening's start, from the standard start);
 // 2 one card "In order: <variation>" (the most played variation's line,
-//   played through, with its steps as the preview: board.sheet);
+//   played through, with its steps as the preview: board.sheet), then one
+//   "In order" card per other variation with at least 10% of the games,
+//   played from the split and compared with it (board.compare);
 // 3a the Specific lines, now followed while one move of yours is clearly
 //   the best (criticalLine.ts), "Rules of thumb" (the rules, the steps along
 //   the lines whose opponent move confronts you, the most played variation's
@@ -30,7 +32,8 @@
 // 4 "Other variations" (the sheet of the other variations with at least 10%
 //   of the games, what differs from level 2 marked, and the most played
 //   variation's exceptions to a quiet move: a board per variation), "In
-//   order: other variations" and the "Reaction: !X" cards. No Summary of all variations.
+//   order: other variations" (not those with a level 2 card) and the
+//   "Reaction: !X" cards. No Summary of all variations.
 // Plain data only (no storage), so it can be tested on its own; the Opening
 // map screen turns it into cards.
 import { isSquareAttacked, legalMovesFrom, makeMove, pseudoMovesFrom, type GameState } from './chessEngine';
@@ -42,7 +45,7 @@ import type { EngineEval } from './ownMove';
 import { ideasLine, lineIdeas, moveIdea, planArrowMoves, planIdeas, threatAnswer, threatsMade } from './moveIdeas';
 import { DEFAULT_LINE_RULE_OPTIONS, DEFAULT_RULE_OPTIONS, DEFAULT_STOCKFISH_RULE_OPTIONS, findLineRules, findRulesOfThumb, findStockfishRules, isAboutBest, lineRuleText, stockfishRuleText } from './rulesOfThumb';
 import { engineLinesFor, type EngineLines } from './planMaker';
-import type { Arrow, ArrowColor, BoardGhosts, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
+import type { Arrow, ArrowColor, BoardCompare, BoardGhosts, BoardRule, BoardSheet, Circle, PieceRoute, RuleMark } from './types';
 import { buildGhosts, type GhostArrival, type GhostMoveIn } from './ghostSummary';
 import { annotateSheet, buildSummarySheet, toBoardSheet } from './summarySheet';
 import { toFen } from './chess';
@@ -54,7 +57,7 @@ import { createGameState } from './chessEngine';
 import { startingPosition } from './chess';
 import { criticalLine, DEFAULT_CRITICAL_OPTIONS, stopText } from './criticalLine';
 import { DEFAULT_OWN_THREAT_OPTIONS, findOwnThreats, ownThreatText } from './ownThreats';
-import { confronting, lineOf, pinsThrough, ruleIf, setupArrows, theName } from './levelCards';
+import { compareLines, confronting, differing, lineOf, pinsThrough, ruleIf, setupArrows, theName } from './levelCards';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
 const DARK: Record<string, ArrowColor> = { green: 'darkGreen', orange: 'darkOrange', red: 'darkRed', blue: 'darkBlue' };
@@ -70,14 +73,12 @@ const MAX_CARD_BOARDS = 8;
 // of thumb (the least played lines) are left out.
 const MAX_LEVEL_BOARDS = 24;
 const MAX_OTHER_DRILLS = 4;
-// A variation played at least this share as often as the most played one is
-// level 2 as well: its own "In order" card (2026-12-23, Vienna Game: 2...Nf6
-// 47% and 2...Nc6 41%; one card left 41% of the games without a setup).
-const CLOSE_SECOND = 0.75;
+// Level 2: at most this many variations played from the split (In order cards).
+const MAX_SPLIT_DRILLS = 4;
 
 export type BoardSpec =
   | { id: string; kind: 'plan'; path: Move[]; final: GameState; text: string; arrows: Arrow[]; circles: Circle[]; rule?: BoardRule; pieceRoutes?: PieceRoute[]; sheet?: BoardSheet; ghosts?: BoardGhosts }
-  | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[]; fromStandard?: boolean; sheet?: BoardSheet };
+  | { id: string; kind: 'reactions'; path: Move[]; start: GameState; text: string; line: LineMove[]; fromStandard?: boolean; sheet?: BoardSheet; compare?: BoardCompare };
 // `fromStandard`: the board starts at the standard start, not at the
 // opening's start (level 1: the moves to the opening's start). `sheet` on a
 // Reactions board: its preview (level 2).
@@ -1141,7 +1142,7 @@ export async function buildOpening(args: {
   // named by its move already (5.Nc3).
   const afterOf = (title: string, label: string) => (label && !/^\d/.test(title) ? `after ${label.replace(/ \/ /g, ' or ')}, ` : '');
   let mainSetup: { from: string; to: string }[] = [];
-  // The variations with an In order card of their own on level 2 (CLOSE_SECOND).
+  // The variations with an In order card of their own on level 2 (played from the split).
   const closeSeconds = new Set<number>();
   // The Summary's duplicates (ghostSummary.ts): the sheet's moves per piece,
   // the level 3a rules of thumb and, as the orange "later" arrows, the most
@@ -1485,42 +1486,153 @@ export async function buildOpening(args: {
             }
           ]
         });
-      if (drill)
+      // Level 2, "Naspelen vanaf de splitsing" (Jonas, 2026-12-25): every
+      // other variation with at least 10% of the games gets its own In order
+      // card, played from the opening's start (where it splits off) and
+      // compared with the most played one (board.compare, levelCards.ts
+      // compareLines): your moves that are the same there play themselves,
+      // after each other one Study shows where that piece goes in the most
+      // played variation and why it goes elsewhere here. A variation counts
+      // when at least one of your moves differs and either the opponent's
+      // move that starts it doesn't confront you or two or more of your
+      // moves differ (one answer to a threat is a reaction: level 3a). A
+      // branch inside a variation (an opponent move with 10% of all games
+      // whose most played continuation moves two or more of your pieces
+      // elsewhere) gets a card of its own. At most MAX_SPLIT_DRILLS cards,
+      // the most played first.
+      if (drill) {
+        type Cand = { name: string; share: number; line: LineMove[]; own: string[]; fi: number; label: string; compare: BoardCompare };
+        const cands: Cand[] = [];
+        const mainName = mainFam.title;
+        const ownOf = (line: LineMove[]) => {
+          const own: string[] = [];
+          for (let n: LineMove | undefined = line[0]; n; n = n.children[0]) if (n.after.turn !== yourColor) own.push(n.san);
+          return own;
+        };
+        const sansOf = (line: LineMove[]) => {
+          const out: string[] = [];
+          for (let n: LineMove | undefined = line[0]; n; n = n.children[0]) out.push(n.san);
+          return out;
+        };
+        const seen = new Set<string>([sansOf(drill.line).join(' ')]);
+        // The first opponent move of `line` that is a decision of the family
+        // (else its first opponent move), with the position before it.
+        const startsWith = (line: LineMove[], fam: RawFam | null) => {
+          let st = at.state;
+          let first: { before: GameState; move: { from: string; to: string } } | null = null;
+          for (let n: LineMove | undefined = line[0]; n; n = n.children[0]) {
+            if (st.turn !== yourColor) {
+              const hit = !fam || fam.decisions.some((d) => d.from === n!.from && d.to === n!.to);
+              if (hit) return { before: st, move: { from: n.from, to: n.to } };
+              first ??= { before: st, move: { from: n.from, to: n.to } };
+            }
+            st = n.after;
+          }
+          return first;
+        };
         for (const fi of sheet.families.map((_, i) => i)) {
           const f = sheet.families[fi];
-          if (fi === mainIdx || f.steps.length === 0 || f.share < CLOSE_SECOND * mainFam.share) continue;
+          if (fi === mainIdx || f.steps.length === 0 || f.share < OTHER_SHARE) continue;
           const d = drillOf(rawSheet.families[fi]);
           if (!d) continue;
-          closeSeconds.add(fi);
-          const p2 = Math.round(f.share * 100);
+          const key = sansOf(d.line).join(' ');
+          if (seen.has(key)) continue;
+          const compare = compareLines(at.state, startPly, drill.line, d.line, yourColor, mainName);
+          const diff = differing(compare);
+          const trig = startsWith(d.line, rawSheet.families[fi]);
+          if (diff === 0 || (diff < 2 && trig && confronting(trig.before, trig.move, yourColor))) continue;
+          seen.add(key);
+          cands.push({ name: f.title, share: f.share, line: d.line, own: d.own, fi, label: rawSheet.families[fi].label, compare });
+        }
+        // Branches inside a variation, from the scan's tree.
+        const nodeAt = (moves: { from: string; to: string }[]): MapNode | null => {
+          let node: MapNode | undefined = at;
+          for (const m of moves) {
+            node = node?.children.find((c) => c.move.from === m.from && c.move.to === m.to)?.node;
+            if (!node) return null;
+          }
+          return node ?? null;
+        };
+        const parents = [{ name: mainName, line: drill.line, fi: mainIdx }, ...cands.map((c) => ({ name: c.name, line: c.line, fi: c.fi }))];
+        for (const par of parents) {
+          const moves: { from: string; to: string; san: string }[] = [];
+          for (let n: LineMove | undefined = par.line[0]; n; n = n.children[0]) moves.push({ from: n.from, to: n.to, san: n.san });
+          const ownCount = ownOf(par.line).length;
+          for (let i = 0; i < moves.length; i++) {
+            const node = nodeAt(moves.slice(0, i));
+            if (!node || node.mine) continue;
+            for (const ch of node.children) {
+              if (ch.move.from === moves[i].from && ch.move.to === moves[i].to) continue;
+              if (ch.node.weight < OTHER_SHARE) continue;
+              // A move that starts another variation with a card: its own
+              // branches come from that variation (named after it).
+              const childKey = [...moves.slice(0, i).map((m) => m.san), ch.move.san].join(' ');
+              if ([...seen].some((k) => k === childKey || k.startsWith(`${childKey} `))) continue;
+              // The most played continuation, as many of your moves as the variation has.
+              const seq: { from: string; to: string; promotion?: MapMove['promotion'] }[] = [...moves.slice(0, i), ch.move];
+              let own = ownOf(par.line.length ? (lineOf(at.state, seq) ?? []) : []).length;
+              let cur: MapNode = ch.node;
+              while (own < ownCount && cur.children.length) {
+                const next = [...cur.children].sort((a, b) => b.node.weight - a.node.weight)[0];
+                seq.push(next.move);
+                if (cur.mine) own += 1;
+                cur = next.node;
+              }
+              const line = lineOf(at.state, seq);
+              if (!line) continue;
+              const key = sansOf(line).join(' ');
+              if ([...seen].some((k) => k.startsWith(key) || key.startsWith(k))) continue;
+              const compare = compareLines(at.state, startPly, drill.line, line, yourColor, mainName);
+              if (differing(compare) < 2) continue;
+              seen.add(key);
+              cands.push({ name: `${par.name}, !${bare(ch.move.san)}`, share: ch.node.weight, line, own: ownOf(line), fi: par.fi, label: `!${bare(ch.move.san)}`, compare });
+            }
+          }
+        }
+        cands.sort((a, b) => b.share - a.share);
+        for (const c of cands.slice(0, MAX_SPLIT_DRILLS)) {
+          if (c.fi !== mainIdx) closeSeconds.add(c.fi);
+          const f = sheet.families[c.fi];
+          const p2 = Math.round(c.share * 100);
+          const differs = c.compare.moves.filter((m) => !m.same);
+          const ownSans = c.own;
+          const diffText = differs
+            .map((m) => {
+              const own = ownSans[c.compare.moves.indexOf(m)] ?? '';
+              return m.mainMove ? `${own} (not ${m.mainMove.label.replace(/^\d+\.+/, '')})` : own;
+            })
+            .filter(Boolean);
+          const sameSans = c.compare.moves.filter((m) => m.same).map((m) => ownSans[c.compare.moves.indexOf(m)]).filter(Boolean);
           cards.push({
             id: newId(),
             kind: 'drill',
-            name: `In order: ${f.title}`,
+            name: `In order: ${c.name}`,
             level: '2',
-            info: `Your setup move by move in ${theName(f.title)}, ${p2}% of the games: ${d.own.join(' ')}`,
+            info: `Played from the split, compared with ${theName(mainName)}: ${diffText.join(', ')}`,
             boards: [
               {
                 id: newId(),
                 kind: 'reactions',
                 path: at.path,
                 start: at.state,
-                line: d.line,
+                line: c.line,
+                compare: c.compare,
                 sheet: {
                   ...sheet,
                   families: [{ ...f, exceptions: [] }],
                   pieces: sheet.pieces
-                    .map((p) => ({ ...p, moves: p.moves.filter((m) => m.families.includes(fi) && !m.exception).map((m) => ({ ...m, families: [0] })) }))
+                    .map((p) => ({ ...p, moves: p.moves.filter((m) => m.families.includes(c.fi) && !m.exception).map((m) => ({ ...m, families: [0] })) }))
                     .filter((p) => p.moves.length > 0)
                 },
                 text: [
-                  `Your setup in ${theName(f.title)} (${afterOf(f.title, rawSheet.families[fi].label)}${p2}% of the games, almost as often as ${theName(mainFam.title)}), one move after the other, in its most played line: ${d.own.join(' ')}.`,
+                  `${c.name} (${c.fi !== mainIdx && c.label === rawSheet.families[c.fi].label ? afterOf(c.name, c.label) : `after ${c.label}, `}${p2}% of the games), played from where it splits off from ${theName(mainName)}. ${sameSans.length ? `Your moves that are the same there play themselves (${sameSans.join(', ')}); you` : 'You'} play the ones that differ: ${diffText.join(', ')}. After each, the small board shows where that piece goes in ${theName(mainName)}.`,
                   `Source: ${source}`
                 ].join('\n')
               }
             ]
           });
         }
+      }
       if (!drill && mainSetup.length > 0) {
         const order = mainSetup.map((a) => sanOf(rawMain, a));
         cards.push({

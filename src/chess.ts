@@ -258,7 +258,8 @@ export function cloneReactionBoard(board: ReactionBoard, id: string): ReactionBo
     ...(board.rule ? { rule: JSON.parse(JSON.stringify(board.rule)) } : {}),
     ...(board.pieceRoutes ? { pieceRoutes: JSON.parse(JSON.stringify(board.pieceRoutes)) } : {}),
     ...(board.sheet ? { sheet: JSON.parse(JSON.stringify(board.sheet)) } : {}),
-    ...(board.ghosts ? { ghosts: JSON.parse(JSON.stringify(board.ghosts)) } : {})
+    ...(board.ghosts ? { ghosts: JSON.parse(JSON.stringify(board.ghosts)) } : {}),
+    ...(board.compare ? { compare: JSON.parse(JSON.stringify(board.compare)) } : {})
   };
 }
 

@@ -118,6 +118,11 @@ export async function buildRepertoireExportText(repertoireId: string): Promise<s
           lines.push(`Circles at setup: ${circlesText(board.circles)}`);
           lines.push(`Recording: ${renderRecording(board.recording)}`);
           if (board.sheet) lines.push('Preview:', ...sheetLines(board.sheet, rep.group === 'black' ? 'b' : 'w'));
+          if (board.compare)
+            lines.push(
+              `Compared with ${board.compare.main}:`,
+              ...board.compare.moves.map((m) => `  move ${m.ply + 1}: ${m.same ? 'the same, plays itself' : `${m.mainMove ? `there ${m.mainMove.label}` : 'that piece stays there'}${m.why ? `; here: ${m.why}` : ''}`}`)
+            );
         } else if (card.mode === 'others') {
           const front = faceAnnotations(board.front);
           const back = faceAnnotations(board.back);

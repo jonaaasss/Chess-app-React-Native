@@ -22,6 +22,8 @@ import { useAutoPlayMode } from '../components/ReactionModeSwitch';
 import { alertDialog, choiceDialog, showSnackbar, textDialog } from '../overlay';
 import { saveStudyBoard } from '../studyEdits';
 import { sheetStepFor, StepRow } from '../components/SummarySheetView';
+import { CompareCard, CompareMoves } from '../components/CompareCard';
+import { theName } from '../levelCards';
 import type { PromotionPiece } from '../types';
 
 // Opponent auto-play, board-to-board transitions, and the variation
@@ -330,7 +332,15 @@ export function ReactionStudy({
   const pendingMove =
     step.kind !== 'leaf' && step.kind !== 'rewind' && nextStep?.kind === 'move' ? nextStep.path[nextStep.path.length - 1] : undefined;
   const pendingIsYours = pendingMove ? (pendingMove.turnAfter === 'w' ? 'b' : 'w') === yourColor : false;
-  const yourTurn = pendingIsYours && !auto;
+  // A variation compared with the most played one (board.compare, level 2):
+  // your moves that are the same there play themselves.
+  const mainNodes = useMemo(() => (board?.compare ? mainLineNodes(board.recording) : []), [board]);
+  const compareAt = (ply: number) => board?.compare?.moves.find((m) => m.ply === ply);
+  const onMainLine = (path: MoveNode[]) => path.every((n, j) => mainNodes[j]?.id === n.id);
+  const sameNow = Boolean(
+    board?.compare && pendingMove && pendingIsYours && onMainLine(livePath) && mainNodes[livePath.length]?.id === pendingMove.id && compareAt(livePath.length)?.same
+  );
+  const yourTurn = pendingIsYours && !auto && !sameNow;
 
   const liveState = useMemo<GameState>(() => {
     if (!board) return { pieces: {}, turn: 'w', castling: { wK: false, wQ: false, bK: false, bQ: false }, enPassant: null };
@@ -755,7 +765,9 @@ export function ReactionStudy({
       ? 'Line complete'
       : pendingMove
         ? pendingIsYours
-          ? 'Your move'
+          ? sameNow && board.compare
+            ? `Same as in ${theName(board.compare.main)}…`
+            : 'Your move'
           : "Opponent's move…"
         : '';
   const statusShown = wrongMove ? 'Wrong move — try again' : statusText;
@@ -902,6 +914,20 @@ export function ReactionStudy({
           </View>
         )}
       </View>
+
+      {board.compare && (
+        <CompareMoves
+          path={viewPath}
+          firstIsWhite={firstIsWhite}
+          startPly={board.setupMoves?.length ?? 0}
+          yourColor={yourColor}
+          compare={board.compare}
+          mainNodes={mainNodes}
+        />
+      )}
+      {board.compare && (
+        <CompareCard compare={board.compare} path={viewPath} mainNodes={mainNodes} yourColor={yourColor} boardStyle={boardStyle} />
+      )}
 
       <View style={styles.navRow}>
         {tree.roots.length > 0 && (
