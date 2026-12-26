@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regels van level 2</title>
+<meta name="claude:search" content="Een naslagpagina met de regels die de openingsgenerator van een schaak-flashcard-app gebruikt voor level 2: hoe hij varianten kiest, jouw zetten bepaalt, de stappen per variant ordent en de Summary- en In order-kaarten maakt. Met een uitgewerkt voorbeeld uit de Franse Tarrasch, een tabel met alle drempels en een lijst van bekende zwakke plekken. Donkerblauw met groen en goud, zoals de app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fdf3e6,#071126);--surf:light-dark(#ffffff,#101b30);--high:light-dark(#f4e7d4,#17243b);
+--ink:light-dark(#101b30,#f2f4f8);--soft:light-dark(#46526a,#a6b0c3);--faint:light-dark(#6b7489,#7e8aa1);
+--line:light-dark(rgba(16,27,48,.14),rgba(255,255,255,.1));
+--green:light-dark(#11743f,#2fb86a);--gold:light-dark(#a85f00,#f09a26);
+--g:#2f9e44;--o:#d9730d;--b:#1c64c8;--r:#c92a2a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+main{max-width:1240px;margin:0 auto;padding:0 20px 64px}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 10px;font-weight:800;letter-spacing:-.01em}
+h3{font-size:18px;margin:22px 0 6px;font-weight:700}
+p{margin:0 0 12px;max-width:70ch}
+.m{color:var(--gold);font-weight:600;white-space:nowrap}
+.y{color:var(--green);font-weight:600;white-space:nowrap}
+small,.note{color:var(--faint);font-size:14px}
+header{padding:36px 0 28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:32px;align-items:start}
+.lead{font-size:18px;color:var(--soft)}
+.do{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:16px}
+.do b{color:var(--green)}
+.nav{display:flex;gap:6px;padding:10px 0;margin-bottom:8px;border-block:1px solid var(--line);background:var(--bg)}
+.nav a{flex:none;color:var(--soft);text-decoration:none;font-size:14px;font-weight:600;padding:8px 12px;border-radius:999px}
+.nav a:hover{background:var(--high);color:var(--ink)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+section{padding:34px 0 8px;border-bottom:1px solid var(--line)}
+.ex{background:var(--surf);border:1px solid var(--line);border-radius:18px;padding:18px}
+.ex h2{font-size:20px;margin-bottom:2px}
+.start{display:inline-block;background:var(--high);border-radius:8px;padding:4px 10px;font-weight:700;margin:6px 0 12px}
+.br{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 12px;align-items:center;margin-bottom:12px}
+.br .mv{font-weight:700}
+.bar{position:relative;height:30px;background:var(--high);border-radius:8px;overflow:hidden}
+.fill{height:100%;border-radius:8px;display:flex;align-items:center;padding-left:10px;color:#fff;font-weight:700;font-size:14px;white-space:nowrap}
+.tick{position:absolute;top:0;bottom:0;border-left:2px dashed var(--faint)}
+.tick span{position:absolute;top:-1px;left:4px;font-size:11px;color:var(--faint);font-weight:600}
+.out{grid-column:2;font-size:14px;color:var(--soft);line-height:1.45}
+.out b{color:var(--ink)}
+.sub{margin-left:7.5em;padding-left:14px;border-left:2px solid var(--line);margin-bottom:14px}
+.sub .br{grid-template-columns:6.5em minmax(0,1fr)}
+.sub .out{grid-column:2}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:16px 0}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:16px}
+.rule{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:4px 10px;margin:10px 0}
+.rule .n{width:2em;height:2em;border-radius:50%;background:var(--high);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--green)}
+.rule p{margin:2px 0 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
+.flow div{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-weight:600;font-size:14px}
+.flow i{color:var(--faint);font-style:normal}
+table{border-collapse:collapse;width:100%;margin:10px 0 18px;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--faint);font-weight:600}
+td.v{font-weight:700;color:var(--gold);white-space:nowrap}
+.warn{border-left:4px solid var(--gold);background:var(--surf);border-radius:0 12px 12px 0;padding:12px 16px;margin:12px 0}
+.warn h3{margin:0 0 4px}
+.dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:-.05em;margin-right:4px}
+@media(max-width:820px){header{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--faint)}.stack td:empty{display:none}.br{grid-template-columns:5.5em minmax(0,1fr)}.sub{margin-left:1em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>De regels van level 2</h1>
+    <p class="lead">Alles op level 2 komt uit één scan van de Lichess-explorer: de generator verzint niets en kiest niets met de hand. Hij volgt de partijen, groepeert de zetten van de tegenstander die hetzelfde plan vragen tot varianten, en zet jouw zetten in de volgorde waarin spelers ze spelen.</p>
+    <div class="do"><b>Kort:</b> een variant is een zet van de tegenstander met minstens <span class="m">10%</span> van de partijen waarna jouw plan anders is. Die 10% geldt nu overal: in de scan, bij het groeperen en op de kaarten (sinds 26 december 2026; was 15%).</div>
+  </div>
+  <div class="ex" aria-label="Voorbeeld: de Tarrasch">
+    <h2>Voorbeeld: Franse Tarrasch (wit)</h2>
+    <small>Aandeel van alle partijen vanaf de beginstelling · Lichess 2200–2500 · run van 2026-12-26</small><br>
+    <span class="start">1.e4 e6 2.d4 d5 3.Nd2</span>
+    <div id="tree"></div>
+  </div>
+</header>
+
+<nav class="nav scroll" aria-label="Secties">
+  <a href="#bron">Bron</a><a href="#scan">1 Scan</a><a href="#jouwzet">2 Jouw zet</a><a href="#varianten">3 Varianten</a><a href="#stappen">4 Stappen</a><a href="#summary">5 Summary</a><a href="#inorder">6 In order</a><a href="#splitsing">7 Vanaf de splitsing</a><a href="#getallen">Alle getallen</a><a href="#zwak">Zwakke plekken</a>
+</nav>
+
+<section id="bron">
+  <h2>Waar alles vandaan komt</h2>
+  <div class="flow"><div>Lichess-explorer</div><i>→</i><div>1 Scan (boom)</div><i>→</i><div>2 Jouw zet per stelling</div><i>→</i><div>3 Varianten</div><i>→</i><div>4 Stappen per variant</div><i>→</i><div>5–7 Kaarten van level 2</div></div>
+  <p>De explorer geeft per stelling hoeveel partijen elke zet heeft en hoe die scoren. Welke database (Lichess of masters, welke ratings) is één gedeelde instelling in de app; de evaluatie gebruikt Lichess 2200–2500. Stockfish speelt alleen scheidsrechter: hij beslist nooit alleen, maar kan de keuze tussen twee populaire zetten omdraaien.</p>
+</section>
+
+<section id="scan">
+  <h2>1 · De scan: welke partijen gevolgd worden</h2>
+  <div class="rule"><span class="n">1</span><div><b>Start</b><p>Bij de beginstelling van de opening (bij de Tarrasch na 3.Nd2). De zwaarste lijnen worden eerst gelezen.</p></div></div>
+  <div class="rule"><span class="n">2</span><div><b>Jouw zet</b><p>Precies één zet: die van stap 2. Jouw andere populaire zetten worden niet gevolgd.</p></div></div>
+  <div class="rule"><span class="n">3</span><div><b>Zet van de tegenstander</b><p>Elke zet met minstens <span class="m">10%</span> van de partijen <i>in die stelling</i> en minstens <span class="m">30 partijen</span> (was 15%).</p></div></div>
+  <div class="rule"><span class="n">4</span><div><b>Hoe diep</b><p>Tot <span class="m">7</span> zetten van jou na de beginstelling, hoogstens <span class="m">260</span> stellingen, en niet verder in een stelling met minder dan 30 partijen.</p></div></div>
+</section>
+
+<section id="jouwzet">
+  <h2>2 · Welke zet van jou</h2>
+  <p>Eén regel voor de hele app (Variations, Opening map en levels kiezen nooit verschillende zetten):</p>
+  <div class="rule"><span class="n">1</span><div><b>Kandidaten</b><p>Jouw zetten met minstens <span class="m">15%</span> van de partijen (en 30 partijen).</p></div></div>
+  <div class="rule"><span class="n">2</span><div><b>Database</b><p>De meest gespeelde kandidaat, tenzij een kandidaat die minstens <span class="m">half zo vaak</span> gespeeld wordt <span class="m">4 procentpunten</span> beter scoort voor jou.</p></div></div>
+  <div class="rule"><span class="n">3</span><div><b>Stockfish als scheidsrechter</b><p>Onder de kandidaten die minstens half zo vaak gespeeld worden: de beste van Stockfish wint als hij minstens <span class="m">0,5 pion</span> beter is dan de zet uit regel 2.</p></div></div>
+  <div class="rule"><span class="n">4</span><div><b>Jouw eigen keuze</b><p>Een zet die jij op een bord vastlegde (Add variations, of gekozen in de Opening map) wint altijd.</p></div></div>
+</section>
+
+<section id="varianten">
+  <h2>3 · Varianten: welke zetten van de tegenstander samen horen</h2>
+  <p>Een variant is geen losse zet, maar een groep zetten van de tegenstander die hetzelfde plan van jou vragen.</p>
+  <div class="rule"><span class="n">1</span><div><b>Plan van een zet</b><p>Na elke zet van de tegenstander: jouw zetten die in minstens <span class="m">60%</span> van de lijnen terugkomen binnen jouw volgende <span class="m">3</span> zetten.</p></div></div>
+  <div class="rule"><span class="n">2</span><div><b>Hetzelfde plan</b><p>Twee zetten horen samen als minstens <span class="m">de helft</span> van hun plannen overlapt (4.c3, 4.O-O en 4.d3 in de Italiaanse kunnen één variant zijn).</p></div></div>
+  <div class="rule"><span class="n">3</span><div><b>Groot genoeg</b><p>Een groep telt pas met minstens <span class="m">10%</span> van alle partijen. Er is pas een splitsing als er minstens twee zulke groepen zijn, en alleen in een stelling met minstens <span class="m">20%</span> van de partijen (twee keer de groepsgrens).</p></div></div>
+  <div class="rule"><span class="n">4</span><div><b>Niet te diep</b><p>Hoogstens <span class="m">2</span> splitsingen na elkaar. Elke weg door de splitsingen is een variant (bij de Tarrasch: Closed, 3...dxe4, Chistyakov, Open System).</p></div></div>
+  <div class="rule"><span class="n">5</span><div><b>Hoofdvariant</b><p>Bij elke splitsing de meest gespeelde tak eerst; de eerste variant in die volgorde is de hoofdvariant (groen). Dat is dus de meest gespeelde weg, niet per se de variant met de meeste partijen in totaal.</p></div></div>
+  <div class="rule"><span class="n">6</span><div><b>Naam</b><p>De naam van Lichess voor de stelling (laatste deel, "Closed Variation"), anders de zet die hem maakt ("3...dxe4").</p></div></div>
+  <div class="rule"><span class="n">7</span><div><b>Op de kaarten</b><p>Een andere variant komt op level 2 vanaf <span class="m">10%</span> van alle partijen; hoogstens <span class="m">5</span> krijgen een kleur (oranje, blauw, rood, paars, roze, meest gespeeld eerst).</p></div></div>
+</section>
+
+<section id="stappen">
+  <h2>4 · De stappen van een variant: welke zet, in welke volgorde</h2>
+  <p>Per variant worden alle gescande lijnen erin gewogen naar hoe vaak ze gespeeld worden. Daaruit komt de volgorde van jouw zetten.</p>
+  <div class="rule"><span class="n">1</span><div><b>Wat telt als dezelfde zet</b><p>Hetzelfde soort stuk naar hetzelfde veld (Qd2 vanaf d1 of d4 is één zet); bij een pion de lijn en het veld.</p></div></div>
+  <div class="rule"><span class="n">2</span><div><b>Volgende stap</b><p>Van elke lijn de eerste zet van jou die nog geen stap is; de zet met het grootste gewicht wordt de volgende stap.</p></div></div>
+  <div class="rule"><span class="n">3</span><div><b>Tot waar</b><p>Zolang minstens <span class="m">30%</span> van de partijen van de variant die stap bereikt, en hoogstens <span class="m">7</span> stappen.</p></div></div>
+  <div class="rule"><span class="n">4</span><div><b>"Als !X → Y" of "dan Y"</b><p>Een antwoord ("Als !e5 → Qe7") als vóór jouw zet in minstens <span class="m">70%</span> van de lijnen dezelfde zet van de tegenstander komt, en die zet de variant maakt of je confronteert: hij slaat, geeft schaak, pent, valt aan of dreigt materiaal te winnen, of jouw zet gaat over het stuk dat net bewoog. Anders een zet die je hoe dan ook speelt ("dan g6").</p></div></div>
+  <div class="rule"><span class="n">5</span><div><b>Uitzonderingen</b><p>Een zet van de tegenstander waarna spelers op die stap iets anders spelen, in minstens <span class="m">5%</span> van de variant, hoogstens <span class="m">4</span>. Alleen een andere volgorde (de zet komt later toch, in minstens de helft van de lijnen) is geen uitzondering.</p></div></div>
+  <div class="rule"><span class="n">6</span><div><b>Terugslaan</b><p>Neemt jouw zet terug op het veld waar de tegenstander net sloeg, dan heet hij "takes back"; bij een vaak gespeeld ander terugslaan zegt een notitie waarom niet (bxc6, niet dxc6).</p></div></div>
+</section>
+
+<section id="summary">
+  <h2>5 · Summary: waar je stukken naartoe gaan</h2>
+  <p>Eén bord op de beginstelling met een kopie (spookstuk) van je stukken waar ze naartoe gaan.</p>
+  <div class="cards">
+    <div class="card"><h3>Welke stukken</h3><p>Elk stuk dat nog op zijn veld van de standaard beginstelling staat. Pionnen krijgen geen kopie. Bij rokade krijgen koning én toren er een.</p></div>
+    <div class="card"><h3><span class="dot" style="background:var(--g)"></span>Groen</h3><p>Waar het stuk eerst naartoe gaat in de hoofdvariant (uit de stappen van stap 4); het stuk zelf verdwijnt dan van zijn veld. Ook een stuk dat pas na het einde van de lijn beweegt (bv. Rae8).</p></div>
+    <div class="card"><h3><span class="dot" style="background:var(--o)"></span>Kleur per variant</h3><p>Waar het stuk in een andere variant (≥ 10%) naartoe gaat, in de kleur van die variant. Dezelfde zet in twee varianten: twee pijlen.</p></div>
+    <div class="card"><h3>Tekst onder een kopie</h3><p>De zet van de tegenstander die beslist, in deze volgorde: (1) de laatste zet waarvan het stuk geraakt wordt vanaf het nieuwe veld (Bc4 raakt de dame van !Qxd5); (2) anders de zet waar zijn lijn afwijkt van die van een andere kopie; (3) anders de zet er net voor. "after !X" alleen waar twee kopieën anders hetzelfde zouden zeggen.</p></div>
+    <div class="card"><h3>Pijlen: wat daarna</h3><p>Een antwoord op een directe dreiging (schaak, of een nieuwe slagzet die materiaal wint), en na een aanval: een zet van de tegenstander (≥ 10%) die het stuk aanvalt met een goedkoper stuk of terwijl het ongedekt staat, met jouw meest gespeelde antwoord. Hoogstens 10 halve zetten en 2 zetten van dat stuk.</p></div>
+    <div class="card"><h3>Later (oranje)</h3><p>Na het einde van de hoofdlijn: jouw meest gespeelde zet als hij ≥ 30% heeft, in een stelling met ≥ 100 partijen, hoogstens 3 zetten van jou, tot je eerste slagzet, geen pionzetten.</p></div>
+    <div class="card"><h3>Ring met slot</h3><p>Waar een stuk blijft staan als het aangevallen wordt, met de pionzetten die het daar houden. Alleen in andere varianten; de hoofdvariant leer je zet per zet op de In order-kaart.</p></div>
+    <div class="card"><h3>Grenzen</h3><p>Hoogstens 8 kopieën en 8 pijlen per stuk (eerst hoofdvariant, dan andere varianten, regels, uitzonderingen, later). Plus de vuistregels van level 3a als ze een stuk ergens anders zetten.</p></div>
+  </div>
+</section>
+
+<section id="inorder">
+  <h2>6 · In order: de hoofdvariant zelf spelen</h2>
+  <div class="rule"><span class="n">1</span><div><b>De lijn</b><p>Van de stappen van de hoofdvariant: de meest gespeelde lijn tot een stap, gekozen als de lijn die de meeste stappen bevat (gelijk: de kortste). Bij de Tarrasch: 3...Nf6 4.e5 Nfd7 5.Bd3 c5 6.c3 Nc6 7.Ne2 cxd4 8.cxd4 f6 9.exf6 Nxf6 10.O-O.</p></div></div>
+  <div class="rule"><span class="n">2</span><div><b>Spelen</b><p>De tegenstander speelt vanzelf, jij speelt al je eigen zetten. Preview (rechtsboven) toont de stappen een voor een en telt nooit als fout.</p></div></div>
+  <div class="rule"><span class="n">3</span><div><b>Hint</b><p>Op een zet die een stap is: die stap met zijn pijl (telt als fout, zoals Show solution). Op een andere zet: het stuk wordt aangeduid (gratis).</p></div></div>
+</section>
+
+<section id="splitsing">
+  <h2>7 · In order vanaf de splitsing: de andere varianten</h2>
+  <div class="rule"><span class="n">1</span><div><b>Welke varianten</b><p>Elke andere variant met minstens <span class="m">10%</span> waarin minstens één zet van jou anders is. Begint hij met een zet die je confronteert (slaan, schaak, aanval…), dan moeten er minstens <span class="m">2</span> zetten anders zijn; anders is het gewoon een reactie (level 3a).</p></div></div>
+  <div class="rule"><span class="n">2</span><div><b>Takken binnen een variant</b><p>Een zet van de tegenstander binnen een variant (ook de hoofdvariant) met minstens <span class="m">10%</span> van alle partijen, waarvan de meest gespeelde voortzetting minstens <span class="m">2</span> van jouw stukken ergens anders zet: een eigen kaart, genoemd naar de variant waarin hij zit ("Mieses-Kotrč Variation, !Qd6" in de Scandinavische). Hoogstens <span class="m">4</span> kaarten, meest gespeeld eerst.</p></div></div>
+  <div class="rule"><span class="n">3</span><div><b>Wat "dezelfde zet" is</b><p>Hetzelfde stuk (gevolgd vanaf zijn veld in de beginstelling) naar hetzelfde veld als in de hoofdvariant: die zet speelt zichzelf en staat grijs, ook als hij er op een ander moment komt.</p></div></div>
+  <div class="rule"><span class="n">4</span><div><b>Het kleine bord</b><p>Na een zet die anders is: de echte stelling uit de hoofdvariant vlak voor de zet van dat stuk met hetzelfde nummer (eerste zet tegenover eerste zet), met de zet als pijl. Beweegt het stuk daar minder vaak: "No further move of that piece in its line"; nooit: "That piece doesn't move in its line".</p></div></div>
+  <div class="rule"><span class="n">5</span><div><b>De reden</b><p>Uit schaak: "blocks the check" of "steps out of the check"; anders wat de zet doet (slaat, valt aan, pent, ontwikkelt …); anders de zet van de tegenstander waarop hij antwoordt.</p></div></div>
+</section>
+
+<section id="getallen">
+  <h2>Alle getallen op één plek</h2>
+  <table>
+    <thead><tr><th>Waar</th><th>Regel</th><th>Waarde</th></tr></thead>
+    <tbody id="nums"></tbody>
+  </table>
+</section>
+
+<section id="zwak">
+  <h2>Wat nog niet goed zit</h2>
+  <div class="warn"><h3>Hoogstens 260 stellingen</h3><p>Met 10% volgt de scan meer zetten, maar leest hij nog steeds hoogstens 260 stellingen, de zwaarste eerst. In een opening met veel varianten kan het einde van zeldzame lijnen dus wegvallen.</p></div>
+  <div class="warn"><h3>Alleen binnen 7 zetten en de lengte van de hoofdkaart</h3><p>Wat na 7 zetten van jou komt, kent de scan niet. "That piece doesn't move in its line" betekent: niet in de lijn van de hoofdkaart; het paard d2 van de Tarrasch gaat later wel naar f3.</p></div>
+  <div class="warn"><h3>Eén zet per stelling voor jou</h3><p>Jouw tweede populaire zet wordt nooit gevolgd, dus een variant die alleen na jouw andere keuze ontstaat, komt niet voor.</p></div>
+  <div class="warn"><h3>"Hetzelfde plan" is een telregel</h3><p>Twee zetten van de tegenstander horen samen als de helft van jouw zetten erna overlapt. Dat kan zetten samenvoegen die een sterke speler toch anders aanpakt, of net splitsen op een kleine volgordewissel.</p></div>
+</section>
+</main>
+
+<script>
+{
+const T = [
+  { mv: '3...Nf6', share: 36.5, col: 'var(--g)', out: '<b>Hoofdvariant</b> (Closed Variation): groen op de Summary, kaart "In order: Closed Variation".' },
+  { mv: '3...dxe4', share: 17.3, col: 'var(--o)', out: '<b>3...dxe4</b> (oranje): begint met een slagzet, maar 5 zetten van jou zijn anders: kaart "In order: 3...dxe4".' },
+  { mv: '3...c5', share: 25.4, col: 'var(--faint)', out: 'Na 4.exd5 splitst dit in twee varianten met een ander plan:', sub: [
+    { mv: '4...Qxd5', share: 14.2, col: 'var(--b)', out: '<b>Chistyakov Defense</b> (blauw): je loper gaat naar c4 en valt de dame aan; kaart "In order: Chistyakov Defense".' },
+    { mv: '4...exd5', share: 10.7, col: 'var(--r)', out: '<b>Open System</b> (rood): je loper gaat naar b5 (niet d3 zoals in de hoofdvariant); kaart "In order: Open System". Met de oude 15%-grens was dit geen eigen variant.' }
+  ] }
+];
+const MAX = 40;
+const pct = (v) => (v / MAX) * 100;
+const ticks = '<span class="tick" style="left:' + pct(10) + '%"></span><span class="tick" style="left:' + pct(15) + '%"></span>';
+const row = (b) => '<div class="br"><span class="mv">' + b.mv + '</span><div class="bar"><div class="fill" style="width:' + pct(b.share) + '%;background:' + b.col + '">' + String(b.share).replace('.', ',') + '%</div>' + ticks + '</div><div class="out">' + b.out + '</div></div>';
+document.getElementById('tree').innerHTML = T.map((b) => row(b) + (b.sub ? '<div class="sub">' + b.sub.map(row).join('') + '</div>' : '')).join('') +
+  '<small>Stippellijnen: 10% (de grens) en 15% (de oude grens) van alle partijen. Andere zetten na 3.Nd2 worden geen eigen variant.</small>';
+
+const N = [
+  ['Scan', 'Zet van de tegenstander gevolgd vanaf (in die stelling)', '10%'],
+  ['Scan', 'Minimum partijen in een stelling', '30'],
+  ['Scan', 'Diepte (zetten van jou)', '7'],
+  ['Scan', 'Hoogstens stellingen', '260'],
+  ['Jouw zet', 'Kandidaat vanaf', '15%'],
+  ['Jouw zet', 'Betere score wint als hij minstens half zo vaak gespeeld wordt en zoveel beter scoort', '+4 procentpunten'],
+  ['Jouw zet', 'Stockfish beslist bij een verschil van', '0,5 pion'],
+  ['Varianten', 'Jouw zet hoort bij het plan als hij terugkomt in', '60% van de lijnen'],
+  ['Varianten', 'Binnen jouw volgende', '3 zetten'],
+  ['Varianten', 'Zelfde plan bij overlap van', '50%'],
+  ['Varianten', 'Groep telt vanaf (van alle partijen)', '10%'],
+  ['Varianten', 'Stelling wordt gesplitst vanaf', '20%'],
+  ['Varianten', 'Splitsingen na elkaar', '2'],
+  ['Varianten', 'Op de kaarten vanaf', '10%'],
+  ['Varianten', 'Kleuren', '5'],
+  ['Stappen', 'Stap blijft zolang hij bereikt wordt in', '30% van de variant'],
+  ['Stappen', 'Hoogstens stappen', '7'],
+  ['Stappen', '"Als !X" als dezelfde zet ervoor komt in', '70%'],
+  ['Stappen', 'Uitzondering vanaf', '5% van de variant'],
+  ['Stappen', 'Hoogstens uitzonderingen', '4'],
+  ['Summary', 'Kopieën en pijlen per stuk', '8'],
+  ['Summary', 'Zet van de tegenstander die een stuk aanvalt', '10%'],
+  ['Summary', 'Later: jouw zet vanaf', '30%, 100 partijen'],
+  ['Summary', 'Later: hoogstens', '3 zetten van jou'],
+  ['Vanaf de splitsing', 'Variant of tak vanaf', '10%'],
+  ['Vanaf de splitsing', 'Zetten anders (variant die confronteert, of tak)', '2'],
+  ['Vanaf de splitsing', 'Hoogstens kaarten', '4']
+];
+document.getElementById('nums').innerHTML = N.map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td class="v">' + r[2] + '</td></tr>').join('');
+}
+</script>
+</body>
+</html>

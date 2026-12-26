@@ -68,11 +68,12 @@ export interface MapOptions {
   gambitShare?: number; // a gambit is followed (and can be a group) from this share
 }
 
-export const DEFAULT_MAP_OPTIONS: MapOptions = { depth: 7, lookahead: 3, minShare: 0.15, minGames: 30, maxRequests: 260, gambitShare: 0.1 };
+// Opponent moves from 10% of the games at their position (Jonas, 2026-12-26:
+// "zet de varianten op 10%"; it was 15%).
+export const DEFAULT_MAP_OPTIONS: MapOptions = { depth: 7, lookahead: 3, minShare: 0.1, minGames: 30, maxRequests: 260, gambitShare: 0.1 };
 
 // A gambit: after the opponent's move the piece or pawn it moved can be
-// taken and nothing of the opponent's defends it (4.b4 in the Italian). A
-// line you must know even when it is rarer than the usual 15%.
+// taken and nothing of the opponent's defends it (4.b4 in the Italian).
 export function isGambit(after: GameState, to: string, yourColor: 'w' | 'b'): boolean {
   const opp = yourColor === 'w' ? 'b' : 'w';
   const p = after.pieces[to];
@@ -175,8 +176,9 @@ export async function scanOpening(
   };
 
   // A situation must be reached in at least this share of all games; rarer
-  // groups are left out, and positions rarer than twice this are not split.
-  const MIN_GROUP = 0.15;
+  // groups are left out, and positions rarer than twice this are not split
+  // (10%, Jonas 2026-12-26; it was 15%).
+  const MIN_GROUP = 0.1;
   function findSplits(node: MapNode, depthLeft: number): MapSplit[] {
     if (depthLeft <= 0 || node.children.length === 0 || node.weight < MIN_GROUP * 2) return [];
     if (node.mine || node.children.length < 2) return node.children.flatMap((c) => findSplits(c.node, depthLeft));

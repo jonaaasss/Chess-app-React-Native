@@ -22,3 +22,4 @@
 - Lees eerst `docs/ENGINE.md` als je Stockfish, de generatoren, de Opening map, Variations of vuistregels wijzigt of er een plan voor maakt.
 - Nieuwe details over deze onderwerpen komen in die twee bestanden, niet in PROJECT_CONTEXT.md.
 - Werk `STATUS.md` bij als Jonas dat vraagt (aan het eind van een chat).
+- Verandert een regel of drempel van de level 2-generator (scan, jouw zet, varianten, stappen, Summary, In order, vanaf de splitsing), werk dan in dezelfde beurt het artefact "Regels van level 2" bij (https://claude.ai/artifact/QoTv8H771ujw74zmR2LJWK, slug `c0befd7a-4b35-4cf6-af5e-c0f075595b90`; Jonas, 2026-12-26). De bron staat in `docs/level2-regels.html`: pas die aan en publiceer hem opnieuw naar dat artefact.
