@@ -4,7 +4,9 @@
 
 # Werkafspraken
 
-- Antwoord in het Nederlands, maximaal 10 zinnen (code, tabellen, JSON en PGN tellen niet mee), in alinea's. Bij een oplossing: stappenplan.
+- Antwoord in het Nederlands en kort: hoogstens 3 zinnen (code, tabellen, JSON, PGN en stappenplannen tellen niet mee), plus hoogstens 2 knoppen met de keuze (WrapUp `ask` + `actions`). Details horen in een artefact, niet in de chat (Jonas, 2026-12-26). Bij een oplossing: stappenplan.
+- Eerst een beeld, dan code: een nieuw scherm of een nieuwe functie toon je eerst als voorbeeld in een artefact (enkele minuten werk) en je codeert pas na Jonas' keuze. Laat lang werk (eval, builds) op de achtergrond lopen, zodat Jonas intussen verder kan.
+- Ideeënstapel (https://claude.ai/artifact/81qwXDY7X4ZLoWpc53RgQ8, slug `38ce2187-b285-481f-a77d-d3dcd51f7759`, bron `docs/ideeenstapel.html`; Jonas, 2026-12-26): Claude bedenkt de ideeën voor de app, niet Jonas. Lees aan het begin van een chat `choices` en `quests` (db_list) en handel nieuwe keuzes, opmerkingen en problemen af. Een nieuw idee is een document in `cards` (velden `order`, `title`, `why` (één zin), `area`, `size` klein/middel/groot, `mock`: lijst van `{t: top|text|btn|chips|board|bar|list|stats, ...}`, zie `mock()` in de bron); vul aan tot minstens 5 open kaarten, verschillend van elkaar. Een quest (`quests/<kaart-id>`) heeft `stage`: gekozen (Jonas) → voorbeeld (Claude toonde een beeld) → gebouwd (gepusht, met `check` = wat Jonas op de telefoon test) → bevestigd of probleem (Jonas, met `problem`). Zet de stage in dezelfde beurt bij met db_write; een antwoord op een probleem gaat in `reply`.
 - Instructies voor Jonas zijn ultraspecifiek: een genummerd stappenplan met elke knop, elk menu, elk veld en elk vinkje dat hij moet aanklikken of invullen, met de exacte naam zoals op het scherm (een stappenplan telt niet mee voor het zinnenmaximum).
 - Maak geen aannames over setup of data: vraag bij onduidelijkheid.
 - Beslissingen over hoe de generatoren werken (drempels, regels, welke zetten of kaarten erin komen) neemt Claude zelf: niet als vraag aan Jonas voorleggen, wel in het antwoord melden wat er besloten is en waarom.
