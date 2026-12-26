@@ -9,6 +9,7 @@ import { getBoardStyle, getCard, getCards, getOpening, getRepertoire, getSetting
 import { defaultOverviewText, descriptionFace, faceAnnotations, isPlanLike, mainLineLeaf } from '../chess';
 import { choiceDialog, confirmDialog, showOverlay, showSnackbar, SnackbarLayer, useOverlayBack } from '../overlay';
 import { openSheetPreview, PreviewButton } from '../components/SheetPreviewWindow';
+import { openTrailer, trailerOf, TrailerButton, type Trailer } from '../components/OpeningTrailer';
 import type { Arrow, Card, CardMode, Circle, ReactionBoard } from '../types';
 import { colors, radius, touchTarget, type } from '../theme';
 import { ChessBoardView } from '../components/ChessBoard';
@@ -375,6 +376,11 @@ function StudySessionOverlay({
   const firstRoundWrong = useRef<number | null>(null);
   const bannerAnim = useRef(new Animated.Value(0)).current;
   const seenRoundRef = useRef(1);
+  // The opening trailer (OpeningTrailer.tsx): open over a level 2 "In order"
+  // card the first time it is studied (never studied before, round 1, not the
+  // preview or the guide), once per card per session. Study waits under it.
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const trailerShownRef = useRef<Set<string>>(new Set());
 
   const item = queue[index];
 
@@ -491,6 +497,20 @@ function StudySessionOverlay({
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewing, card?.mode, previewShowBack, previewPaused, index]);
+
+  function showTrailer(t: Trailer) {
+    setTrailerOpen(true);
+    void openTrailer(t, yourColor, boardStyle).finally(() => setTrailerOpen(false));
+  }
+  useEffect(() => {
+    if (!card || card.id !== item?.cardId || item?.guide || previewing || roundNumber !== 1) return;
+    if (pendingCardList || pendingSummary || pendingOverview || card.lastStudy || trailerShownRef.current.has(card.id)) return;
+    const t = trailerOf(card);
+    if (!t) return;
+    trailerShownRef.current.add(card.id);
+    showTrailer(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card, item?.cardId, pendingCardList, pendingSummary, pendingOverview, previewing, roundNumber]);
 
   function advance(wrongItem: QueueItem | null) {
     if (wrongItem) wrongThisRoundRef.current.push(wrongItem);
@@ -726,6 +746,7 @@ function StudySessionOverlay({
   // A card you play yourself with a preview (level 2, board.sheet): the
   // Preview button at the top right shows its steps.
   const previewSheet = card.mode === 'reactions' && !item?.guide ? card.boards.find((b) => b.sheet)?.sheet : undefined;
+  const trailer = !item?.guide && !previewing ? trailerOf(card) : null;
 
   function advanceCoach() {
     // The study moment that started this step is used up, so the next time
@@ -806,6 +827,7 @@ function StudySessionOverlay({
             <MoveText text={openingName} style={styles.openingLabel} numberOfLines={1} />
             <MoveText text={card?.name || 'Untitled card'} style={styles.title} numberOfLines={1} />
           </View>
+          {trailer ? <TrailerButton onPress={() => showTrailer(trailer)} /> : null}
           {previewSheet && !previewing ? (
             <PreviewButton onPress={() => void openSheetPreview(previewSheet, yourColor, boardStyle)} />
           ) : (
@@ -839,7 +861,7 @@ function StudySessionOverlay({
               onResult={previewing ? () => maybeShowOverview(advancePreview) : finishCard}
               boardRef={currentBoardRef}
               cursorRef={currentCursorRef}
-              paused={previewing ? previewPaused : Boolean(visibleCoachStep?.pause)}
+              paused={previewing ? previewPaused : Boolean(visibleCoachStep?.pause) || trailerOpen}
               preview={previewing}
               onTogglePause={previewing ? () => setPreviewPaused((p) => !p) : undefined}
               guideTargets={item?.guide ? guideTargets : undefined}
