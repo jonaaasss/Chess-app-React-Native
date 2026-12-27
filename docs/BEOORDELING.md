@@ -1,0 +1,37 @@
+# Beoordeling van wijzigingen (Jonas, 2026-12-27)
+
+Elke wijziging aan de app (scherm, functie, tekst, gegenereerde kaart) wordt
+tegen deze criteria gescoord voordat Jonas ze te zien krijgt. Claude verbetert
+tot elk criterium slaagt ("excellent" = alles geslaagd) en zet de score in één
+regel in het antwoord (bv. "Beoordeling: 9/9"). Generatoren worden daarnaast
+gescoord met het evaluatieframework in `docs/DOEL_OPENINGEN.md`.
+
+De criteria komen uit hoe Jonas reageerde op eerdere voorstellen. Geeft hij
+feedback op een voorstel, dan komt er in dezelfde beurt een criterium bij of
+wordt een bestaand scherper gemaakt, met de datum en zijn woorden als bron.
+
+## Hoe scoren
+
+- Kijk naar het resultaat, niet naar de code: de preview (web-build, Playwright
+  of het artefact "Chess Playbook preview") met screenshots van elk betrokken
+  scherm en elke stap van het verloop.
+- Controleer met code over de hele opening of de hele dataset, niet alleen het
+  voorbeeld dat je toont (Jonas: "Check de volledige opening. Niet gewoon wat
+  ik zeg en doe het met code", 2026-12-21).
+- Een criterium slaagt alleen met bewijs (screenshot, telling, script). Kan iets
+  niet in de preview (telefoongevoel, Android-terugknop, Lichess-explorer),
+  noem het als "niet te controleren", nooit als geslaagd.
+
+## Criteria
+
+| # | Criterium | Bron |
+|---|---|---|
+| B1 | **Meteen zichtbaar.** Wat je moet weten staat bij het ding zelf, zonder extra tik, legende of uitleg (bv. bij elk stuk wanneer het gespeeld wordt: "Bb5 als !Nc6"). | "Ik wil direct zien bij elk stuk wanneer het daar gespeeld wordt", 2026-12-21 |
+| B2 | **Niets overbodigs of fout.** Geen zet, pijl, vakje of voorwaarde die niets toevoegt of geen verschil maakt; twee dingen die er hetzelfde uitzien hebben ook echt hetzelfde. | "Die f1 moet er echt niet bij … Er is geen verschil tussen de voorwaarden voor Bd3 en Bc4", 2026-12-21 |
+| B3 | **De echte stelling.** Wordt naar een andere variant verwezen, dan toont het scherm die variant zelf, met het stuk waar het effectief staat; nooit een stuk op een vakje waar het geslagen kan worden als "referentie". | "dan wil ik wel de nieuwe variatie zien waar de loper dan effectief moet", 2026-12-22 |
+| B4 | **Geen verzonnen cijfers of feiten.** Elk percentage, aantal of oordeel komt uit de data (explorer, Stockfish, de store); voorbeelddata staat als voorbeeld gemarkeerd. | Ideeënstapel c15: verzonnen 64% weggehaald, 2026-12-26 |
+| B5 | **Schaakkundig juist.** Elke zet legaal via `chessEngine`, elke FEN klopt met de getoonde zetten, kleur en oriëntatie juist (zwart onderaan bij een zwart repertoire). | Ideeënstapel c13: FEN's verbeterd, 2026-12-26 |
+| B6 | **Beeld boven tekst.** Eén korte zin per idee; wat getekend kan worden, wordt getekend. | "Jonas wil ideeën zien, niet lezen" (skill visuele opties); 3-zinnenregel, 2026-12-26 |
+| B7 | **Volgens het ontwerp.** `docs/DESIGN.md`: groen = jij/juist, rood = fout, goud = opnieuw, grijs = tegenstander; knoppen ≥ 48dp; geen afgesneden of overlappende tekst, niets dat over knoppen valt. | Ideeënstapel-bugs (kaart over de knoppen, afgesneden tekst), 2026-12-26 |
+| B8 | **Werkt van begin tot eind.** Elke knop doet wat hij zegt, elk venster gaat dicht (ook met terug), geen dood einde, de volgende stap is duidelijk. | Ideeënstapel: Quests-tab toonde nog de stapel, 2026-12-26 |
+| B9 | **Jonas hoeft niets uit te zoeken.** Keuzes over regels, drempels en ontwerp zijn genomen en gemeld; wat hij moet doen staat als genummerd stappenplan met de exacte namen op het scherm. | "Jij beslist wat meest duidelijk en intuïtief is", 2026-12-21 |
