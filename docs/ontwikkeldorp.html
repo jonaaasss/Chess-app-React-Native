@@ -171,7 +171,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible
     </section>
     <button type="button" class="ask" id="ask" aria-label="Stel Claude een vraag">?<small>Vraag</small><i></i></button>
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sname">
-      <div class="shead"><div><h2 id="sname">Vraag het Claude</h2><p>Over dit level of over iets heel anders</p></div><button class="x" id="sclose" aria-label="Sluiten">✕</button></div>
+      <div class="shead"><div><h2 id="sname">Vraag het Claude</h2><p>Je krijgt meteen een snel antwoord; Claude leest het na in de volgende chat</p></div><button class="x" id="sclose" aria-label="Sluiten">✕</button></div>
       <div class="sbody" id="sbody"></div>
     </div>
   </div>
@@ -403,7 +403,7 @@ function xp() {
   let n = 0;
   for (const c of state.choices.values()) { n += 5; if (typeof c.note === 'string' && c.note.trim()) n += 5; }
   for (const q of state.quests.values()) n += STAGE_XP[q.stage] ?? 0;
-  for (const q of state.questions.values()) if (q.answer) n += 2;
+  for (const q of state.questions.values()) if (q.answer || q.quick) n += 2;
   return n;
 }
 function renderHud() {
@@ -487,9 +487,46 @@ async function ask(text, l) {
   if (l) { doc.level = l.id; doc.levelTitle = l.title; }
   try {
     if (local) state.questions.set(id, doc); else await db.doc('questions/' + id).set(doc);
-    toast('Vraag bewaard: Claude antwoordt in de volgende chat');
-  } catch (e) { toast('Niet opgeslagen, probeer opnieuw'); return false; }
-  refresh(); return true;
+  } catch (e) { toast('Niet opgeslagen, probeer opnieuw'); return null; }
+  refresh(); return id;
+}
+
+// ================= quick answer: Claude answers in the game itself =================
+// The answer is saved as `quick`; in the next chat Claude Code checks it and writes `answer`.
+const APP_BRIEF = `Je bent Claude in "Ontwikkeldorp", een game waarmee Jonas de ontwikkeling van zijn app volgt. Je antwoordt meteen op zijn vraag, in het Nederlands.
+
+Over de app "Chess Playbook": een Android-app (React Native / Expo) om schaakopeningen te studeren als flitskaarten. Opbouw: Repertoires (per kleur) → Openings → Cards; kaarten zijn van het soort Plan, Reactions of Others, met borden, pijlen en een beschrijving. Studeren gebeurt in sessies met levels per opening. Openingen kan de app zelf maken met de Opening map en Variations, die de Lichess-explorer en Stockfish gebruiken. Instellingen: aanmelden met Google, automatische backups in de cloud, "Share my data with Claude" (Settings → Developer) en "App updates". Jonas heeft twee apps op zijn telefoon: "Chess Playbook" (de echte, krijgt updates over het internet nadat Claude ze publiceert) en "Chess Playbook DEV" (om te ontwikkelen). Er is ook een app-preview in de Claude-app; die kan Lichess niet bereiken.
+
+Over deze game: de wereldkaart heeft regio's van onder naar boven (Account en backup, Je repertoire, Studeren, Openingen maken, Play Store) plus de Werkplaats (de game zelf). Elk idee of elke aanpassing is een level met de tabbladen Voorstel (Ja/Later/Nee of een voorbeeld goedkeuren), Testen (de app met een testlijst ernaast) en Vragen. Claude Code (in een chat met Jonas) bedenkt de ideeën, maakt voorbeelden en bouwt; in de volgende chat leest die jouw antwoord na en verbetert het als het nodig is.
+
+Regels voor je antwoord: hoogstens 4 korte zinnen, gewone taal, geen opmaak behalve een genummerde lijst voor stappen. Ken je het antwoord niet zeker (bv. iets over de code, Jonas' eigen gegevens of de status van een level), zeg dat dan eerlijk en dat Claude in de volgende chat het precies uitzoekt. Verzin geen knoppen, cijfers of feiten. Vraag nooit om wachtwoorden, sleutels of codes.`;
+let samplePromise = null;
+const getSample = () => samplePromise || (samplePromise = (async () => { try { return await window.claude?.use?.('sample'); } catch (e) { return null; } })());
+async function quickAnswer(id, text, l, out) {
+  const sample = await getSample();
+  if (!sample) { out.textContent = 'Een snel antwoord lukt hier niet. Claude antwoordt in de volgende chat.'; return; }
+  let ctx = 'Jonas stelt een losse vraag, niet over een bepaald level.';
+  if (l) {
+    const q = l.quest || {}, c = l.card || {};
+    ctx = 'Jonas zit in het level "' + l.title + '" (regio ' + l.region.name + ' › ' + l.sub.name + '; status: ' + STATUS_TEXT[l.status] + ').'
+      + (c.why ? ' Idee: ' + c.why : '') + (q.check ? ' Wat hij moet testen: ' + q.check : '') + (q.reply ? ' Laatste bericht van Claude: ' + q.reply : '');
+  }
+  const earlier = [...state.questions.values()].filter((q) => q.answer).slice(-4).map((q) => 'Eerder gevraagd: ' + q.text + ' / Antwoord van Claude: ' + q.answer).join('\n');
+  out.textContent = 'Claude denkt na…';
+  try {
+    const res = await sample(APP_BRIEF + '\n\n' + ctx + (earlier ? '\n\n' + earlier : '') + '\n\nVraag van Jonas: ' + text, {
+      modelTier: 'default', cache: false, onText: ({ text: t }) => { if (t) out.textContent = 'Snel antwoord: ' + t; },
+    });
+    const ans = String(res?.text || '').trim().slice(0, 4000);
+    if (!ans) throw new Error('empty');
+    const data = { quick: ans, quickAt: now() };
+    if (local) state.questions.set(id, { ...state.questions.get(id), ...data }); else await db.doc('questions/' + id).update(data);
+    out.remove(); toast('+2 XP'); refresh();
+  } catch (e) {
+    out.textContent = e?.code === 'not_granted' ? 'Je gaf geen toestemming voor snelle antwoorden. Claude antwoordt in de volgende chat.'
+      : e?.code === 'rate_limited' ? 'Even te veel vragen na elkaar. Claude antwoordt in de volgende chat.'
+      : 'Een snel antwoord lukte niet. Claude antwoordt in de volgende chat.';
+  }
 }
 
 // ================= news: answers and replies =================
@@ -497,7 +534,7 @@ const readKey = 'wereld.read';
 const readSet = () => { try { return new Set(JSON.parse(localStorage.getItem(readKey) || '[]')); } catch (e) { return new Set(); } };
 function news() {
   const out = [];
-  for (const [id, q] of state.questions) out.push({ key: 'a:' + id + ':' + String(q.answer || '').length, kind: 'q', id, q, at: String(q.answeredAt || q.at || ''), has: !!q.answer });
+  for (const [id, q] of state.questions) out.push({ key: 'a:' + id + ':' + String(q.answer || q.quick || '').length, kind: 'q', id, q, at: String(q.answeredAt || q.quickAt || q.at || ''), has: !!(q.answer || q.quick) });
   for (const [id, q] of state.quests) if (typeof q.reply === 'string' && q.reply.trim()) out.push({ key: 'r:' + id + ':' + q.reply.length + ':' + q.reply.slice(0, 20), kind: 'r', id, q, at: String(q.at || ''), has: true });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
@@ -725,7 +762,7 @@ function renderLevel() {
   const l = levelById(lv.id);
   if (!l) { body.replaceChildren(say('Dit level bestaat niet meer.')); return; }
   const qs = [...state.questions.entries()].filter(([, q]) => q.level === l.id);
-  const sig = [l.id, l.status, l.quest?.stage, l.quest?.reply, l.quest?.link, tab, qs.length, qs.filter(([, q]) => q.answer).length].join('|');
+  const sig = [l.id, l.status, l.quest?.stage, l.quest?.reply, l.quest?.link, tab, qs.length, qs.filter(([, q]) => q.answer).length, qs.filter(([, q]) => q.quick).length].join('|');
   if (sig === lsig) return; lsig = sig;
   const r = l.region;
   $('lback').textContent = '←'; $('lback').setAttribute('aria-label', 'Terug naar ' + r.name); $('lhead').textContent = l.sub.name; $('lsub').textContent = r.place;
@@ -808,7 +845,9 @@ function renderVragen(body, l, qs) {
 }
 function qItem(q) {
   const it = el('div', 'item'); it.appendChild(el('b', null, q.text));
-  it.appendChild(q.answer ? el('span', 'ans', 'Claude: ' + q.answer) : el('span', 'wait', 'Claude antwoordt in de volgende chat.'));
+  if (q.answer) it.appendChild(el('span', 'ans', 'Claude: ' + q.answer));
+  else if (q.quick) { it.appendChild(el('span', 'ans', 'Snel antwoord: ' + q.quick)); it.appendChild(el('span', 'wait', 'Claude leest dit na in de volgende chat.')); }
+  else it.appendChild(el('span', 'wait', 'Claude antwoordt in de volgende chat.'));
   if (q.levelTitle) it.appendChild(el('span', 'small', 'Over: ' + q.levelTitle));
   return it;
 }
@@ -818,7 +857,13 @@ function askForm(l, fixed) {
   if (l && !fixed) { const chip = button('chip', 'Over: ' + l.title, () => { about = !about; chip.setAttribute('aria-pressed', String(about)); }); chip.setAttribute('aria-pressed', 'true'); w.appendChild(chip); }
   const send = button('btn yes', 'Verstuur je vraag', async () => {
     const t = ta.value.trim(); if (!t) { ta.focus(); toast('Typ eerst je vraag'); return; }
-    send.disabled = true; if (await ask(t.slice(0, 2000), about ? l : null)) ta.value = ''; send.disabled = false;
+    send.disabled = true;
+    const id = await ask(t.slice(0, 2000), about ? l : null);
+    if (id) {
+      ta.value = ''; const out = el('div', 'say live', 'Claude denkt na…'); out.setAttribute('aria-live', 'polite');
+      w.appendChild(out); await quickAnswer(id, t.slice(0, 2000), about ? l : null, out);
+    }
+    send.disabled = false;
   });
   w.append(ta, send); return w;
 }
@@ -829,17 +874,22 @@ function openSheet() {
   const body = $('sbody'); body.replaceChildren();
   const l = lv && lv.id ? levelById(lv.id) : null;
   body.appendChild(askForm(l, false));
-  const ns = news(), r = readSet();
+  const box = el('div', 'list'); box.id = 'snews'; body.appendChild(box);
+  sheetRead = readSet(); renderNews();
+  $('sheet').classList.add('open'); setTimeout(() => body.querySelector('textarea')?.focus(), 230);
+}
+let sheetRead = new Set();
+function renderNews() {
+  const box = $('snews'); if (!box) return; box.replaceChildren();
+  const ns = news(), r = sheetRead;
   if (ns.length) {
-    body.appendChild(el('div', 'small', 'Antwoorden en nieuws van Claude'));
-    const list = el('div', 'list');
+    box.appendChild(el('div', 'small', 'Antwoorden en nieuws van Claude'));
     for (const n of ns) {
-      if (n.kind === 'q') { const it = qItem(n.q); if (n.has && !r.has(n.key)) it.firstChild.textContent = '● ' + n.q.text; list.appendChild(it); }
-      else { const it = button('item', '', () => { closeSheet(); openLevel(n.id); }); it.append(el('b', null, (r.has(n.key) ? '' : '● ') + (n.q.title || n.id)), el('span', 'ans', n.q.reply)); list.appendChild(it); }
+      if (n.kind === 'q') { const it = qItem(n.q); if (n.has && !r.has(n.key)) it.firstChild.textContent = '● ' + n.q.text; box.appendChild(it); }
+      else { const it = button('item', '', () => { closeSheet(); openLevel(n.id); }); it.append(el('b', null, (r.has(n.key) ? '' : '● ') + (n.q.title || n.id)), el('span', 'ans', n.q.reply)); box.appendChild(it); }
     }
-    body.appendChild(list);
   }
-  $('sheet').classList.add('open'); markRead(); renderHud(); setTimeout(() => body.querySelector('textarea')?.focus(), 230);
+  markRead(); renderHud();
 }
 function closeSheet() { $('sheet').classList.remove('open'); ($('level').hidden ? $('ask') : $('lask')).focus(); }
 $('ask').onclick = openSheet; $('lask').onclick = openSheet; $('sclose').onclick = closeSheet;
@@ -952,6 +1002,7 @@ function refresh() {
   if (curRegion && $('level').hidden) drawRegion(false);
   if (lv) renderLevel();
   if (labOpen()) renderLab();
+  if (sheetOpen()) renderNews();
 }
 function listen(coll) {
   db.collection(coll).onSnapshot((snap) => {
