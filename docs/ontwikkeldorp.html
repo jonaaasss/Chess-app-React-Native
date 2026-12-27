@@ -621,7 +621,7 @@ function ccBusy() {
   return '';
 }
 const hm = (iso) => { const d = new Date(iso); return isNaN(d) ? '?' : (d.toDateString() === new Date().toDateString() ? '' : d.getDate() + '/' + (d.getMonth() + 1) + ' ') + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
-let mcpPromise = null, ccTrigger = null;
+let mcpPromise = null, ccTrigger = null; // the task's id is in status/config (triggerId)
 const getMcp = () => mcpPromise || (mcpPromise = (async () => { try { return await window.claude?.use?.('mcp'); } catch (e) { return null; } })());
 async function runNow(btn, msg) {
   btn.disabled = true; msg.textContent = 'Claude Code wordt gestart…';
@@ -629,15 +629,7 @@ async function runNow(btn, msg) {
   const mcp = await getMcp();
   if (!mcp) return fail('Starten lukt hier niet. Claude Code verwerkt het vanzelf om ' + CC_TIMES + '.');
   try {
-    if (!ccTrigger) {
-      const id = (state.status.get('config') || {}).triggerId;
-      if (id) ccTrigger = id;
-      else {
-        const r = await mcp.callTool(CC_SERVER, 'list_triggers', {});
-        const list = r?.payload?.triggers || r?.payload?.data || [];
-        ccTrigger = (Array.isArray(list) ? list : []).find((t) => t && t.name === 'Ontwikkeldorp verwerken')?.id || null;
-      }
-    }
+    ccTrigger = (state.status.get('config') || {}).triggerId || null;
     if (!ccTrigger) return fail('De geplande taak "Ontwikkeldorp verwerken" is niet gevonden. Vraag het Claude in een chat.');
     const at = now();
     await mcp.callTool(CC_SERVER, 'fire_trigger', { trigger_id: ccTrigger, text: 'Gestart met de knop in de game om ' + at + '.' });
