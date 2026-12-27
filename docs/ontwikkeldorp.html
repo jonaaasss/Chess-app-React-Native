@@ -4,61 +4,99 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ontwikkeldorp</title>
-<meta name="claude:search" content="A small top-down village game for steering app development: walk your character to the villagers to approve or reject proposed ideas, approve previews, test the app and read replies. Pixel-art characters, grass, paths and houses, with level, XP and a streak at the top. Like a cosy farming or village RPG used as a to-do board.">
+<meta name="claude:search" content="A pixel-art world map game for steering app development: climb from the first region at the bottom (account and backup) to the Play Store at the top. Each region is its own elemental world (stone fort, forest, ice realm, volcano, cloud castle) where every level is a themed chess creature on a checkerboard path. Open a level to approve a proposal, test the app beside a checklist, or ask Claude a question.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#071126;--surf:#101b30;--high:#17243b;--ctl:#1f2e48;--ink:#f2f4f8;--soft:#a6b0c3;--faint:#7e8aa1;--line:rgba(255,255,255,.12);--green:#2fb86a;--prim:#138349;--gold:#f09a26;--cream:#fdf3e6;--red:#f47c7c;--blue:#5b9cf0}
+:root{color-scheme:dark;--bg:#071126;--surf:#101b30;--high:#17243b;--ctl:#1f2e48;--ink:#f2f4f8;--soft:#a6b0c3;--faint:#7e8aa1;--line:rgba(255,255,255,.12);--green:#2fb86a;--prim:#138349;--gold:#f09a26;--yellow:#f2c94c;--cream:#fdf3e6;--red:#f47c7c;--blue:#5b9cf0;--purple:#a26bf0}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none}
 button{font:inherit;color:inherit;cursor:pointer}
 #app{height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;position:relative}
-.hud{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;background:var(--bg)}
+.hud{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;background:var(--bg);flex:none}
 .badge{width:40px;height:40px;border-radius:10px;background:var(--prim);display:grid;place-items:center;font:700 18px 'Pixelify Sans',monospace;flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
 .xp{flex:1}
-.xpline{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);font-weight:700}
+.xpline{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--soft);font-weight:700}
 .xpline b{font:700 15px 'Pixelify Sans',monospace;color:var(--ink)}
 .xpbar{height:10px;border-radius:3px;background:var(--high);overflow:hidden;margin-top:4px}
 .xpbar i{display:block;height:100%;width:0;background:var(--green);transition:width .5s}
-.streak{font:700 16px 'Pixelify Sans',monospace;color:var(--gold);flex:none;text-align:center;line-height:1.05}
-.streak small{display:block;font:700 10px Nunito,sans-serif;color:var(--faint)}
-.banner{font-size:12.5px;color:#101b30;background:var(--gold);padding:5px 12px;font-weight:700}
+.done{font:700 15px 'Pixelify Sans',monospace;color:var(--gold);flex:none;text-align:center;line-height:1.05}
+.done small{display:block;font:700 10px Nunito,sans-serif;color:var(--faint)}
+.testbtn{min-height:48px;border-radius:12px;border:0;background:var(--blue);color:#fff;font-weight:800;padding:0 12px;flex:none}
+.testbtn[hidden]{display:none}
+.banner{font-size:12.5px;color:#101b30;background:var(--gold);padding:5px 12px;font-weight:700;flex:none}
 .banner[hidden]{display:none}
-#stage{flex:1;position:relative}
-canvas{display:block;touch-action:none}
-.tip{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;font-weight:700}
-.sheet{position:absolute;left:0;right:0;bottom:0;max-height:86%;background:var(--surf);border-top:3px solid #2b3c5c;border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease-out;box-shadow:0 -10px 30px rgba(0,0,0,.45)}
-.sheet.open{transform:none}
-.shead{display:flex;align-items:center;gap:10px;padding:12px 12px 8px}
-.shead canvas{width:48px;height:48px;background:var(--high);border-radius:10px;flex:none;image-rendering:pixelated}
-.shead h2{margin:0;font:700 19px 'Pixelify Sans',monospace}
-.shead p{margin:0;font-size:13px;color:var(--soft)}
-.shead .x{margin-left:auto;width:44px;height:44px;border-radius:12px;border:0;background:var(--ctl);font-size:20px;flex:none}
-.sbody{overflow:auto;padding:4px 14px 16px;display:flex;flex-direction:column;gap:10px;user-select:text}
-.say{background:var(--high);border-radius:12px;padding:10px 12px;position:relative}
-.say::before{content:"";position:absolute;left:18px;top:-7px;border:7px solid transparent;border-top:0;border-bottom-color:var(--high)}
-.card{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
-.card h3{margin:0;font-size:18px;line-height:1.25}
+#stage{flex:1;position:relative;min-height:0}
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+.view[hidden]{display:none}
+#wworld{flex:1;display:grid;place-items:center;min-height:0}
+canvas{display:block;touch-action:manipulation;image-rendering:pixelated}
+.rhead{display:flex;align-items:center;gap:10px;padding:6px 12px 8px;flex:none}
+.back{min-height:48px;min-width:48px;border-radius:12px;border:0;background:var(--ctl);font-weight:800;padding:0 12px;flex:none}
+.rhead h2{margin:0;font:700 19px 'Pixelify Sans',monospace;line-height:1.15}
+.rhead p{margin:0;font-size:13px;color:var(--soft)}
+.rhead .wait{margin-left:auto;font:700 14px 'Pixelify Sans',monospace;color:var(--gold);flex:none;text-align:right}
+.lock{margin:0 12px 8px;padding:8px 12px;border-radius:12px;background:#2a3346;color:var(--cream);font-size:14px;font-weight:700}
+.lock[hidden]{display:none}
+#rscroll{flex:1;overflow:auto;min-height:0;scrollbar-width:thin}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr:focus-within{position:fixed;left:8px;top:8px;width:auto;height:auto;clip:auto;z-index:20;background:var(--surf);padding:8px;border-radius:12px;display:flex;flex-direction:column;gap:6px;max-height:80vh;overflow:auto}
+.ask{position:absolute;right:12px;bottom:12px;width:64px;height:64px;border-radius:50%;border:3px solid #101b30;background:var(--cream);color:#101b30;font:700 28px 'Pixelify Sans',monospace;z-index:7;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.level:not([hidden])~.ask{display:none}
+.lask{margin-left:auto;background:var(--cream);color:#101b30}
+.ask small{position:absolute;left:0;right:0;bottom:-20px;font:800 12px Nunito,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
+.ask i{position:absolute;right:0;top:0;width:16px;height:16px;border-radius:50%;background:var(--red);border:2px solid #101b30;display:none}
+.ask.unread i{display:block}
+/* level window */
+.level{position:absolute;inset:0;background:var(--bg);z-index:6;display:flex;flex-direction:column}
+.level[hidden]{display:none}
+.lscroll{flex:1;overflow:auto;min-height:0;user-select:text}
+#lbanner{width:100%}
+.lpanel{padding:10px 14px 40px;display:flex;flex-direction:column;gap:12px}
+.where{font-size:13px;color:var(--gold);font-weight:800}
+.lpanel h3{margin:0;font:700 21px 'Pixelify Sans',monospace;line-height:1.2}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--high);border-radius:12px;padding:4px}
+.tabs button{min-height:44px;border-radius:9px;border:0;background:none;font-weight:800;color:var(--soft);position:relative}
+.tabs button[aria-selected=true]{background:var(--cream);color:#101b30}
+.tabs button b{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--purple);color:#fff;font-size:11px;margin-left:4px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.steps div{height:6px;border-radius:2px;background:var(--high)}.steps .ok{background:var(--gold)}.steps .bad{background:var(--red)}.steps .now{background:var(--purple)}
+.stepl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;font-size:11px;color:var(--faint);text-align:center;margin-top:-4px;line-height:1.2}
+.say{background:var(--high);border-radius:12px;padding:10px 12px}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--surf)}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .tag{font-size:12px;font-weight:800;padding:2px 9px;border-radius:99px;background:var(--high);color:var(--soft)}
 .tag.klein{color:var(--green)}.tag.middel{color:var(--gold)}.tag.groot{color:var(--red)}
 .why{margin:0;color:var(--soft)}
 .small{font-size:13px;color:var(--faint)}
-textarea{width:100%;resize:none;min-height:48px;max-height:120px;border-radius:12px;border:1px solid var(--line);background:var(--high);color:var(--ink);padding:10px 12px;font:16px/1.4 Nunito,sans-serif}
+textarea{width:100%;resize:none;min-height:52px;max-height:140px;border-radius:12px;border:1px solid var(--line);background:var(--high);color:var(--ink);padding:10px 12px;font:16px/1.4 Nunito,sans-serif;user-select:text}
 .row{display:flex;gap:8px}
-.row button,.btn{flex:1;min-height:48px;border-radius:12px;border:0;background:var(--ctl);font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--ink);padding:0 10px}
+.row button,.btn{flex:1;min-height:48px;border-radius:12px;border:0;background:var(--ctl);font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--ink);padding:0 10px;text-align:center}
 .btn.yes,.row .yes{background:var(--prim);color:#fff}
+.btn.blue{background:var(--blue);color:#fff}
 .row .no{color:var(--red)}.row .later{color:var(--gold)}
 .btn.link{background:none;border:1.5px solid var(--blue);color:var(--blue)}
-.steps{display:flex;gap:4px}.steps div{flex:1;height:6px;border-radius:2px;background:var(--high)}.steps .done{background:var(--green)}.steps .prob{background:var(--red)}
+.btn.ghost{background:none;color:var(--soft)}
+.embed{height:70vh;min-height:360px;border-radius:14px;overflow:hidden;background:var(--surf)}
+.embed>a{display:grid;place-items:center;height:100%;border:1.5px dashed var(--line);border-radius:14px;color:var(--blue);font-weight:800;text-decoration:none;text-align:center;padding:20px}
 .list{display:flex;flex-direction:column;gap:8px}
-.item{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.item b{display:block}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.stats div{background:var(--bg);border-radius:12px;padding:10px 6px;text-align:center}
-.stats b{display:block;font:700 22px 'Pixelify Sans',monospace}
-.stats small{color:var(--faint);font-size:12px}
+.item{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+button.item{text-align:left;min-height:48px}
+.item b{font-weight:800}
+.item .ans{color:var(--ink)}
+.item .wait{color:var(--faint);font-size:13px}
+.chip{align-self:flex-start;min-height:40px;border-radius:99px;border:1.5px solid var(--line);background:none;padding:0 12px;font-weight:700;font-size:14px;color:var(--soft)}
+.chip[aria-pressed=true]{background:var(--cream);color:#101b30;border-color:var(--cream)}
+/* ask sheet */
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;background:var(--surf);border-top:3px solid #2b3c5c;border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease-out;box-shadow:0 -10px 30px rgba(0,0,0,.45);z-index:9}
+.sheet.open{transform:none}
+.shead{display:flex;align-items:center;gap:10px;padding:12px 12px 8px}
+.shead h2{margin:0;font:700 19px 'Pixelify Sans',monospace}
+.shead p{margin:0;font-size:13px;color:var(--soft)}
+.shead .x{margin-left:auto;width:48px;height:48px;border-radius:12px;border:0;background:var(--ctl);font-size:20px;flex:none}
+.sbody{overflow:auto;padding:4px 14px 18px;display:flex;flex-direction:column;gap:10px;user-select:text}
+/* mock-up phone (as in the Ideeënstapel) */
 .phone{align-self:center;width:230px;flex:none;border-radius:22px;border:6px solid #000;background:#071126;color:#f2f4f8;padding:10px 9px 12px;display:flex;flex-direction:column;gap:7px;font-size:11px;box-shadow:0 0 0 1px var(--line);user-select:none}
 .m-top{font-weight:800;font-size:13px;display:flex;align-items:center;gap:6px}
 .m-top::before{content:"";width:7px;height:7px;border-left:2px solid #a6b0c3;border-bottom:2px solid #a6b0c3;transform:rotate(45deg);margin-right:2px}
@@ -70,13 +108,14 @@ textarea{width:100%;resize:none;min-height:48px;max-height:120px;border-radius:1
 .m-bar{height:7px;background:#17243b;border-radius:99px;overflow:hidden}.m-bar i{display:block;height:100%;background:#2fb86a}
 .m-stats{display:flex;gap:4px}.m-stats div{flex:1;background:#101b30;border-radius:8px;padding:5px;text-align:center}.m-stats b{display:block;font-size:13px}.m-stats small{color:#7e8aa1;font-size:9px}
 .m-board{align-self:center}
-.toast{position:absolute;left:50%;top:64px;transform:translateX(-50%) translateY(-10px);background:var(--cream);color:#101b30;font:700 16px 'Pixelify Sans',monospace;padding:8px 14px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:5;white-space:nowrap}
+.toast{position:absolute;left:50%;top:64px;transform:translateX(-50%) translateY(-10px);background:var(--cream);color:#101b30;font:700 16px 'Pixelify Sans',monospace;padding:8px 14px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:12;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%)}
-.lvup{position:absolute;inset:0;display:none;place-items:center;background:rgba(7,17,38,.7);z-index:6}
+.lvup{position:absolute;inset:0;display:none;place-items:center;background:rgba(7,17,38,.7);z-index:13}
 .lvup div{background:var(--prim);color:#fff;padding:22px 30px;border-radius:16px;text-align:center;font:700 22px 'Pixelify Sans',monospace}
 .lvup b{display:block;font-size:52px}
-button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.lab{position:fixed;inset:0;background:var(--bg);z-index:8;display:flex;flex-direction:column}
+button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+/* test bench */
+.lab{position:fixed;inset:0;background:var(--bg);z-index:10;display:flex;flex-direction:column}
 .lab[hidden]{display:none}
 .labbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .labbar button{min-height:48px;border-radius:12px;border:0;background:var(--ctl);font-weight:800;padding:0 14px}
@@ -92,8 +131,8 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid va
 .dots button.ok{background:var(--prim);color:#fff;border-color:var(--prim)}
 .dots button.bad{background:#5a2330;color:var(--red);border-color:var(--red)}
 .dots button.skip{color:var(--faint)}
-.btn.ghost{background:none;color:var(--soft);min-height:48px}
 @media (max-width:820px){.labgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto;overflow:auto;gap:10px;padding:8px}.labside{overflow:visible}#labxp,.labbar .long{display:none}}
+@media (max-width:380px){#lvname{display:none}.xpline{justify-content:flex-start}}
 @media (prefers-reduced-motion:reduce){.sheet,.toast,.xpbar i{transition:none}}
 </style>
 </head>
@@ -102,14 +141,37 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid va
   <div class="hud">
     <div class="badge" id="lv">1</div>
     <div class="xp"><div class="xpline"><b id="lvname">Level 1</b><span id="xpt">0 / 100 XP</span></div><div class="xpbar"><i id="xpbar"></i></div></div>
-    <div class="streak"><span id="streak">0</span><small id="streakw">dagen</small></div>
+    <div class="done"><span id="ndone">0 van 5</span><small>voltooid</small></div>
+    <button type="button" class="testbtn" id="testall" hidden>Testen</button>
   </div>
   <div class="banner" id="banner" hidden></div>
   <div id="stage">
-    <canvas id="world" aria-label="Het dorp. Tik op een dorpeling om erheen te lopen."></canvas>
-    <div class="tip" id="tip">Tik op een dorpeling met een !</div>
+    <section class="view" id="vworld" aria-label="De wereld">
+      <div id="wworld"><canvas id="cworld" tabindex="-1" aria-label="De wereldkaart: van START onderaan tot de Play Store bovenaan. Tik op een regio."></canvas></div>
+      <div class="sr" id="srworld"></div>
+    </section>
+    <section class="view" id="vregion" hidden aria-labelledby="rname">
+      <div class="rhead"><button type="button" class="back" id="rback">← Wereld</button><div><h2 id="rname"></h2><p id="rplace"></p></div><div class="wait" id="rwait"></div></div>
+      <div class="lock" id="rlock" hidden></div>
+      <div id="rscroll"><canvas id="cregion" aria-label="Het pad door de regio. Elk wezen is een level; tik erop."></canvas></div>
+      <div class="sr" id="srregion"></div>
+    </section>
+    <section class="level" id="level" hidden role="dialog" aria-modal="true" aria-labelledby="ltitle">
+      <div class="rhead"><button type="button" class="back" id="lback">←</button><div><h2 id="lhead"></h2><p id="lsub"></p></div><button type="button" class="back lask" id="lask">? Vraag</button></div>
+      <div class="lscroll" id="lscroll">
+        <canvas id="lbanner" aria-hidden="true"></canvas>
+        <div class="lpanel">
+          <div class="where" id="lwhere"></div>
+          <h3 id="ltitle"></h3>
+          <div class="tabs" role="tablist" id="ltabs"></div>
+          <div id="lsteps"></div>
+          <div id="lbody" class="list"></div>
+        </div>
+      </div>
+    </section>
+    <button type="button" class="ask" id="ask" aria-label="Stel Claude een vraag">?<small>Vraag</small><i></i></button>
     <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sname">
-      <div class="shead"><canvas id="face" width="16" height="16"></canvas><div><h2 id="sname"></h2><p id="srole"></p></div><button class="x" id="sclose" aria-label="Sluiten">✕</button></div>
+      <div class="shead"><div><h2 id="sname">Vraag het Claude</h2><p>Over dit level of over iets heel anders</p></div><button class="x" id="sclose" aria-label="Sluiten">✕</button></div>
       <div class="sbody" id="sbody"></div>
     </div>
   </div>
@@ -117,7 +179,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid va
   <div class="lvup" id="lvup"><div><b id="lvupn">2</b>Level omhoog!</div></div>
 </div>
 <div class="lab" id="lab" hidden role="dialog" aria-modal="true" aria-label="Testhal: de app met de testlijst ernaast">
-  <div class="labbar"><button type="button" id="labback">← <span class="long">Terug naar het </span>dorp</button><b>Testhal</b><span id="labxp"></span></div>
+  <div class="labbar"><button type="button" id="labback">← Terug</button><b>Testhal</b><span id="labxp"></span></div>
   <div class="labgrid">
     <section id="labapp" title="Chess Playbook preview"><a href="https://claude.ai/artifact/X8DxhLewrsaWu7KtXXJXJ5" target="_blank" rel="noopener">De app kan hier niet openen: tik om de app-preview apart te openen</a></section>
     <aside class="labside" id="labside" aria-live="polite"></aside>
@@ -126,434 +188,709 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid va
 
 <script>
 {
+// Elemental chess creatures as real pixel art: each piece is drawn with shapes on a small grid
+// (about 32 x 44 pixels), then snapped to the world's palette, given a 1-pixel outline,
+// and shown with crisp, square pixels.
+const THEMES = {
+  steen: { o: '#15181f', d: '#4f5664', m: '#7d8696', l: '#b3bcc9', g: '#5bd0ff', e: '#7fe3ff', c1: '#3f8a3a', c2: '#6cbf4f', c3: '#5bd0ff' },
+  woud: { o: '#1d1208', d: '#5a3b1e', m: '#7f5630', l: '#b07f4a', g: '#9be564', e: '#ffe066', c1: '#2f7a35', c2: '#4fae45', c3: '#9be564' },
+  ijs: { o: '#0a1d36', d: '#2f6fa3', m: '#5aa7d8', l: '#c8ecff', g: '#ffffff', e: '#0a1d36', c1: '#7fd0ff', c2: '#c8ecff', c3: '#ffffff' },
+  vuur: { o: '#1e0805', d: '#5c160a', m: '#9c2a10', l: '#d8521f', g: '#ffb347', e: '#ffe066', c1: '#e0401a', c2: '#ff8a1f', c3: '#ffe066' },
+  wolk: { o: '#3f4a63', d: '#b4c0d4', m: '#e2e8f2', l: '#ffffff', g: '#f2c94c', e: '#3f4a63', c1: '#f2c94c', c2: '#ffe68a', c3: '#fff6c8' },
+  smid: { o: '#1a120c', d: '#6b4a2e', m: '#9a6b3f', l: '#c99a5e', g: '#ffb347', e: '#ffe066', c1: '#5d636d', c2: '#9aa1ab', c3: '#e3e7ec' },
+  dicht: { o: '#121419', d: '#3a3f49', m: '#525866', l: '#6b7280', g: '#2c3038', e: '#2c3038', c1: '#3a3f49', c2: '#525866', c3: '#6b7280' },
+};
+const SIZE = { p: [32, 44], n: [36, 48], b: [32, 48], r: [32, 46], k: [36, 52], hero: [26, 38] };
+const HERO = { o: '#141824', skin: '#f1c39c', hair: '#5a3418', tunic: '#1f8a52', tunicD: '#146038', cape: '#c9302c', capeD: '#8e1f1c', belt: '#f2c94c', boot: '#3a2a1e', eye: '#141824', pants: '#2d3e63' };
+
+const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function snap(c, colors, outline) {
+  const x = c.getContext('2d'), w = c.width, h = c.height, img = x.getImageData(0, 0, w, h), d = img.data, pal = colors.map(hexRgb);
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 120) { d[i + 3] = 0; continue; }
+    let best = 0, bd = 1e9;
+    pal.forEach((p, k) => { const dd = (p[0] - d[i]) ** 2 + (p[1] - d[i + 1]) ** 2 + (p[2] - d[i + 2]) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    d[i] = pal[best][0]; d[i + 1] = pal[best][1]; d[i + 2] = pal[best][2]; d[i + 3] = 255;
+  }
+  const solid = new Uint8Array(w * h); for (let p = 0; p < w * h; p++) solid[p] = d[p * 4 + 3] ? 1 : 0;
+  const o = hexRgb(outline);
+  for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
+    const p = y * w + X; if (solid[p]) continue;
+    const n = (X > 0 && solid[p - 1]) || (X < w - 1 && solid[p + 1]) || (y > 0 && solid[p - w]) || (y < h - 1 && solid[p + w]);
+    if (n) { d[p * 4] = o[0]; d[p * 4 + 1] = o[1]; d[p * 4 + 2] = o[2]; d[p * 4 + 3] = 255; }
+  }
+  x.putImageData(img, 0, 0); return c;
+}
+
+// fill a shape with cylinder shading: light on the left, mid, dark on the right
+function shade(x, path, T, cx, half = 3) {
+  x.save(); path(); x.fillStyle = T.m; x.fill(); x.clip();
+  x.fillStyle = T.l; x.fillRect(0, 0, cx - half - 1, 80); x.fillStyle = T.d; x.fillRect(cx + half, 0, 80, 80);
+  x.restore();
+}
+const P = (x, f) => () => { x.beginPath(); f(); };
+function cracks(x, T, lines) { x.strokeStyle = T.g; x.lineWidth = 1; lines.forEach((pts) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); }); }
+function eyes(x, T, pts) { pts.forEach(([a, b]) => { x.fillStyle = T.e; x.fillRect(a, b, 2, 2); }); }
+
+// what grows on top of each piece, per world
+function crest(x, theme, T, cx, y, w, h) {
+  if (theme === 'vuur' || theme === 'dicht') {
+    const drop = (s, col, dy) => { const ww = w * s, hh = h * s; x.fillStyle = col; x.beginPath(); x.moveTo(cx, y - hh + dy); x.bezierCurveTo(cx + ww * .25, y - hh * .6 + dy, cx + ww * .6, y - hh * .35 + dy, cx + ww * .45, y + dy); x.quadraticCurveTo(cx, y + hh * .2 + dy, cx - ww * .45, y + dy); x.bezierCurveTo(cx - ww * .6, y - hh * .35 + dy, cx - ww * .25, y - hh * .6 + dy, cx, y - hh + dy); x.fill(); };
+    if (theme === 'dicht') { drop(.6, T.c2, 0); return; }
+    drop(1, T.c1, 0); drop(.72, T.c2, 1); drop(.42, T.c3, 2);
+    x.fillStyle = T.c2; x.fillRect(cx - w * .55, y - h * .55, 2, 3); x.fillRect(cx + w * .5, y - h * .7, 2, 3); x.fillStyle = T.c3; x.fillRect(cx + w * .3, y - h * 1.05, 1, 2);
+  } else if (theme === 'ijs') {
+    const shard = (dx, hh, ww, col) => { x.fillStyle = col; x.beginPath(); x.moveTo(cx + dx - ww, y); x.lineTo(cx + dx, y - hh); x.lineTo(cx + dx + ww, y); x.fill(); };
+    shard(-w * .35, h * .6, 3, T.c1); shard(w * .35, h * .65, 3, T.c1); shard(0, h, 4, T.c2); shard(-1, h * .8, 1.5, T.c3);
+  } else if (theme === 'woud') {
+    const leaf = (dx, dy, rx, ry, a, col) => { x.fillStyle = col; x.beginPath(); x.ellipse(cx + dx, y + dy, rx, ry, a, 0, 7); x.fill(); };
+    leaf(-5, -4, 5, 2.6, -.6, T.c1); leaf(5, -4, 5, 2.6, .6, T.c1); leaf(0, -7, 3, 5, 0, T.c2); leaf(-3, -6, 2, 1, -.5, T.c3); x.fillStyle = '#d9534f'; x.fillRect(cx + 3, y - 3, 2, 2);
+  } else if (theme === 'steen') {
+    x.fillStyle = T.c3; x.beginPath(); x.moveTo(cx, y - h); x.lineTo(cx + 3, y - h * .6); x.lineTo(cx, y - h * .2); x.lineTo(cx - 3, y - h * .6); x.fill();
+    x.fillStyle = '#ffffff'; x.fillRect(cx - 1, y - h * .7, 1, 2);
+  } else if (theme === 'smid') {
+    x.fillStyle = T.c1; x.fillRect(cx - w * .5, y - 3, w, 3); x.fillStyle = T.c2; x.fillRect(cx - w * .35, y - 6, w * .7, 3); x.fillStyle = T.c3; x.fillRect(cx - w * .3, y - 6, 3, 1);
+  } else if (theme === 'wolk') {
+    x.strokeStyle = T.c1; x.lineWidth = 2; x.beginPath(); x.ellipse(cx, y - h * .55, w * .45, 2.6, 0, 0, 7); x.stroke();
+    x.fillStyle = T.c3; x.fillRect(cx - 2, y - h * .6, 2, 1);
+  }
+}
+function base(x, T, cx, y, w, theme) {
+  shade(x, P(x, () => x.roundRect(cx - w / 2, y, w, 6, 2)), T, cx, 4);
+  shade(x, P(x, () => x.ellipse(cx, y, w / 2 - 2, 3, 0, 0, 7)), T, cx, 4);
+  if (theme === 'steen' || theme === 'woud') { x.fillStyle = T.c2; x.fillRect(cx - w / 2 + 2, y + 1, 4, 2); x.fillRect(cx + w / 2 - 7, y + 3, 3, 2); }
+  if (theme === 'ijs') { x.fillStyle = T.c3; x.fillRect(cx - w / 2 + 3, y + 1, 6, 1); }
+}
+
+const DRAW = {
+  p(x, t, T) {
+    const cx = 16; base(x, T, cx, 36, 24, t);
+    shade(x, P(x, () => { x.moveTo(10, 36); x.quadraticCurveTo(12, 27, 13, 24); x.lineTo(19, 24); x.quadraticCurveTo(20, 27, 22, 36); x.closePath(); }), T, cx);
+    shade(x, P(x, () => x.ellipse(cx, 23.5, 7.5, 2.5, 0, 0, 7)), T, cx);
+    shade(x, P(x, () => x.arc(cx, 16, 6.5, 0, 7)), T, cx, 2);
+    cracks(x, T, [[[13, 33], [15, 30], [14, 27]], [[19, 34], [18, 31]], [[17, 12], [16, 14]]]);
+    eyes(x, T, [[13, 15], [17, 15]]); x.fillStyle = T.o; x.fillRect(15, 19, 2, 1);
+    crest(x, t, T, cx, 11, 11, 11);
+  },
+  n(x, t, T) {
+    const cx = 18; base(x, T, cx, 40, 28, t);
+    shade(x, P(x, () => { x.moveTo(11, 40); x.lineTo(13, 30); x.lineTo(9, 28); x.lineTo(6, 24); x.lineTo(7, 19); x.lineTo(11, 14); x.lineTo(14, 11); x.lineTo(15, 7); x.lineTo(18, 10); x.lineTo(23, 11); x.lineTo(28, 16); x.lineTo(30, 24); x.lineTo(28, 32); x.lineTo(27, 40); x.closePath(); }), T, cx, 3);
+    x.fillStyle = T.d; x.beginPath(); x.moveTo(13, 30); x.lineTo(18, 27); x.lineTo(16, 32); x.fill();
+    cracks(x, T, [[[20, 30], [22, 34], [21, 38]], [[25, 22], [26, 27]], [[9, 22], [12, 21]]]);
+    eyes(x, T, [[12, 17]]); x.fillStyle = T.o; x.fillRect(7, 22, 1, 1);
+    // mane along the back
+    for (let i = 0; i < 4; i++) crest(x, t, T, 22 + i * 2.2, 14 + i * 5, 6, 7);
+  },
+  b(x, t, T) {
+    const cx = 16; base(x, T, cx, 40, 24, t);
+    shade(x, P(x, () => { x.moveTo(10, 40); x.quadraticCurveTo(12, 30, 13, 26); x.lineTo(19, 26); x.quadraticCurveTo(20, 30, 22, 40); x.closePath(); }), T, cx);
+    shade(x, P(x, () => x.ellipse(cx, 25.5, 7.5, 2.5, 0, 0, 7)), T, cx);
+    shade(x, P(x, () => x.ellipse(cx, 17, 6, 8, 0, 0, 7)), T, cx, 2);
+    x.strokeStyle = T.o; x.lineWidth = 1.2; x.beginPath(); x.moveTo(19, 11); x.lineTo(14, 17); x.stroke();
+    eyes(x, T, [[13, 18], [17, 18]]);
+    cracks(x, T, [[[13, 36], [15, 32]], [[19, 37], [18, 33], [19, 30]]]);
+    crest(x, t, T, cx, 9, 8, 9);
+  },
+  r(x, t, T) {
+    const cx = 16; base(x, T, cx, 38, 26, t);
+    shade(x, P(x, () => { x.moveTo(8, 38); x.lineTo(10, 16); x.lineTo(22, 16); x.lineTo(24, 38); x.closePath(); }), T, cx, 3);
+    shade(x, P(x, () => { x.rect(7, 11, 18, 6); x.rect(7, 7, 4, 4); x.rect(14, 7, 4, 4); x.rect(21, 7, 4, 4); }), T, cx, 3);
+    x.fillStyle = T.o; x.fillRect(11, 21, 10, 4); eyes(x, T, [[12, 22], [18, 22]]);
+    cracks(x, T, [[[12, 34], [14, 30], [13, 27]], [[20, 35], [19, 31]], [[16, 28], [17, 31]]]);
+    crest(x, t, T, 12.5, 7, 5, 6); crest(x, t, T, 19.5, 7, 5, 7);
+  },
+  k(x, t, T) {
+    const cx = 18; base(x, T, cx, 44, 28, t);
+    shade(x, P(x, () => { x.moveTo(11, 44); x.quadraticCurveTo(13, 33, 14, 27); x.lineTo(22, 27); x.quadraticCurveTo(23, 33, 25, 44); x.closePath(); }), T, cx);
+    shade(x, P(x, () => x.ellipse(cx, 26.5, 9, 2.8, 0, 0, 7)), T, cx);
+    shade(x, P(x, () => x.arc(cx, 19, 7, 0, 7)), T, cx, 2);
+    x.fillStyle = T.g; x.beginPath(); x.moveTo(10, 14); x.lineTo(12, 7); x.lineTo(14, 11); x.lineTo(18, 5); x.lineTo(22, 11); x.lineTo(24, 7); x.lineTo(26, 14); x.closePath(); x.fill();
+    x.fillStyle = T.l; x.fillRect(11, 12, 14, 2);
+    eyes(x, T, [[14, 18], [20, 18]]); x.fillStyle = T.o; x.fillRect(16, 22, 4, 1);
+    cracks(x, T, [[[14, 40], [16, 36], [15, 32]], [[22, 41], [21, 36]]]);
+    crest(x, t, T, cx, 6, 7, 8);
+  },
+};
+function heroDraw(x) {
+  const H = HERO;
+  x.fillStyle = H.capeD; x.beginPath(); x.moveTo(6, 14); x.lineTo(20, 14); x.lineTo(23, 33); x.lineTo(3, 33); x.fill();
+  x.fillStyle = H.cape; x.beginPath(); x.moveTo(7, 14); x.lineTo(13, 14); x.lineTo(12, 33); x.lineTo(4, 33); x.fill();
+  x.fillStyle = H.pants; x.fillRect(9, 26, 3, 7); x.fillRect(14, 26, 3, 7);
+  x.fillStyle = H.boot; x.fillRect(8, 32, 4, 3); x.fillRect(14, 32, 4, 3);
+  x.fillStyle = H.tunic; x.beginPath(); x.roundRect(8, 15, 10, 13, 2); x.fill(); x.fillStyle = H.tunicD; x.fillRect(14, 15, 4, 13);
+  x.fillStyle = H.belt; x.fillRect(8, 23, 10, 2);
+  x.fillStyle = H.skin; x.fillRect(6, 17, 2, 7); x.fillRect(18, 17, 2, 7);
+  x.fillStyle = H.skin; x.beginPath(); x.arc(13, 9, 5.5, 0, 7); x.fill();
+  x.fillStyle = H.hair; x.beginPath(); x.arc(13, 7, 5.8, Math.PI, 0); x.fill(); x.fillRect(7, 6, 3, 5);
+  x.fillStyle = H.eye; x.fillRect(11, 9, 1, 2); x.fillRect(15, 9, 1, 2);
+}
+const CACHE = {};
+function creature(kind, theme) {
+  const key = kind + theme; if (CACHE[key]) return CACHE[key];
+  const [w, h] = SIZE[kind], c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  let colors, outline;
+  if (kind === 'hero') { heroDraw(x); colors = Object.values(HERO); outline = HERO.o; }
+  else { const T = THEMES[theme]; DRAW[kind](x, theme, T); colors = Object.values(T); outline = T.o; }
+  return (CACHE[key] = snap(c, colors, outline));
+}
+// draw a creature standing with its feet at (cx, by), one sprite pixel = s canvas units
+function stand(x, kind, theme, cx, by, s) {
+  const c = creature(kind, theme), w = c.width * s, h = c.height * s;
+  x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(cx, by - s, w * .42, s * 2.5, 0, 0, 7); x.fill();
+  x.imageSmoothingEnabled = false; x.drawImage(c, Math.round(cx - w / 2), Math.round(by - h), w, h);
+  return { w, h };
+}
+const hero = (x, cx, by, s) => stand(x, 'hero', '', cx, by, s);
+
+// ================= the world: regions and sub-regions (bottom to top) =================
+// Every level is a card or quest in the database. A card or quest says where it lives with the
+// fields `region` and `sub`; older ones are placed by PLACE below, the rest by their `area`.
+const REGIONS = [
+  { id: 'account', name: 'Account en backup', theme: 'steen', place: 'Het stenen fort', subs: [
+    { id: 'aanmelden', name: 'Aanmelden met Google', base: 'Aanmelden met je Google-account; je blijft aangemeld.' },
+    { id: 'backup', name: 'Backup in de cloud', base: 'Automatische backups, de laatste 10 bewaard, terugzetten met Ongedaan maken.' },
+    { id: 'delen', name: 'Delen met Claude', base: 'Je gegevens delen met Claude en zijn wijzigingen laden (Instellingen → Developer).' },
+  ] },
+  { id: 'repertoire', name: 'Je repertoire', theme: 'woud', place: 'Het woud', subs: [
+    { id: 'openingen', name: 'Repertoires en openingen', base: 'Repertoires per kleur, openingen en kaarten in drie soorten.' },
+    { id: 'borden', name: 'De bordeditor', base: 'Zetten, pijlen, cirkels, varianten en schilden op één bord.' },
+    { id: 'import', name: 'Importeren', base: 'Openingen importeren uit JSON of PGN.' },
+    { id: 'overzicht', name: 'Overzicht en gaten' },
+  ] },
+  { id: 'studeren', name: 'Studeren', theme: 'ijs', place: 'Het ijsrijk', subs: [
+    { id: 'sessie', name: 'De studiesessie', base: 'Rondes, levels per opening en het overzicht per level.' },
+    { id: 'dagelijks', name: 'Elke dag even' },
+    { id: 'oefenen', name: 'Nieuwe oefenvormen' },
+    { id: 'uitleg', name: 'Uitleg en waarom' },
+    { id: 'voortgang', name: 'Voortgang' },
+  ] },
+  { id: 'maken', name: 'Openingen maken', theme: 'vuur', place: 'De vulkaan', subs: [
+    { id: 'bronnen', name: 'Bronnen: Lichess en Stockfish', base: 'De Lichess-explorer en Stockfish in de app.' },
+    { id: 'plan', name: 'Generate plan en Opening map', base: 'Plannen, varianten en de Opening map uit de echte partijen.' },
+    { id: 'varianten', name: 'Varianten' },
+    { id: 'summary', name: 'De Summary' },
+    { id: 'vuistregels', name: 'Vuistregels' },
+  ] },
+  { id: 'store', name: 'Play Store', theme: 'wolk', place: 'De wolkenburcht', lock: true, subs: [
+    { id: 'klaar', name: 'Klaarmaken' },
+    { id: 'test', name: 'Gesloten test' },
+    { id: 'live', name: 'In de winkel' },
+  ] },
+  { id: 'werkplaats', name: 'Werkplaats', theme: 'smid', place: 'Deze game zelf', side: true, subs: [
+    { id: 'game', name: 'De game' },
+  ] },
+];
+const MAIN = REGIONS.filter((r) => !r.side);
+const PLACE = {
+  c01: 'studeren/dagelijks', c02: 'studeren/oefenen', c03: 'repertoire/overzicht', c04: 'repertoire/overzicht', c05: 'studeren/oefenen',
+  c06: 'studeren/voortgang', c07: 'studeren/voortgang', c08: 'studeren/oefenen', c09: 'studeren/uitleg', c10: 'studeren/dagelijks',
+  c11: 'studeren/uitleg', c12: 'studeren/oefenen', c13: 'maken/summary', c14: 'studeren/oefenen', c15: 'studeren/uitleg',
+  'q-10pct': 'maken/varianten', 'q-compare': 'maken/varianten', 'q-ghost': 'maken/summary', 'q-rules': 'maken/vuistregels',
+  'q-dorp': 'werkplaats/game', 'q-dorp-app': 'werkplaats/game',
+};
+const AREA = { Study: 'studeren/oefenen', Home: 'studeren/dagelijks', Openings: 'repertoire/overzicht', 'Opening map': 'maken/plan', Summary: 'maken/summary', Generator: 'maken/plan' };
+
 const $ = (id) => document.getElementById(id);
 const PREVIEW_URL = 'https://claude.ai/artifact/X8DxhLewrsaWu7KtXXJXJ5';
-const state = { cards: new Map(), choices: new Map(), quests: new Map(), loaded: { cards: false, choices: false, quests: false } };
+const COLLS = ['cards', 'choices', 'quests', 'questions'];
+const state = { cards: new Map(), choices: new Map(), quests: new Map(), questions: new Map(), loaded: { cards: false, choices: false, quests: false, questions: false } };
 let db = null, local = false, lastLevel = null;
 
-// ---------- points (same rules as the Ideeënstapel, plus akkoord / afgekeurd) ----------
+// ================= points =================
 const STAGES = ['gekozen', 'voorbeeld', 'akkoord', 'gebouwd', 'bevestigd'];
 const STAGE_XP = { gekozen: 0, voorbeeld: 10, akkoord: 15, afgekeurd: 10, gebouwd: 30, bevestigd: 80, probleem: 30 };
 function xp() {
   let n = 0;
   for (const c of state.choices.values()) { n += 5; if (typeof c.note === 'string' && c.note.trim()) n += 5; }
   for (const q of state.quests.values()) n += STAGE_XP[q.stage] ?? 0;
-  return n;
-}
-const dayKey = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-function streak() {
-  const days = new Set();
-  for (const c of state.choices.values()) { const k = dayKey(c.at); if (k) days.add(k); }
-  for (const q of state.quests.values()) if (['akkoord', 'afgekeurd', 'bevestigd', 'probleem'].includes(q.stage)) { const k = dayKey(q.at); if (k) days.add(k); }
-  let n = 0; const d = new Date();
-  if (!days.has(dayKey(d.toISOString()))) d.setDate(d.getDate() - 1);
-  while (days.has(dayKey(d.toISOString()))) { n++; d.setDate(d.getDate() - 1); }
+  for (const q of state.questions.values()) if (q.answer) n += 2;
   return n;
 }
 function renderHud() {
   const total = xp(), lv = Math.floor(total / 100) + 1, inLv = total % 100;
   $('lv').textContent = lv; $('lvname').textContent = 'Level ' + lv; $('xpt').textContent = inLv + ' / 100 XP';
-  $('xpbar').style.width = inLv + '%'; const sk = streak(); $('streak').textContent = sk; $('streakw').textContent = sk === 1 ? 'dag' : 'dagen';
+  $('xpbar').style.width = inLv + '%';
+  $('ndone').textContent = MAIN.filter((r) => info(r).done).length + ' van ' + MAIN.length;
+  const t = levels().filter((l) => l.status === 'test').length;
+  $('testall').hidden = !t; $('testall').textContent = 'Testen (' + t + ')';
   if (lastLevel !== null && lv > lastLevel) { $('lvupn').textContent = lv; $('lvup').style.display = 'grid'; setTimeout(() => { $('lvup').style.display = 'none'; }, 1600); }
   if (Object.values(state.loaded).every(Boolean)) lastLevel = lv;
+  $('ask').classList.toggle('unread', unread() > 0);
 }
-function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1300); }
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1400); }
 
-// ---------- the work, per villager ----------
-const order = (a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.id).localeCompare(String(b.id));
-const questList = () => [...state.quests.entries()].map(([id, q]) => ({ id, ...q }));
-const openIdeas = () => [...state.cards.values()].sort(order).filter((c) => !state.choices.has(c.id));
-const laterIdeas = () => [...state.cards.values()].sort(order).filter((c) => state.choices.get(c.id)?.choice === 'later');
-const toApprove = () => questList().filter((q) => q.stage === 'voorbeeld');
-const atClaude = () => questList().filter((q) => ['gekozen', 'akkoord', 'probleem'].includes(q.stage));
-const toTest = () => questList().filter((q) => q.stage === 'gebouwd');
-const readKey = 'dorp.read';
-const readSet = () => { try { return new Set(JSON.parse(localStorage.getItem(readKey) || '[]')); } catch (e) { return new Set(); } };
-const msgId = (q) => q.id + ':' + String(q.reply || '').length + ':' + String(q.reply || '').slice(0, 20);
-const messages = () => questList().filter((q) => typeof q.reply === 'string' && q.reply.trim()).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-const unread = () => { const r = readSet(); return messages().filter((q) => !r.has(msgId(q))).length; };
+// ================= levels =================
+// status: idea (Claude's idea, your choice) · later · claude (Claude is busy) · voorbeeld (approve it) · test · done · nee (hidden)
+const ORDER = { idea: 0, voorbeeld: 0, test: 0, claude: 1, done: 2, later: 3 };
+const WAITS = ['idea', 'voorbeeld', 'test'];
+function levels() {
+  const ids = new Set([...state.cards.keys(), ...state.quests.keys()]), out = [];
+  for (const id of ids) {
+    const c = state.cards.get(id) || {}, ch = state.choices.get(id), q = state.quests.get(id);
+    let status;
+    if (q) status = { voorbeeld: 'voorbeeld', gebouwd: 'test', bevestigd: 'done' }[q.stage] || 'claude';
+    else if (ch) status = ch.choice === 'nee' ? 'nee' : ch.choice === 'later' ? 'later' : 'claude';
+    else status = 'idea';
+    if (status === 'nee') continue;
+    const where = String((q && q.region && q.sub && q.region + '/' + q.sub) || (c.region && c.sub && c.region + '/' + c.sub) || PLACE[id] || AREA[c.area] || 'werkplaats/game').split('/');
+    let r = REGIONS.find((x) => x.id === where[0]) || REGIONS[REGIONS.length - 1];
+    let s = r.subs.find((x) => x.id === where[1]) || r.subs[r.subs.length - 1];
+    out.push({ id, card: c, choice: ch, quest: q, status, region: r, sub: s, title: String((q && q.title) || c.title || id), order: Number(c.order) || 999 });
+  }
+  return out.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+function info(r) {
+  const ls = levels().filter((l) => l.region === r);
+  const subs = r.subs.map((s) => {
+    const own = ls.filter((l) => l.sub === s);
+    const active = own.some((l) => ORDER[l.status] <= 1), anyDone = own.some((l) => l.status === 'done');
+    return { s, levels: own, done: !active && (!!s.base || anyDone), sleeping: !active && !s.base && !anyDone && own.length > 0, show: !!s.base || own.length > 0 };
+  }).filter((x) => x.show);
+  const active = ls.some((l) => ORDER[l.status] <= 1);
+  const done = !active && subs.some((x) => x.done);
+  const below = MAIN.slice(0, MAIN.indexOf(r));
+  const locked = !!r.lock && below.some((b) => !info(b).done);
+  return { r, subs, levels: ls, done, locked, waiting: ls.filter((l) => WAITS.includes(l.status)).length };
+}
+const currentRegion = () => MAIN.find((r) => { const i = info(r); return !i.done && !i.locked; }) || null;
 
-// ---------- writing ----------
-async function choose(c, choice, note) {
-  const at = new Date().toISOString(), title = String(c.title || '');
+// ================= writing =================
+const now = () => new Date().toISOString();
+async function choose(l, choice, note) {
+  const at = now(), title = l.title;
   try {
     if (local) {
-      state.choices.set(c.id, { choice, note, at, title });
-      if (choice === 'ja' && !state.quests.has(c.id)) state.quests.set(c.id, { title, stage: 'gekozen', card: c.id, at });
+      state.choices.set(l.id, { choice, note, at, title });
+      if (choice === 'ja' && !state.quests.has(l.id)) state.quests.set(l.id, { title, stage: 'gekozen', card: l.id, at });
     } else {
-      await db.doc('choices/' + c.id).set({ choice, note, at, title });
-      if (choice === 'ja' && !state.quests.has(c.id)) await db.doc('quests/' + c.id).set({ title, stage: 'gekozen', card: c.id, at });
+      await db.doc('choices/' + l.id).set({ choice, note, at, title });
+      if (choice === 'ja' && !state.quests.has(l.id)) await db.doc('quests/' + l.id).set({ title, stage: 'gekozen', card: l.id, at });
     }
     toast('+' + (note ? 10 : 5) + ' XP');
   } catch (e) { toast('Niet opgeslagen, probeer opnieuw'); return false; }
   refresh(); return true;
 }
-async function setStage(q, stage, note) {
-  const data = { stage, at: new Date().toISOString() };
+async function setStage(l, stage, note) {
+  const data = { stage, at: now() };
   if (note !== undefined) data[stage === 'probleem' ? 'problem' : 'note'] = note;
+  const before = state.quests.get(l.id)?.stage;
   try {
-    if (local) state.quests.set(q.id, { ...state.quests.get(q.id), ...data });
-    else await db.doc('quests/' + q.id).update(data);
-    const gain = (STAGE_XP[stage] ?? 0) - (STAGE_XP[q.stage] ?? 0);
+    if (local) state.quests.set(l.id, { ...state.quests.get(l.id), ...data });
+    else await db.doc('quests/' + l.id).update(data);
+    const gain = (STAGE_XP[stage] ?? 0) - (STAGE_XP[before] ?? 0);
     toast(gain > 0 ? '+' + gain + ' XP' : 'Doorgegeven aan Claude');
   } catch (e) { toast('Niet opgeslagen, probeer opnieuw'); return false; }
   refresh(); return true;
 }
-
-// ---------- pixel art ----------
-const BODY = ['...hhhh...', '..hhhhhh..', '.hhsssshh.', '..sesses..', '..ssssss..', '...smms...', '..cccccc..', '.cccaaccc.', '.sccccccs.', '.sccccccs.', '..pppppp..'];
-const LEGS = [['..pp..pp..', '..pp..pp..', '..bb..bb..'], ['..pp..pp..', '.pp....pp.', '.bb....bb.'], ['..pp..pp..', '...pppp...', '...bbbb...']];
-const PEOPLE = {
-  me: { h: '#3b2416', s: '#f1c39c', e: '#1b1f2a', m: '#b35a4a', c: '#1f8a52', a: '#fdf3e6', p: '#2d3e63', b: '#141a28' },
-  idee: { h: '#c94f2c', s: '#f6cfae', e: '#1b1f2a', m: '#b35a4a', c: '#7a3fc7', a: '#f2c94c', p: '#3b3f58', b: '#141a28' },
-  bouw: { h: '#f0b429', s: '#d9a27a', e: '#1b1f2a', m: '#8c4a3c', c: '#d9730d', a: '#fdf3e6', p: '#38495f', b: '#141a28', helmet: true },
-  test: { h: '#141a28', s: '#8d5a3b', e: '#fdf3e6', m: '#5c2e22', c: '#1c64c8', a: '#6ee0d2', p: '#26324a', b: '#0e1320', phones: true },
-  post: { h: '#7a4a2a', s: '#f1c39c', e: '#1b1f2a', m: '#b35a4a', c: '#c92a2a', a: '#fdf3e6', p: '#2d3e63', b: '#141a28', cap: true },
-};
-function drawPerson(ctx, who, x, y, px, frame, flip) {
-  const pal = PEOPLE[who], rows = [...BODY, ...LEGS[frame % 3]];
-  rows.forEach((row, ry) => {
-    for (let rx = 0; rx < 10; rx++) {
-      let k = row[flip ? 9 - rx : rx];
-      if (k === '.') continue;
-      if (k === 'h' && ry < 2 && (pal.helmet || pal.cap)) k = pal.helmet ? 'H' : 'C';
-      ctx.fillStyle = k === 'H' ? '#f2c94c' : k === 'C' ? '#1c3f8c' : pal[k] || '#f0f';
-      ctx.fillRect(Math.round(x + rx * px), Math.round(y + ry * px), Math.ceil(px), Math.ceil(px));
-    }
-  });
-  if (pal.helmet) { ctx.fillStyle = '#d9a90f'; ctx.fillRect(Math.round(x + px), Math.round(y + 2 * px), Math.ceil(8 * px), Math.ceil(px * 0.7)); }
-  if (pal.cap) { ctx.fillStyle = '#1c3f8c'; ctx.fillRect(Math.round(x + (flip ? 0 : 5) * px), Math.round(y + 2 * px), Math.ceil(5 * px), Math.ceil(px * 0.8)); }
-  if (pal.phones) { ctx.fillStyle = '#6ee0d2'; ctx.fillRect(Math.round(x + px * 0.6), Math.round(y + 2.6 * px), Math.ceil(px * 1.2), Math.ceil(px * 2)); ctx.fillRect(Math.round(x + px * 8.2), Math.round(y + 2.6 * px), Math.ceil(px * 1.2), Math.ceil(px * 2)); ctx.fillRect(Math.round(x + px), Math.round(y), Math.ceil(8 * px), Math.ceil(px * 0.6)); }
+async function ask(text, l) {
+  const id = 'v' + Date.now().toString(36), doc = { text, at: now() };
+  if (l) { doc.level = l.id; doc.levelTitle = l.title; }
+  try {
+    if (local) state.questions.set(id, doc); else await db.doc('questions/' + id).set(doc);
+    toast('Vraag bewaard: Claude antwoordt in de volgende chat');
+  } catch (e) { toast('Niet opgeslagen, probeer opnieuw'); return false; }
+  refresh(); return true;
 }
 
-// ---------- the village ----------
-const COLS = 11, ROWS = 15;
-const MAP = [
-  'TTTTTTTTTTT',
-  'T.........T',
-  'T.........T',
-  'T.f.....f.T',
-  '===========',
-  'T....=....T',
-  'Tf...=...fT',
-  'T....=....T',
-  'T.........T',
-  'T.........T',
-  'T.f.....f.T',
-  '===========',
-  'T....=...WT',
-  'Tf...=..WWT',
-  'TTTTT=TTTTT',
-];
-const HOUSES = [
-  { x: 1, y: 1, w: 3, h: 2, wall: '#e8d5b5', roof: '#7a3fc7', sign: 'Ideeën' },
-  { x: 7, y: 1, w: 3, h: 2, wall: '#d8c6a8', roof: '#d9730d', sign: 'Werkplaats' },
-  { x: 1, y: 8, w: 3, h: 2, wall: '#cfdcea', roof: '#1c64c8', sign: 'Testhal' },
-  { x: 7, y: 8, w: 3, h: 2, wall: '#ead7c8', roof: '#c92a2a', sign: 'Post' },
-];
-const STATUE = { x: 5, y: 6 };
-const VILLAGERS = [
-  { id: 'idee', name: 'Ida de Bedenker', role: 'Claudes ideeën voor de app', x: 2, y: 3, count: () => openIdeas().length },
-  { id: 'bouw', name: 'Bram de Bouwmeester', role: 'Voorbeelden goedkeuren', x: 8, y: 3, count: () => toApprove().length },
-  { id: 'test', name: 'Tess de Tester', role: 'De app testen', x: 2, y: 10, count: () => toTest().length },
-  { id: 'post', name: 'Pim de Postbode', role: 'Berichten van Claude', x: 8, y: 10, count: () => unread() },
-];
-const blocked = new Set();
-for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if ('TW'.includes(MAP[y][x])) blocked.add(x + ',' + y);
-for (const h of HOUSES) for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) blocked.add(x + ',' + y);
-blocked.add(STATUE.x + ',' + STATUE.y);
-for (const v of VILLAGERS) blocked.add(v.x + ',' + v.y);
-const me = { x: 5, y: 12, fx: 5, fy: 12, path: [], flip: false, step: 0, target: null };
+// ================= news: answers and replies =================
+const readKey = 'wereld.read';
+const readSet = () => { try { return new Set(JSON.parse(localStorage.getItem(readKey) || '[]')); } catch (e) { return new Set(); } };
+function news() {
+  const out = [];
+  for (const [id, q] of state.questions) out.push({ key: 'a:' + id + ':' + String(q.answer || '').length, kind: 'q', id, q, at: String(q.answeredAt || q.at || ''), has: !!q.answer });
+  for (const [id, q] of state.quests) if (typeof q.reply === 'string' && q.reply.trim()) out.push({ key: 'r:' + id + ':' + q.reply.length + ':' + q.reply.slice(0, 20), kind: 'r', id, q, at: String(q.at || ''), has: true });
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+const unread = () => { const r = readSet(); return news().filter((n) => n.has && !r.has(n.key)).length; };
+const markRead = () => { try { localStorage.setItem(readKey, JSON.stringify([...new Set([...readSet(), ...news().filter((n) => n.has).map((n) => n.key)])])); } catch (e) {} };
 
-// a little deterministic noise for grass tufts
+// ================= drawing helpers =================
 const rnd = (i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
+const NODE = { done: ['#f2c94c', '★', '#101b30'], test: ['#5b9cf0', 'T', '#fff'], idea: ['#a26bf0', '!', '#fff'], voorbeeld: ['#a26bf0', '!', '#fff'], claude: ['#f09a26', '…', '#101b30'], later: ['#3a4660', 'z', '#a6b0c3'], lock: ['#3a4660', '·', '#a6b0c3'] };
+function badge(x, X, Y, kind, r = 7) { const [bg, ch, fg] = NODE[kind]; x.fillStyle = '#101b30'; x.beginPath(); x.arc(X, Y, r + 2, 0, 7); x.fill(); x.fillStyle = bg; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); x.fillStyle = fg; x.font = `800 ${Math.round(r * 1.3)}px Nunito`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, X, Y + 1); }
+function label(x, X, Y, text, bg = '#fdf3e6', fg = '#101b30', size = 11) {
+  x.font = `700 ${size}px 'Pixelify Sans'`; let t = text; while (x.measureText(t).width > 250 && t.length > 4) t = t.slice(0, -2) + '…';
+  const tw = x.measureText(t).width + 10, h = size + 6; X = Math.max(tw / 2 + 3, Math.min(277 - tw / 2, X));
+  x.fillStyle = '#101b30'; x.fillRect(X - tw / 2 - 1, Y - h / 2 - 1, tw + 2, h + 2); x.fillStyle = bg; x.fillRect(X - tw / 2, Y - h / 2, tw, h);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, X, Y + 1); return tw;
+}
+function flag(x, X, Y) { x.fillStyle = '#5a3a22'; x.fillRect(X, Y - 22, 2, 24); x.fillStyle = '#f2c94c'; x.beginPath(); x.moveTo(X + 2, Y - 22); x.lineTo(X + 16, Y - 17); x.lineTo(X + 2, Y - 12); x.fill(); }
+function bubble(x, X, Y, n) { const t = '!' + n; x.font = '800 12px Nunito'; const w = Math.max(22, x.measureText(t).width + 10); x.fillStyle = '#101b30'; x.fillRect(X - w / 2 - 1, Y - 9, w + 2, 18); x.fillStyle = '#a26bf0'; x.fillRect(X - w / 2, Y - 8, w, 16); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, X, Y + 1); }
+function blob(x, X, Y, w, h, c1, c2, seed) { x.fillStyle = c1; x.beginPath(); for (let a = 0; a <= 24; a++) { const t = a / 24 * Math.PI * 2, r = 1 + (rnd(seed + a) - .5) * .18; const px = X + Math.cos(t) * w * r, py = Y + Math.sin(t) * h * r; a ? x.lineTo(px, py) : x.moveTo(px, py); } x.fill(); x.fillStyle = c2; x.beginPath(); x.ellipse(X, Y - h * .12, w * .82, h * .7, 0, 0, 7); x.fill(); }
+// a canvas drawn in logical units (280 wide), sharp on every screen
+function sizeCanvas(c, cssW, logicalH) {
+  const k = cssW / 280, d = window.devicePixelRatio || 1;
+  c.style.width = cssW + 'px'; c.style.height = Math.round(logicalH * k) + 'px';
+  c.width = Math.round(cssW * d); c.height = Math.round(logicalH * k * d);
+  const x = c.getContext('2d'); x.setTransform(k * d, 0, 0, k * d, 0, 0); x.imageSmoothingEnabled = false; c._k = k; return x;
+}
+const logical = (c, e) => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) / c._k, (e.clientY - b.top) / c._k]; };
 
-const cv = $('world'), ctx = cv.getContext('2d');
-let T = 32, ox = 0, oy = 0, W = 0, H = 0;
-function resize() {
-  const box = $('stage').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  W = box.width; H = box.height;
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
-  T = Math.floor(Math.min(W / COLS, H / ROWS)); ox = Math.floor((W - T * COLS) / 2); oy = Math.floor((H - T * ROWS) / 2);
-}
-function drawTile(x, y, k) {
-  const X = ox + x * T, Y = oy + y * T;
-  ctx.fillStyle = (x + y) % 2 ? '#5fae4e' : '#62b351'; ctx.fillRect(X, Y, T, T);
-  if (k === '=') { ctx.fillStyle = '#d9b97a'; ctx.fillRect(X, Y, T, T); ctx.fillStyle = '#c9a565'; ctx.fillRect(X + T * 0.15, Y + T * 0.3, T * 0.12, T * 0.08); ctx.fillRect(X + T * 0.6, Y + T * 0.7, T * 0.14, T * 0.08); return; }
-  if (k === 'W') { ctx.fillStyle = '#3d8fd1'; ctx.fillRect(X, Y, T, T); ctx.fillStyle = '#8cc7f0'; ctx.fillRect(X + T * 0.2, Y + T * 0.35, T * 0.3, T * 0.06); ctx.fillRect(X + T * 0.5, Y + T * 0.68, T * 0.3, T * 0.06); return; }
-  const r = rnd(x * 31 + y * 7);
-  ctx.fillStyle = '#4f9a40'; if (r > 0.4) { ctx.fillRect(X + T * r * 0.7, Y + T * 0.6, T * 0.06, T * 0.16); ctx.fillRect(X + T * r * 0.7 + T * 0.1, Y + T * 0.55, T * 0.06, T * 0.2); }
-  if (k === 'f') { const c = ['#f47c7c', '#f2c94c', '#fdf3e6']; for (let i = 0; i < 3; i++) { ctx.fillStyle = c[i]; ctx.fillRect(X + T * (0.2 + i * 0.25), Y + T * (0.3 + (i % 2) * 0.3), T * 0.14, T * 0.14); } }
-  if (k === 'T') {
-    ctx.fillStyle = '#6b4226'; ctx.fillRect(X + T * 0.42, Y + T * 0.6, T * 0.16, T * 0.35);
-    ctx.fillStyle = '#2f7a35'; ctx.beginPath(); ctx.arc(X + T / 2, Y + T * 0.42, T * 0.4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3f9a45'; ctx.beginPath(); ctx.arc(X + T * 0.4, Y + T * 0.34, T * 0.2, 0, Math.PI * 2); ctx.fill();
+// ================= view 1: the world map =================
+const SPOT = {
+  account: { lx: 140, ly: 578, fx: 26, fy: 552, bx: 246, by: 556, hx: 46, hy: 560, road: 1 },
+  repertoire: { lx: 98, ly: 500, fx: 150, fy: 470, bx: 176, by: 448, hx: 30, hy: 482, road: 3 },
+  studeren: { lx: 196, ly: 410, fx: 250, fy: 378, bx: 252, by: 356, hx: 138, hy: 400, road: 5 },
+  maken: { lx: 92, ly: 302, fx: 150, fy: 262, bx: 150, by: 236, hx: 168, hy: 296, road: 7 },
+  store: { lx: 140, ly: 132, fx: 172, fy: 40, bx: 200, by: 70, hx: 92, hy: 112, road: 10 },
+  werkplaats: { lx: 236, ly: 508, fx: 254, fy: 474, bx: 260, by: 456, hx: 0, hy: 0, road: -1 },
+};
+const HIT = { account: [140, 548, 100, 44], repertoire: [92, 470, 88, 40], studeren: [196, 382, 86, 44], maken: [92, 262, 90, 52], store: [140, 90, 90, 56], werkplaats: [236, 482, 34, 30] };
+const ROAD = [[140, 590], [140, 545], [70, 510], [70, 455], [205, 420], [205, 345], [80, 305], [80, 230], [200, 190], [200, 120], [140, 90]];
+function drawWorld() {
+  const host = $('wworld'), W = 280, H = 596, k = Math.max(0.6, Math.min(host.clientWidth / W, host.clientHeight / H));
+  const c = $('cworld'), x = sizeCanvas(c, Math.floor(W * k), H);
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#8fb3d9'); g.addColorStop(.25, '#2a4a78'); g.addColorStop(1, '#0b1f3a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 50; i++) { x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(rnd(i) * W, 150 + rnd(i + 50) * 440, 12, 2); }
+  const cur = currentRegion(), curIdx = cur ? SPOT[cur.id].road : ROAD.length - 1;
+  const path = (pts) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); };
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  x.strokeStyle = '#101b30'; x.lineWidth = 12; path(ROAD);
+  x.strokeStyle = '#e8d29a'; x.lineWidth = 8; path(ROAD);
+  x.setLineDash([5, 6]); x.strokeStyle = 'rgba(16,27,48,.6)'; x.lineWidth = 8; path(ROAD.slice(curIdx)); x.setLineDash([]);
+  // the decor of each world
+  blob(x, 140, 548, 92, 34, '#4a505c', '#7d8696', 1);
+  for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#646b78' : '#8a94a8'; x.fillRect(62 + i * 26, 528, 20, 14); }
+  stand(x, 'r', 'steen', 104, 560, 1); stand(x, 'p', 'steen', 176, 560, 1);
+  blob(x, 92, 470, 82, 34, '#2c5e2a', '#3f8a3a', 7);
+  for (let i = 0; i < 5; i++) { x.fillStyle = '#245322'; x.beginPath(); x.arc(30 + i * 20, 452 + (i % 2) * 6, 9, 0, 7); x.fill(); }
+  stand(x, 'n', 'woud', 62, 490, 1); stand(x, 'p', 'woud', 122, 488, 1);
+  blob(x, 236, 486, 34, 18, '#3b2a1c', '#6b4a2e', 31);
+  x.fillStyle = '#4a3322'; x.fillRect(216, 462, 22, 16); x.fillStyle = '#9a3b2a'; x.beginPath(); x.moveTo(213, 463); x.lineTo(227, 452); x.lineTo(241, 463); x.fill(); x.fillStyle = '#ffb347'; x.fillRect(224, 469, 6, 9);
+  stand(x, 'p', 'smid', 252, 494, 0.75);
+  blob(x, 196, 382, 80, 36, '#7fb2d6', '#d9f0ff', 13);
+  for (let i = 0; i < 4; i++) { x.fillStyle = '#b9e2ff'; x.beginPath(); x.moveTo(150 + i * 22, 372); x.lineTo(160 + i * 22, 346); x.lineTo(170 + i * 22, 372); x.fill(); }
+  stand(x, 'b', 'ijs', 174, 398, 1); stand(x, 'p', 'ijs', 226, 396, 1);
+  blob(x, 92, 268, 84, 40, '#3a1712', '#5a2418', 21);
+  x.fillStyle = '#2a0d08'; x.beginPath(); x.moveTo(40, 268); x.lineTo(78, 222); x.lineTo(104, 222); x.lineTo(140, 268); x.fill();
+  x.fillStyle = '#ff6a1a'; x.fillRect(82, 220, 18, 5); x.fillStyle = '#ffb347'; x.fillRect(86, 216, 10, 4); x.fillStyle = 'rgba(255,106,26,.8)'; x.fillRect(92, 225, 4, 30);
+  stand(x, 'k', 'vuur', 58, 292, 1); stand(x, 'p', 'vuur', 126, 292, 1);
+  x.fillStyle = 'rgba(255,255,255,.75)'; [[110, 104, 50, 18], [170, 98, 48, 16], [140, 116, 80, 18]].forEach(([a, b, w, h]) => { x.beginPath(); x.ellipse(a, b, w, h, 0, 0, 7); x.fill(); });
+  x.fillStyle = '#c9d3e2'; x.fillRect(118, 58, 44, 40); x.fillRect(112, 50, 10, 48); x.fillRect(158, 50, 10, 48); x.fillRect(134, 40, 12, 58);
+  x.fillStyle = '#f2c94c'; x.fillRect(138, 30, 4, 10);
+  stand(x, 'k', 'wolk', 104, 106, 0.8); stand(x, 'r', 'wolk', 178, 104, 0.8);
+  // state of every region: done, waiting, locked, you are here
+  for (const r of REGIONS) {
+    const i = info(r), s = SPOT[r.id];
+    if (i.locked) { x.fillStyle = 'rgba(220,228,240,.62)'; x.fillRect(0, 26, W, 96); }
+    const name = r.id === 'account' ? 'START · ' + r.name : r.name;
+    label(x, s.lx, s.ly, i.locked ? name + ' · in de mist' : name, i.locked ? '#3a4660' : '#fdf3e6', i.locked ? '#dfe6f0' : '#101b30', r.side ? 9 : 10);
+    if (i.done) { flag(x, s.fx, s.fy); label(x, s.fx + 10, s.fy - 28, '✓ Voltooid', '#f2c94c', '#101b30', 9); }
+    else if (i.waiting && !i.locked) bubble(x, s.bx, s.by, i.waiting);
   }
+  if (cur) { const s = SPOT[cur.id]; hero(x, s.hx, s.hy, 1); label(x, s.hx + (s.hx > 150 ? -30 : 30), s.hy - 44, 'Hier ben je', '#2fb86a', '#fff', 9); }
+  // a list for the keyboard and screen readers
+  const sr = $('srworld'); sr.replaceChildren();
+  for (const r of [...REGIONS].reverse()) { const i = info(r); sr.appendChild(button('btn', r.name + (i.done ? ', voltooid' : i.locked ? ', in de mist' : i.waiting ? ', ' + i.waiting + ' wachten op jou' : ''), () => openRegion(r.id))); }
 }
-function drawHouse(h) {
-  const X = ox + h.x * T, Y = oy + h.y * T, w = h.w * T, hh = h.h * T;
-  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(X + 4, Y + hh - 2, w, 6);
-  ctx.fillStyle = h.wall; ctx.fillRect(X, Y + hh * 0.42, w, hh * 0.58);
-  ctx.fillStyle = h.roof; ctx.fillRect(X - T * 0.12, Y, w + T * 0.24, hh * 0.48);
-  ctx.fillStyle = 'rgba(0,0,0,.2)'; for (let i = 1; i < 4; i++) ctx.fillRect(X - T * 0.12, Y + hh * 0.12 * i, w + T * 0.24, 2);
-  ctx.fillStyle = '#5a3a22'; ctx.fillRect(X + w / 2 - T * 0.22, Y + hh * 0.62, T * 0.44, hh * 0.38);
-  ctx.fillStyle = '#9fd3f5'; ctx.fillRect(X + T * 0.25, Y + hh * 0.6, T * 0.45, T * 0.4); ctx.fillRect(X + w - T * 0.7, Y + hh * 0.6, T * 0.45, T * 0.4);
-  ctx.fillStyle = '#fdf3e6'; const sw = Math.min(w - T * 0.2, T * 2.6); ctx.fillRect(X + (w - sw) / 2, Y + hh * 0.08, sw, T * 0.5);
-  ctx.fillStyle = '#101b30'; ctx.font = `700 ${Math.round(T * 0.36)}px 'Pixelify Sans', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(h.sign, X + w / 2, Y + hh * 0.08 + T * 0.26);
-}
-function drawStatue(t) {
-  const X = ox + STATUE.x * T, Y = oy + STATUE.y * T;
-  ctx.fillStyle = '#8a94a8'; ctx.fillRect(X + T * 0.15, Y + T * 0.55, T * 0.7, T * 0.4);
-  ctx.fillStyle = '#f2c94c'; ctx.fillRect(X + T * 0.3, Y + T * 0.12, T * 0.4, T * 0.3); ctx.fillRect(X + T * 0.43, Y + T * 0.4, T * 0.14, T * 0.15);
-  ctx.fillRect(X + T * 0.18, Y + T * 0.16, T * 0.12, T * 0.16); ctx.fillRect(X + T * 0.7, Y + T * 0.16, T * 0.12, T * 0.16);
-  if (Math.sin(t / 300) > 0.6) { ctx.fillStyle = '#fff'; ctx.fillRect(X + T * 0.36, Y + T * 0.16, T * 0.08, T * 0.08); }
-}
-function bubble(x, y, n, t) {
-  const X = ox + x * T + T / 2, Y = oy + y * T - T * 0.42 + Math.sin(t / 250 + x) * T * 0.06;
-  const w = T * (n > 9 ? 1 : 0.8), h = T * 0.5;
-  ctx.fillStyle = '#101b30'; ctx.fillRect(X - w / 2 - 2, Y - h / 2 - 2, w + 4, h + 4); ctx.fillRect(X - T * 0.08, Y + h / 2, T * 0.16, T * 0.12);
-  ctx.fillStyle = '#f09a26'; ctx.fillRect(X - w / 2, Y - h / 2, w, h);
-  ctx.fillStyle = '#101b30'; ctx.font = `800 ${Math.round(T * 0.38)}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('! ' + n, X, Y + 1);
-}
-function personAt(who, fx, fy, frame, flip) {
-  const px = T / 12, X = ox + fx * T + (T - 10 * px) / 2, Y = oy + fy * T + T - 14 * px - px * 0.5;
-  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(X + px, Y + 13.4 * px, 8 * px, px);
-  drawPerson(ctx, who, X, Y, px, frame, flip);
-}
-function draw(t) {
-  ctx.fillStyle = '#2f7a35'; ctx.fillRect(0, 0, W, H);
-  // the forest around the village fills the rest of the screen
-  for (let y = -Math.ceil(oy / T); y < ROWS + Math.ceil(oy / T); y++) for (let x = -Math.ceil(ox / T); x < COLS + Math.ceil(ox / T); x++) if (x < 0 || y < 0 || x >= COLS || y >= ROWS) drawTile(x, y, 'T');
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) drawTile(x, y, MAP[y][x]);
-  HOUSES.forEach(drawHouse); drawStatue(t);
-  const actors = [...VILLAGERS.map((v) => ({ who: v.id, fx: v.x, fy: v.y, frame: 0, flip: me.fx < v.x })), { who: 'me', fx: me.fx, fy: me.fy, frame: me.path.length ? 1 + (Math.floor(me.step * 2) % 2) : 0, flip: me.flip }];
-  actors.sort((a, b) => a.fy - b.fy).forEach((a) => personAt(a.who, a.fx, a.fy, a.frame, a.flip));
-  for (const v of VILLAGERS) { const n = v.count(); if (n > 0) bubble(v.x, v.y, n, t); }
-  if (me.target) { const X = ox + me.target.x * T, Y = oy + me.target.y * T; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.strokeRect(X + 3, Y + 3, T - 6, T - 6); }
-}
-
-// ---------- walking ----------
-function findPath(sx, sy, tx, ty) {
-  const key = (x, y) => x + ',' + y, prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]];
-  while (q.length) {
-    const [x, y] = q.shift();
-    if (x === tx && y === ty) break;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy, k = key(nx, ny);
-      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || blocked.has(k) || prev.has(k)) continue;
-      prev.set(k, [x, y]); q.push([nx, ny]);
-    }
-  }
-  if (!prev.has(key(tx, ty))) return null;
-  const path = []; let p = [tx, ty];
-  while (p && !(p[0] === sx && p[1] === sy)) { path.unshift(p); p = prev.get(key(p[0], p[1])); }
-  return path;
-}
-let pending = null;
-function walkTo(tx, ty, then) {
-  const path = findPath(me.x, me.y, tx, ty);
-  if (!path) return false;
-  me.path = path; me.target = path.length ? { x: tx, y: ty } : null; pending = then || null;
-  if (!path.length && pending) { const f = pending; pending = null; f(); }
-  return true;
-}
-function goTo(thing) {
-  const spots = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([dx, dy]) => [thing.x + dx, thing.y + dy]).filter(([x, y]) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !blocked.has(x + ',' + y));
-  let best = null;
-  for (const [x, y] of spots) { const p = findPath(me.x, me.y, x, y); if (p && (!best || p.length < best.p.length)) best = { x, y, p }; }
-  if (best) walkTo(best.x, best.y, () => { me.flip = thing.x < me.x; open(thing.id); });
-}
-function tick(dt) {
-  if (!me.path.length) return;
-  const [nx, ny] = me.path[0], speed = 5.5 * dt;
-  const dx = nx - me.fx, dy = ny - me.fy, d = Math.hypot(dx, dy);
-  if (dx) me.flip = dx < 0;
-  me.step += dt * 4;
-  if (d <= speed) {
-    me.fx = me.x = nx; me.fy = me.y = ny; me.path.shift();
-    if (!me.path.length) { me.target = null; if (pending) { const f = pending; pending = null; f(); } }
-  } else { me.fx += dx / d * speed; me.fy += dy / d * speed; }
-}
-let last = performance.now();
-function loop(t) { tick(Math.min(0.05, (t - last) / 1000)); last = t; draw(t); requestAnimationFrame(loop); }
-
-cv.addEventListener('pointerdown', (e) => {
-  if (sheetOpen()) { close(); return; }
-  const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - ox) / T), y = Math.floor((e.clientY - r.top - oy) / T);
-  const v = VILLAGERS.find((v) => v.x === x && (v.y === y || v.y === y + 1));
-  if (v) return goTo(v);
-  if (x === STATUE.x && (y === STATUE.y || y === STATUE.y - 1)) return goTo({ ...STATUE, id: 'zuil' });
-  if (x >= 0 && y >= 0 && x < COLS && y < ROWS && !blocked.has(x + ',' + y)) walkTo(x, y);
-});
-document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'TEXTAREA') return;
-  if (labOpen()) { if (e.key === 'Escape') closeLab(); return; }
-  if (e.key === 'Escape' && sheetOpen()) return close();
-  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-  if (d && !sheetOpen()) { e.preventDefault(); const nx = me.x + d[0], ny = me.y + d[1]; if (!me.path.length && !blocked.has(nx + ',' + ny) && nx >= 0 && ny >= 0 && nx < COLS && ny < ROWS) walkTo(nx, ny); if (d[0]) me.flip = d[0] < 0; }
-  if ((e.key === 'Enter' || e.key === ' ') && !sheetOpen()) {
-    const near = [...VILLAGERS, { ...STATUE, id: 'zuil' }].find((v) => Math.abs(v.x - me.x) + Math.abs(v.y - me.y) === 1);
-    if (near) { e.preventDefault(); open(near.id); }
-  }
+$('cworld').addEventListener('click', (e) => {
+  const [lx, ly] = logical($('cworld'), e);
+  let best = null, bd = 1e9;
+  for (const [id, [cx, cy, w, h]] of Object.entries(HIT)) { const d = ((lx - cx) / w) ** 2 + ((ly - cy) / h) ** 2; if (d < 1 && d < bd) { bd = d; best = id; } }
+  if (best) openRegion(best);
 });
 
-// ---------- dialogs (data from the database is text, never markup) ----------
+// ================= view 2: a region =================
+const BG = {
+  vuur: { t1: '#2b1714', t2: '#33201b', river: '#ff6a1a', river2: 'rgba(255,210,63,.7)', a: '#c9b48a', b: '#5b3a2c', edge: '#120605', spark: 'rgba(255,140,60,.3)' },
+  ijs: { t1: '#1d3a57', t2: '#21415f', river: '#0e2a47', river2: 'rgba(160,220,255,.6)', a: '#e6f6ff', b: '#8cc4e8', edge: '#0a1d36', spark: 'rgba(255,255,255,.35)' },
+  woud: { t1: '#1f3d1c', t2: '#234520', river: '#2f6fa3', river2: 'rgba(150,210,255,.6)', a: '#d9c48f', b: '#7f5630', edge: '#1d1208', spark: 'rgba(155,229,100,.3)' },
+  steen: { t1: '#2a2e36', t2: '#30353e', river: '#0d0f13', river2: 'rgba(91,208,255,.4)', a: '#b3bcc9', b: '#4f5664', edge: '#15181f', spark: 'rgba(91,208,255,.25)' },
+  wolk: { t1: '#5f77a0', t2: '#667ea8', river: '#e2e8f2', river2: 'rgba(255,255,255,.85)', a: '#fff6c8', b: '#b4c0d4', edge: '#3f4a63', spark: 'rgba(255,255,255,.45)' },
+  smid: { t1: '#2a1d14', t2: '#302218', river: '#ff8a1f', river2: 'rgba(255,224,102,.6)', a: '#c99a5e', b: '#5d636d', edge: '#1a120c', spark: 'rgba(255,179,71,.3)' },
+};
+const BOSS = ['r', 'b', 'n'];
+let curRegion = null, hits = [];
+function layout(r) {
+  const i = info(r), rows = [];
+  i.subs.forEach((x, si) => {
+    const items = x.levels.length ? [...x.levels].sort((a, b) => (ORDER[b.status] === 2) - (ORDER[a.status] === 2) || ORDER[a.status] - ORDER[b.status]) : [{ base: true, sub: x.s, region: r }, { base: true, sub: x.s, region: r }];
+    for (let k = 0; k < items.length; k += 5) rows.push({ x, si, items: items.slice(k, k + 5), first: k === 0, last: k + 5 >= items.length });
+  });
+  const H = 150 + rows.length * 108;
+  rows.forEach((row, n) => { row.y = H - 66 - n * 108; row.dir = n % 2 ? -1 : 1; });
+  return { i, rows, H };
+}
+function drawRegion(scrollToHero) {
+  const r = REGIONS.find((x) => x.id === curRegion); if (!r) return;
+  const { i, rows, H } = layout(r), T = BG[r.theme], W = 280, L = 28, R = 252;
+  const sc = $('rscroll'), c = $('cregion'), x = sizeCanvas(c, sc.clientWidth || 360, H);
+  $('rname').textContent = r.name; $('rplace').textContent = r.place + (i.done ? ' · ✓ voltooid' : '');
+  $('rwait').textContent = i.locked ? '' : i.waiting ? i.waiting + ' wachten op jou' : '';
+  const below = MAIN.slice(0, MAIN.indexOf(r)).filter((b) => !info(b).done);
+  $('rlock').hidden = !i.locked; $('rlock').textContent = i.locked ? 'In de mist: eerst ' + below.map((b) => b.name).join(' en ') + ' voltooien. Hieronder zie je wat er komt.' : '';
+  for (let j = 0; j < Math.ceil(H / 15); j++) for (let k = 0; k < 20; k++) { x.fillStyle = (k + j) % 2 ? T.t1 : T.t2; x.fillRect(k * 14, j * 15, 14, 15); }
+  for (let n = 0; n < H / 12; n++) { x.fillStyle = T.spark; x.fillRect(rnd(n + 3) * W, rnd(n + 70) * H, 2, 2); }
+  // rivers between sub-regions
+  rows.forEach((row, n) => {
+    if (!n || rows[n - 1].x === row.x) return;
+    const y = row.y + 30; x.strokeStyle = T.river; x.lineWidth = 8; x.lineCap = 'round'; x.beginPath();
+    for (let k = 0; k <= 14; k++) { const px = 40 + k * 14.3, py = y + Math.sin(k * 1.3 + n) * 4; k ? x.lineTo(px, py) : x.moveTo(px, py); }
+    x.stroke(); x.strokeStyle = T.river2; x.lineWidth = 3; x.stroke();
+  });
+  // the checkerboard path snakes upward, one row per group of levels
+  const pts = [[L, H], [L, rows[0] ? rows[0].y : 40]];
+  rows.forEach((row, n) => { const end = row.dir > 0 ? R : L; pts.push([end, row.y]); pts.push([end, n + 1 < rows.length ? rows[n + 1].y : 24]); });
+  const tiles = []; for (let k = 0; k < pts.length - 1; k++) { const [a, b] = pts[k], [cc, d] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(cc - a, d - b) / 13)); for (let t = 0; t < n; t++) tiles.push([a + (cc - a) * t / n, b + (d - b) * t / n]); }
+  tiles.forEach(([a, b], n) => { x.fillStyle = T.edge; x.fillRect(a - 7, b - 7, 14, 14); x.fillStyle = n % 2 ? T.a : T.b; x.fillRect(a - 6, b - 6, 12, 12); });
+  hits = [];
+  const put = (kind, theme, cx, row, st, what, dim) => {
+    const cr = creature(kind, theme); if (dim) x.globalAlpha = .55; stand(x, kind, theme, cx, row + 6, 1); x.globalAlpha = 1;
+    if (st) badge(x, cx + cr.width / 2 - 1, row + 6 - cr.height + 4, st, 6);
+    hits.push({ x0: cx - cr.width / 2 - 4, x1: cx + cr.width / 2 + 4, y0: row + 6 - cr.height - 6, y1: row + 10, what });
+  };
+  let heroRow = null;
+  rows.forEach((row) => {
+    const theme = i.locked ? 'dicht' : r.theme, sx = (k) => row.dir > 0 ? 64 + k * 36 : 216 - k * 36;
+    row.items.forEach((it, k) => {
+      if (it.base) put('p', theme, sx(k), row.y, i.locked ? null : 'done', it);
+      else put('p', theme, sx(k), row.y, i.locked ? null : it.status, it, it.status === 'later');
+    });
+    if (row.last) put(row.si === i.subs.length - 1 && i.subs.length > 1 ? 'k' : BOSS[row.si % 3], theme, row.dir > 0 ? 238 : 42, row.y, i.locked ? null : row.x.done ? 'done' : row.x.sleeping ? 'later' : 'lock', { boss: row.x, region: r });
+    if (!heroRow && !i.locked && row.items.some((it) => !it.base && WAITS.includes(it.status))) heroRow = row;
+  });
+  if (i.locked) { x.fillStyle = 'rgba(40,40,60,.35)'; x.fillRect(0, 0, W, H); }
+  rows.forEach((row) => {
+    if (!row.first) return;
+    const t = row.x.s.name + (row.x.done ? '  ✓' : row.x.sleeping ? ' · slaapt' : '');
+    if (i.locked) label(x, 140, row.y - 58, t, '#3a4660', '#dfe6f0', 10);
+    else if (row.x.done) label(x, 140, row.y - 58, t, '#f2c94c', '#101b30', 10);
+    else if (row.x.sleeping) label(x, 140, row.y - 58, t, '#3a4660', '#dfe6f0', 10);
+    else label(x, 140, row.y - 58, t, '#fdf3e6', '#101b30', 10);
+  });
+  if (!heroRow) heroRow = rows.find((row) => !row.x.done) || rows[rows.length - 1];
+  if (heroRow && !i.done && !i.locked) hero(x, heroRow.dir > 0 ? 20 : 260, heroRow.y + 8, 1);
+  const idx = MAIN.indexOf(r), next = r.side ? null : MAIN[idx + 1], prev = r.side ? null : MAIN[idx - 1];
+  const last = rows[rows.length - 1];
+  if (next) label(x, last && last.dir > 0 ? 210 : 70, 20, 'verder: ' + next.name, '#3a4660', '#dfe6f0', 9);
+  label(x, 96, H - 12, prev ? 'START: vanuit ' + prev.name : r.side ? 'Werkplaats' : 'START', '#3a4660', '#dfe6f0', 9);
+  if (scrollToHero) { const y = (heroRow ? heroRow.y : H) * c._k; sc.scrollTop = Math.max(0, y - sc.clientHeight * 0.6); }
+  // keyboard and screen readers
+  const sr = $('srregion'); sr.replaceChildren();
+  for (const l of i.levels) sr.appendChild(button('btn', l.title + ' (' + STATUS_TEXT[l.status] + ')', () => openLevel(l.id)));
+}
+$('cregion').addEventListener('click', (e) => {
+  const [lx, ly] = logical($('cregion'), e);
+  const h = hits.find((t) => lx >= t.x0 && lx <= t.x1 && ly >= t.y0 && ly <= t.y1); if (!h) return;
+  if (h.what.boss) openBoss(h.what); else if (h.what.base) openBase(h.what); else openLevel(h.what.id);
+});
+function openRegion(id) {
+  curRegion = id; $('vworld').hidden = true; $('vregion').hidden = false;
+  requestAnimationFrame(() => drawRegion(true)); setTimeout(() => $('rback').focus(), 50);
+}
+function closeRegion() { curRegion = null; $('vregion').hidden = true; $('vworld').hidden = false; drawWorld(); }
+$('rback').onclick = closeRegion;
+
+// ================= view 3: a level =================
+const STATUS_TEXT = { idea: 'idee: kies Ja, Later of Nee', later: 'slaapt: later bekijken', claude: 'Claude is bezig', voorbeeld: 'voorbeeld: keur het goed', test: 'klaar om te testen', done: 'werkt' };
+const LB = { vuur: ['#5a1a0c', '#1a0806', '#2a0d08', '#ff6a1a'], ijs: ['#5d8fc0', '#122a47', '#2a5a85', '#d9f0ff'], woud: ['#3f7a3a', '#0f230d', '#1f4a1c', '#9be564'], steen: ['#5a606c', '#16191f', '#30353e', '#5bd0ff'], wolk: ['#a9c1e3', '#4b6390', '#e2e8f2', '#f2c94c'], smid: ['#5a3a22', '#1a120c', '#30220f', '#ffb347'] };
+let lv = null, tab = 'voorstel', lsig = '';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
 const button = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
 const say = (text) => el('div', 'say', text);
-let current = null;
-const sheetOpen = () => $('sheet').classList.contains('open');
-function close() { $('sheet').classList.remove('open'); current = null; $('tip').hidden = false; cv.focus?.(); }
-$('sclose').onclick = close;
-function open(id) {
-  current = id; $('tip').hidden = true;
-  const v = VILLAGERS.find((x) => x.id === id);
-  $('sname').textContent = v ? v.name : 'De erezuil'; $('srole').textContent = v ? v.role : 'Je punten en wat klaar is';
-  const f = $('face').getContext('2d'); f.clearRect(0, 0, 16, 16);
-  if (v) drawPerson(f, v.id, 3, 1, 1, 0, false); else { f.fillStyle = '#f2c94c'; f.fillRect(5, 3, 6, 5); f.fillRect(7, 8, 2, 3); f.fillStyle = '#8a94a8'; f.fillRect(4, 11, 8, 3); }
-  render(); $('sheet').classList.add('open'); setTimeout(() => $('sclose').focus(), 230);
+function drawBanner(theme, kind, st) {
+  const cw = $('lscroll').clientWidth || 360, H = Math.round(Math.min(190, 300 / (cw / 280)));
+  const c = $('lbanner'), x = sizeCanvas(c, cw, H), [t, b, m, glow] = LB[theme] || LB.vuur, W = 280;
+  x.save(); x.scale(1, H / 190);
+  const g = x.createLinearGradient(0, 0, 0, 190); g.addColorStop(0, t); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, W, 190);
+  x.fillStyle = m; x.beginPath(); x.moveTo(0, 150); x.lineTo(50, 100); x.lineTo(100, 135); x.lineTo(165, 80); x.lineTo(225, 128); x.lineTo(280, 96); x.lineTo(280, 190); x.lineTo(0, 190); x.fill();
+  for (let i = 0; i < 30; i++) { x.fillStyle = glow; x.globalAlpha = .45; x.fillRect(rnd(i + 9) * W, 20 + rnd(i + 30) * 140, 2, 2); } x.globalAlpha = 1;
+  x.restore();
+  const B = BG[theme] || BG.vuur, gy = H - 20; for (let i = 0; i < 9; i++) { x.fillStyle = B.edge; x.fillRect(79 + i * 13, gy - 1, 15, 15); } for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? B.a : B.b; x.fillRect(80 + i * 13, gy, 13, 13); }
+  const cr = creature(kind, theme), s = Math.min(3.2, (H - 34) / cr.height);
+  stand(x, kind, theme, 140, gy + 6, s); if (st) badge(x, 140 + cr.width * s / 2, gy + 6 - cr.height * s + 8, st, 10);
 }
-function render() {
-  if (!current) return;
-  const body = $('sbody'); body.replaceChildren();
-  ({ idee: renderIdee, bouw: renderBouw, test: renderTest, post: renderPost, zuil: renderZuil })[current](body);
-}
-function refresh() { renderHud(); if (sheetOpen()) render(); if (labOpen()) renderLab(); }
-
-let showLater = false;
-function renderIdee(body) {
-  const fresh = openIdeas(), later = laterIdeas(), list = showLater ? later : fresh, c = list[0];
-  if (!c) {
-    body.appendChild(say(showLater ? 'Geen kaarten meer op de later-stapel.' : 'Je hebt alles bekeken! Claude bedenkt nieuwe ideeën in de volgende chat.'));
-    if (!showLater && later.length) body.appendChild(button('btn', `Bekijk je later-stapel (${later.length})`, () => { showLater = true; render(); }));
-    if (showLater) body.appendChild(button('btn', 'Terug naar nieuwe ideeën', () => { showLater = false; render(); }));
+function openLevel(id) { lv = { id }; tab = 'voorstel'; lsig = ''; $('level').hidden = false; renderLevel(); $('lscroll').scrollTop = 0; setTimeout(() => $('lback').focus(), 50); }
+function openBase(it) { lv = { base: it }; tab = 'voorstel'; lsig = ''; $('level').hidden = false; renderLevel(); setTimeout(() => $('lback').focus(), 50); }
+function openBoss(it) { lv = { boss: it }; tab = 'voorstel'; lsig = ''; $('level').hidden = false; renderLevel(); setTimeout(() => $('lback').focus(), 50); }
+function closeLevel() { lv = null; $('level').hidden = true; if (curRegion) drawRegion(false); }
+$('lback').onclick = closeLevel;
+const levelById = (id) => levels().find((l) => l.id === id);
+function renderLevel() {
+  if (!lv) return;
+  const body = $('lbody'), tabs = $('ltabs'), steps = $('lsteps');
+  if (lv.base || lv.boss) {
+    const it = lv.base || lv.boss, r = it.region, sub = lv.base ? it.sub : it.boss.s;
+    if (lsig === 'b:' + sub.id && body.childElementCount) return; lsig = 'b:' + sub.id;
+    $('lback').textContent = '←'; $('lback').setAttribute('aria-label', 'Terug naar ' + r.name); $('lhead').textContent = sub.name; $('lsub').textContent = r.place;
+    drawBanner(r.theme, lv.boss ? (it.boss.s === r.subs[r.subs.length - 1] ? 'k' : 'r') : 'p', lv.boss ? (it.boss.done ? 'done' : 'lock') : 'done');
+    $('lwhere').textContent = r.name + ' › ' + sub.name; $('ltitle').textContent = lv.boss ? 'Eindbaas van ' + sub.name : sub.name;
+    tabs.replaceChildren(); steps.replaceChildren(); body.replaceChildren();
+    if (sub.base) body.appendChild(say('Al gebouwd vóór de game: ' + sub.base));
+    const own = levels().filter((l) => l.sub === sub && l.region === r);
+    if (lv.boss) body.appendChild(say(it.boss.done ? 'Verslagen! Alles in deze subregio is klaar.' : 'De eindbaas valt zodra elk level hieronder werkt of slaapt.'));
+    if (own.length) { const list = el('div', 'list'); for (const l of own) list.appendChild(button('item', '', () => openLevel(l.id))).append(el('b', null, l.title), el('span', 'small', STATUS_TEXT[l.status])); body.appendChild(list); }
     return;
   }
-  body.appendChild(say(list.length > 1 ? `Ik heb ${list.length} ideeën${showLater ? ' op de later-stapel' : ''}. Wat vind je van dit?` : 'Mijn laatste idee voor nu:'));
-  const card = el('div', 'card');
-  const tags = el('div', 'tags'); if (c.area) tags.appendChild(el('span', 'tag', c.area)); if (['klein', 'middel', 'groot'].includes(c.size)) tags.appendChild(el('span', 'tag ' + c.size, c.size + ' werk'));
-  card.appendChild(tags); card.appendChild(el('h3', null, c.title)); if (c.why) card.appendChild(el('p', 'why', c.why));
-  if (Array.isArray(c.mock) && c.mock.length) card.appendChild(mock(c.mock));
-  body.appendChild(card);
-  const ta = el('textarea'); ta.id = 'note-' + c.id; ta.placeholder = 'Opmerking voor Claude (mag leeg; +5 XP)'; ta.setAttribute('aria-label', 'Opmerking voor Claude'); body.appendChild(ta);
-  const row = el('div', 'row');
-  const go = (choice) => async () => { row.querySelectorAll('button').forEach((b) => b.disabled = true); if (!(await choose(c, choice, ta.value.trim().slice(0, 2000)))) row.querySelectorAll('button').forEach((b) => b.disabled = false); };
-  row.append(button('no', '✕ Nee', go('nee')), button('later', '◷ Later', go('later')), button('yes', '✓ Ja', go('ja')));
-  body.appendChild(row);
-  if (!showLater && later.length) body.appendChild(button('btn', `Later-stapel (${later.length})`, () => { showLater = true; render(); }));
-  if (showLater) body.appendChild(button('btn', 'Terug naar nieuwe ideeën', () => { showLater = false; render(); }));
+  const l = levelById(lv.id);
+  if (!l) { body.replaceChildren(say('Dit level bestaat niet meer.')); return; }
+  const qs = [...state.questions.entries()].filter(([, q]) => q.level === l.id);
+  const sig = [l.id, l.status, l.quest?.stage, l.quest?.reply, l.quest?.link, tab, qs.length, qs.filter(([, q]) => q.answer).length].join('|');
+  if (sig === lsig) return; lsig = sig;
+  const r = l.region;
+  $('lback').textContent = '←'; $('lback').setAttribute('aria-label', 'Terug naar ' + r.name); $('lhead').textContent = l.sub.name; $('lsub').textContent = r.place;
+  drawBanner(r.theme, 'p', l.status);
+  $('lwhere').textContent = r.name + ' › ' + l.sub.name + ' · ' + STATUS_TEXT[l.status];
+  $('ltitle').textContent = l.title;
+  tabs.replaceChildren();
+  for (const [id, name, n] of [['voorstel', 'Voorstel', ['idea', 'voorbeeld'].includes(l.status) ? 1 : 0], ['testen', 'Testen', l.status === 'test' ? 1 : 0], ['vragen', 'Vragen', qs.length]]) {
+    const b = button('', name, () => { tab = id; renderLevel(); }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(tab === id));
+    if (n) b.appendChild(el('b', null, n)); tabs.appendChild(b);
+  }
+  // the five steps: voorstel, voorbeeld, bouwen, testen, werkt
+  const st = l.quest?.stage, at = { gekozen: 1, voorbeeld: 1, afgekeurd: 1, akkoord: 2, gebouwd: 3, probleem: 3, bevestigd: 5 }[st] ?? (l.status === 'claude' ? 1 : 0);
+  steps.replaceChildren(); const bar = el('div', 'steps');
+  for (let k = 0; k < 5; k++) bar.appendChild(el('div', k < at ? 'ok' : k === at ? ((st === 'afgekeurd' && k === 1) || (st === 'probleem' && k === 3) ? 'bad' : 'now') : ''));
+  if (st === 'voorbeeld') bar.children[1].className = 'now';
+  const lab = el('div', 'stepl'); ['voorstel', 'voorbeeld', 'bouwen', 'testen', 'werkt'].forEach((t) => lab.appendChild(el('span', null, t)));
+  steps.append(bar, lab);
+  body.replaceChildren();
+  if (tab === 'voorstel') renderVoorstel(body, l);
+  else if (tab === 'testen') renderTesten(body, l);
+  else renderVragen(body, l, qs);
 }
-function questCard(q) {
-  const d = el('div', 'card'); d.appendChild(el('h3', null, q.title || q.id));
-  const steps = el('div', 'steps'); const idx = q.stage === 'probleem' ? 3 : q.stage === 'afgekeurd' ? 1 : STAGES.indexOf(q.stage);
-  STAGES.forEach((_, i) => steps.appendChild(el('div', i <= idx ? ((q.stage === 'probleem' && i === 3) || (q.stage === 'afgekeurd' && i === 1) ? 'prob' : 'done') : '')));
-  d.appendChild(steps); return d;
-}
-function renderBouw(body) {
-  const wait = toApprove(), busy = atClaude();
-  if (wait.length) {
-    body.appendChild(say(`Claude heeft ${wait.length === 1 ? 'een voorbeeld' : wait.length + ' voorbeelden'} klaar. Bekijk het (link in de chat) en zeg of ik mag bouwen.`));
-    for (const q of wait) {
-      const d = questCard(q);
-      if (q.reply) d.appendChild(el('p', 'why', 'Claude: ' + q.reply));
-      if (q.link && /^https:\/\/claude\.ai\//.test(q.link)) { const a = el('a', 'btn link', 'Open het voorbeeld'); a.href = q.link; a.target = '_blank'; a.rel = 'noopener'; d.appendChild(a); }
-      const ta = el('textarea'); ta.placeholder = 'Wat moet anders? (bij afkeuren)'; ta.setAttribute('aria-label', 'Wat moet anders'); d.appendChild(ta);
-      const row = el('div', 'row');
-      row.append(button('no', '✕ Afkeuren', () => setStage(q, 'afgekeurd', ta.value.trim().slice(0, 2000))), button('yes', '✓ Bouw het', () => setStage(q, 'akkoord', ta.value.trim().slice(0, 2000) || undefined)));
-      d.appendChild(row); body.appendChild(d);
+function renderVoorstel(body, l) {
+  const c = l.card, q = l.quest;
+  if (q?.reply) body.appendChild(say('Claude: ' + q.reply));
+  if (l.status === 'idea' || l.status === 'later') {
+    const card = el('div', 'card'), tags = el('div', 'tags');
+    if (c.area) tags.appendChild(el('span', 'tag', c.area)); if (['klein', 'middel', 'groot'].includes(c.size)) tags.appendChild(el('span', 'tag ' + c.size, c.size + ' werk'));
+    if (tags.childElementCount) card.appendChild(tags);
+    card.appendChild(el('p', 'why', c.why || 'Een idee van Claude.'));
+    if (Array.isArray(c.mock) && c.mock.length) card.appendChild(mock(c.mock));
+    body.appendChild(card);
+    if (l.status === 'later') body.appendChild(el('p', 'small', 'Je zette dit op later. Kies opnieuw als je wilt.'));
+    const ta = el('textarea'); ta.placeholder = 'Opmerking voor Claude (mag leeg; +5 XP)'; ta.setAttribute('aria-label', 'Opmerking voor Claude'); body.appendChild(ta);
+    const row = el('div', 'row');
+    const go = (choice) => async () => { row.querySelectorAll('button').forEach((b) => b.disabled = true); if (!(await choose(l, choice, ta.value.trim().slice(0, 2000)))) row.querySelectorAll('button').forEach((b) => b.disabled = false); };
+    row.append(button('no', '✕ Nee', go('nee')), button('later', '◷ Later', go('later')), button('yes', '✓ Ja', go('ja')));
+    body.appendChild(row);
+    return;
+  }
+  if (l.status === 'voorbeeld') {
+    body.appendChild(say('Claude heeft een voorbeeld klaar. Bekijk het hieronder en zeg of hij het mag bouwen.'));
+    if (q.link && /^https:\/\/claude\.ai\//.test(q.link)) {
+      const box = el('section', 'embed'), a = el('a', null, 'Het voorbeeld opent hier niet: tik om het apart te openen'); a.href = q.link; a.target = '_blank'; a.rel = 'noopener'; box.appendChild(a); body.appendChild(box);
+      embedInto(box, q.link);
     }
-  } else body.appendChild(say('Er wacht geen voorbeeld op jou. Ik roep je zodra Claude er een klaar heeft.'));
-  if (busy.length) {
-    body.appendChild(el('div', 'small', 'Claude is bezig met:'));
-    const list = el('div', 'list');
-    for (const q of busy) { const it = el('div', 'item'); it.appendChild(el('b', null, q.title || q.id)); it.appendChild(el('span', 'small', { gekozen: 'Je koos het: Claude maakt een voorbeeld', akkoord: 'Je keurde het goed: Claude bouwt het', probleem: 'Werkte niet: Claude kijkt ernaar' }[q.stage])); list.appendChild(it); }
-    body.appendChild(list);
+    const ta = el('textarea'); ta.placeholder = 'Wat moet anders? (nodig bij afkeuren)'; ta.setAttribute('aria-label', 'Wat moet anders'); body.appendChild(ta);
+    const row = el('div', 'row');
+    row.append(
+      button('no', '✕ Afkeuren', async () => { const why = ta.value.trim(); if (!why) { ta.focus(); toast('Schrijf kort wat anders moet'); return; } await setStage(l, 'afgekeurd', why.slice(0, 2000)); }),
+      button('yes', '✓ Bouw het', () => setStage(l, 'akkoord', ta.value.trim().slice(0, 2000) || undefined)));
+    body.appendChild(row);
+    return;
+  }
+  const txt = { gekozen: 'Je koos dit idee. Claude maakt er een voorbeeld van.', akkoord: 'Je keurde het voorbeeld goed. Claude bouwt het.', afgekeurd: 'Je keurde het voorbeeld af. Claude maakt een nieuw voorbeeld.', probleem: 'Het werkte niet. Claude zoekt de oorzaak.', gebouwd: 'Gebouwd! Test het in het tabblad Testen.', bevestigd: '✓ Werkt op je telefoon.' }[q?.stage] || 'Je koos dit idee. Claude gaat ermee aan de slag.';
+  body.appendChild(say(txt));
+  if (q?.note) body.appendChild(el('p', 'small', 'Jouw opmerking: ' + q.note));
+  if (q?.problem) body.appendChild(el('p', 'small', 'Wat niet werkte: ' + q.problem));
+  if (c.why) body.appendChild(el('p', 'why', c.why));
+  if (l.status === 'test') body.appendChild(button('btn blue', '▶ Test het nu', () => { tab = 'testen'; renderLevel(); }));
+}
+function renderTesten(body, l) {
+  const q = l.quest;
+  if (l.status === 'test') {
+    body.appendChild(say(q.check || 'Kijk of het werkt zoals beloofd.'));
+    body.appendChild(button('btn blue', '▶ Open de app met de testlijst ernaast', () => openLab(l.id)));
+    body.appendChild(el('p', 'small', 'In de testhal staat de app links en je testlijst rechts; na elk antwoord komt vanzelf de volgende test.'));
+  } else {
+    body.appendChild(say(l.status === 'done' ? '✓ Je testte dit al: het werkt.' + (q?.check ? ' (' + q.check + ')' : '') : 'Nog niets te testen in dit level. Claude zet hier een test zodra het gebouwd is.'));
+    body.appendChild(button('btn', 'Bekijk de app toch', () => openLab(null)));
   }
 }
-function renderTest(body) {
-  const qs = toTest();
-  body.appendChild(say(qs.length ? `${qs.length} ${qs.length === 1 ? 'ding staat' : 'dingen staan'} klaar om te testen. Ik zet de app voor je open, met de testlijst ernaast.` : 'Niets te testen op dit moment. Je kunt wel in de app rondkijken.'));
-  body.appendChild(button('btn yes', qs.length ? '▶ Start met testen' : '▶ Open de app', () => openLab()));
-  if (qs.length) { const list = el('div', 'list'); for (const q of qs) list.appendChild(el('div', 'item', q.title || q.id)); body.appendChild(list); }
+function renderVragen(body, l, qs) {
+  body.appendChild(askForm(l, true));
+  if (!qs.length) { body.appendChild(el('p', 'small', 'Nog geen vragen over dit level.')); return; }
+  const list = el('div', 'list');
+  for (const [, q] of qs.sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)))) list.appendChild(qItem(q));
+  body.appendChild(list);
+}
+function qItem(q) {
+  const it = el('div', 'item'); it.appendChild(el('b', null, q.text));
+  it.appendChild(q.answer ? el('span', 'ans', 'Claude: ' + q.answer) : el('span', 'wait', 'Claude antwoordt in de volgende chat.'));
+  if (q.levelTitle) it.appendChild(el('span', 'small', 'Over: ' + q.levelTitle));
+  return it;
+}
+function askForm(l, fixed) {
+  const w = el('div', 'list'), ta = el('textarea'); ta.placeholder = 'Je vraag aan Claude, bv. over de app, een opening of je instellingen'; ta.setAttribute('aria-label', 'Je vraag aan Claude');
+  let about = !!l;
+  if (l && !fixed) { const chip = button('chip', 'Over: ' + l.title, () => { about = !about; chip.setAttribute('aria-pressed', String(about)); }); chip.setAttribute('aria-pressed', 'true'); w.appendChild(chip); }
+  const send = button('btn yes', 'Verstuur je vraag', async () => {
+    const t = ta.value.trim(); if (!t) { ta.focus(); toast('Typ eerst je vraag'); return; }
+    send.disabled = true; if (await ask(t.slice(0, 2000), about ? l : null)) ta.value = ''; send.disabled = false;
+  });
+  w.append(ta, send); return w;
 }
 
-// ---------- the test bench: the app with the test list beside it ----------
-const lab = { ids: [], idx: 0, skipped: new Set(), mounted: false };
-const labOpen = () => !$('lab').hidden;
-async function mountApp() {
-  if (lab.mounted) return; lab.mounted = true;
-  try {
-    const embed = await window.claude?.use?.('embed');
-    await embed?.render?.($('labapp'), { server: 'Artifacts', tool: 'render_artifact', input: { slug: PREVIEW_URL }, theme: 'dark' });
-  } catch (e) { /* the link inside #labapp stays */ }
+// ================= the ask sheet (on every screen) =================
+const sheetOpen = () => $('sheet').classList.contains('open');
+function openSheet() {
+  const body = $('sbody'); body.replaceChildren();
+  const l = lv && lv.id ? levelById(lv.id) : null;
+  body.appendChild(askForm(l, false));
+  const ns = news(), r = readSet();
+  if (ns.length) {
+    body.appendChild(el('div', 'small', 'Antwoorden en nieuws van Claude'));
+    const list = el('div', 'list');
+    for (const n of ns) {
+      if (n.kind === 'q') { const it = qItem(n.q); if (n.has && !r.has(n.key)) it.firstChild.textContent = '● ' + n.q.text; list.appendChild(it); }
+      else { const it = button('item', '', () => { closeSheet(); openLevel(n.id); }); it.append(el('b', null, (r.has(n.key) ? '' : '● ') + (n.q.title || n.id)), el('span', 'ans', n.q.reply)); list.appendChild(it); }
+    }
+    body.appendChild(list);
+  }
+  $('sheet').classList.add('open'); markRead(); renderHud(); setTimeout(() => body.querySelector('textarea')?.focus(), 230);
 }
-function openLab() {
-  close();
-  lab.ids = toTest().map((q) => q.id); lab.idx = 0; lab.skipped = new Set();
-  $('lab').hidden = false; mountApp(); renderLab(); $('labback').focus();
+function closeSheet() { $('sheet').classList.remove('open'); ($('level').hidden ? $('ask') : $('lask')).focus(); }
+$('ask').onclick = openSheet; $('lask').onclick = openSheet; $('sclose').onclick = closeSheet;
+
+// ================= the test bench: the app with the test list beside it =================
+const labst = { ids: [], idx: 0, skipped: new Set(), mounted: false };
+const labOpen = () => !$('lab').hidden;
+async function embedInto(box, url) {
+  try { const embed = await window.claude?.use?.('embed'); await embed?.render?.(box, { server: 'Artifacts', tool: 'render_artifact', input: { slug: url }, theme: 'dark' }); }
+  catch (e) { /* the link inside the box stays */ }
+}
+function openLab(startId) {
+  labst.ids = levels().filter((l) => l.status === 'test').map((l) => l.id); labst.idx = Math.max(0, labst.ids.indexOf(startId)); labst.skipped = new Set();
+  $('lab').hidden = false; if (!labst.mounted) { labst.mounted = true; embedInto($('labapp'), PREVIEW_URL); } renderLab(); $('labback').focus();
 }
 function closeLab() { $('lab').hidden = true; refresh(); }
-$('labback').onclick = closeLab;
-const labStatus = (id) => { const st = state.quests.get(id)?.stage; return st === 'bevestigd' ? 'ok' : st === 'probleem' ? 'bad' : lab.skipped.has(id) ? 'skip' : ''; };
-function nextOpen(from) {
-  const n = lab.ids.length;
-  for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!labStatus(lab.ids[i])) return i; }
-  return -1;
-}
+$('labback').onclick = closeLab; $('testall').onclick = () => openLab(null);
+const labStatus = (id) => { const st = state.quests.get(id)?.stage; return st === 'bevestigd' ? 'ok' : st === 'probleem' ? 'bad' : labst.skipped.has(id) ? 'skip' : ''; };
+function nextOpen(from) { const n = labst.ids.length; for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!labStatus(labst.ids[i])) return i; } return -1; }
 function renderLab() {
   const side = $('labside'); side.replaceChildren();
   const total = xp(); $('labxp').textContent = 'Level ' + (Math.floor(total / 100) + 1) + ' · ' + (total % 100) + '/100 XP';
-  if (!lab.ids.length) { side.appendChild(say('Niets te testen op dit moment. Kijk gerust rond in de app; Tess roept je als er iets klaarstaat.')); return; }
+  if (!labst.ids.length) { side.appendChild(say('Niets te testen op dit moment. Kijk gerust rond in de app.')); return; }
   const dots = el('div', 'dots');
-  lab.ids.forEach((id, i) => { const st = labStatus(id); const b = button((i === lab.idx ? 'cur ' : '') + st, st === 'ok' ? '✓' : st === 'bad' ? '✕' : String(i + 1), () => { lab.idx = i; renderLab(); }); b.setAttribute('aria-label', 'Test ' + (i + 1) + ': ' + (state.quests.get(id)?.title || id)); dots.appendChild(b); });
+  labst.ids.forEach((id, i) => { const st = labStatus(id); const b = button((i === labst.idx ? 'cur ' : '') + st, st === 'ok' ? '✓' : st === 'bad' ? '✕' : String(i + 1), () => { labst.idx = i; renderLab(); }); b.setAttribute('aria-label', 'Test ' + (i + 1) + ': ' + (state.quests.get(id)?.title || id)); dots.appendChild(b); });
   side.appendChild(dots);
-  const done = lab.ids.filter((id) => ['ok', 'bad'].includes(labStatus(id))).length;
-  const q = { id: lab.ids[lab.idx], ...state.quests.get(lab.ids[lab.idx]) }, st = labStatus(q.id);
-  if (lab.idx < 0 || !q.title && !q.check) { side.appendChild(say('Dit staat niet meer in de lijst.')); return; }
-  side.appendChild(el('div', 'small', `Test ${lab.idx + 1} van ${lab.ids.length} · ${done} gedaan`));
-  const d = el('div', 'card'); d.appendChild(el('h3', null, q.title || q.id));
+  const done = labst.ids.filter((id) => ['ok', 'bad'].includes(labStatus(id))).length;
+  const l = levelById(labst.ids[labst.idx]) || { id: labst.ids[labst.idx], quest: state.quests.get(labst.ids[labst.idx]) || {}, title: labst.ids[labst.idx], region: REGIONS[0], sub: REGIONS[0].subs[0] };
+  const q = l.quest || {}, st = labStatus(l.id);
+  side.appendChild(el('div', 'small', `Test ${labst.idx + 1} van ${labst.ids.length} · ${done} gedaan · ${l.region.name} › ${l.sub.name}`));
+  const d = el('div', 'card'); d.appendChild(el('h3', null, l.title));
   if (q.check) d.appendChild(el('p', 'why', q.check));
   if (st === 'ok') d.appendChild(el('p', 'small', '✓ Je zei: werkt.'));
   if (st === 'bad') d.appendChild(el('p', 'small', '✕ Je zei: werkt niet' + (q.problem ? ' (' + q.problem + ')' : '') + '. Claude kijkt ernaar.'));
   if (!st || st === 'skip') {
     const ta = el('textarea'); ta.placeholder = 'Wat werkt er niet? (bij Werkt niet)'; ta.setAttribute('aria-label', 'Wat werkt er niet'); d.appendChild(ta);
-    const row = el('div', 'row');
-    const after = (ok) => { if (!ok) return; const n = nextOpen(lab.idx); if (n >= 0) lab.idx = n; renderLab(); };
+    const row = el('div', 'row'), after = (ok) => { if (!ok) return; const n = nextOpen(labst.idx); if (n >= 0) labst.idx = n; renderLab(); };
     row.append(
-      button('no', '✕ Werkt niet', async () => { const why = ta.value.trim(); if (!why) { ta.focus(); toast('Schrijf kort wat er misgaat'); return; } after(await setStage(q, 'probleem', why.slice(0, 2000))); }),
-      button('yes', '✓ Werkt (+50)', async () => after(await setStage(q, 'bevestigd'))));
+      button('no', '✕ Werkt niet', async () => { const why = ta.value.trim(); if (!why) { ta.focus(); toast('Schrijf kort wat er misgaat'); return; } after(await setStage(l, 'probleem', why.slice(0, 2000))); }),
+      button('yes', '✓ Werkt (+50)', async () => after(await setStage(l, 'bevestigd'))));
     d.appendChild(row);
-    d.appendChild(button('btn ghost', 'Later testen →', () => { lab.skipped.add(q.id); const n = nextOpen(lab.idx); if (n >= 0) lab.idx = n; renderLab(); }));
+    d.appendChild(button('btn ghost', 'Later testen →', () => { labst.skipped.add(l.id); const n = nextOpen(labst.idx); if (n >= 0) labst.idx = n; renderLab(); }));
   }
   side.appendChild(d);
-  if (nextOpen(lab.idx) < 0 && (st === 'ok' || st === 'bad' || st === 'skip')) {
-    side.appendChild(say(done === lab.ids.length ? 'Alles getest, bedankt! Claude ziet je antwoorden in de volgende chat.' : 'Klaar voor nu. Wat je overslaat, blijft bij Tess staan.'));
-    side.appendChild(button('btn', '← Terug naar het dorp', closeLab));
+  if (nextOpen(labst.idx) < 0 && st) {
+    side.appendChild(say(done === labst.ids.length ? 'Alles getest, bedankt! Claude ziet je antwoorden in de volgende chat.' : 'Klaar voor nu. Wat je overslaat, blijft in het level staan.'));
+    side.appendChild(button('btn', '← Terug', closeLab));
   }
 }
-function renderPost(body) {
-  const msgs = messages(), r = readSet();
-  if (!msgs.length) { body.appendChild(say('Geen post vandaag.')); return; }
-  body.appendChild(say(unread() ? 'Brieven van Claude voor jou!' : 'Alles gelezen. Hier zijn je brieven nog eens.'));
-  const list = el('div', 'list');
-  for (const q of msgs) { const it = el('div', 'item'); it.appendChild(el('b', null, (r.has(msgId(q)) ? '' : '● ') + (q.title || q.id))); it.appendChild(el('span', null, q.reply)); list.appendChild(it); }
-  body.appendChild(list);
-  try { localStorage.setItem(readKey, JSON.stringify([...new Set([...r, ...msgs.map(msgId)])])); } catch (e) {}
-}
-function renderZuil(body) {
-  const total = xp(), qs = questList(), n = (s) => qs.filter((q) => q.stage === s).length;
-  const st = el('div', 'stats');
-  for (const [v, l] of [[Math.floor(total / 100) + 1, 'level'], [total, 'XP'], [streak(), 'dagen op rij'], [state.choices.size, 'keuzes'], [n('bevestigd'), 'werkt'], [n('gebouwd') + n('akkoord') + n('gekozen') + n('voorbeeld'), 'onderweg']]) { const d = el('div'); d.appendChild(el('b', null, v)); d.appendChild(el('small', null, l)); st.appendChild(d); }
-  body.appendChild(st);
-  const done = qs.filter((q) => q.stage === 'bevestigd');
-  if (done.length) { body.appendChild(el('div', 'small', 'Werkt op je telefoon:')); const list = el('div', 'list'); for (const q of done) list.appendChild(el('div', 'item', '🏆 ' + (q.title || q.id))); body.appendChild(list); }
-  body.appendChild(el('p', 'small', 'Punten: een keuze 5, met opmerking 10. Claude toont een voorbeeld 10, jij keurt het goed 15, Claude bouwt het 30, het werkt op je telefoon 80. Elke 100 punten een level; de reeks telt de dagen waarop je iets deed.'));
-}
 
-// ---------- mockup renderer (as in the Ideeënstapel) ----------
+// ================= mock-up renderer (as in the Ideeënstapel) =================
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 const GLYPH = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
@@ -608,7 +945,14 @@ function mock(items) {
   return ph;
 }
 
-// ---------- data ----------
+// ================= data and start =================
+function refresh() {
+  renderHud();
+  if (!$('vworld').hidden) drawWorld();
+  if (curRegion && $('level').hidden) drawRegion(false);
+  if (lv) renderLevel();
+  if (labOpen()) renderLab();
+}
 function listen(coll) {
   db.collection(coll).onSnapshot((snap) => {
     const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (v) m.set(d.id, coll === 'cards' ? { id: d.id, ...v } : v); }
@@ -620,16 +964,21 @@ async function useSnapshot() {
   const b = $('banner'); b.hidden = false; b.textContent = 'Voorbeeld met een kopie van je kaarten: wat je hier kiest, wordt nog niet bewaard.';
   try {
     const s = await (await fetch('./snapshot.json')).json();
-    state.cards = new Map((s.cards || []).map((c) => [c.id, c])); state.choices = new Map(Object.entries(s.choices || {})); state.quests = new Map(Object.entries(s.quests || {}));
+    state.cards = new Map((s.cards || []).map((c) => [c.id, c])); state.choices = new Map(Object.entries(s.choices || {})); state.quests = new Map(Object.entries(s.quests || {})); state.questions = new Map(Object.entries(s.questions || {}));
   } catch (e) { b.textContent = 'Opslaan werkt hier niet. Open het Ontwikkeldorp in de Claude-app terwijl je aangemeld bent.'; }
-  state.loaded = { cards: true, choices: true, quests: true }; refresh();
+  state.loaded = { cards: true, choices: true, quests: true, questions: true }; refresh();
 }
-window.addEventListener('resize', resize);
-resize(); requestAnimationFrame(loop); renderHud();
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (sheetOpen()) closeSheet(); else if (labOpen()) closeLab(); else if (lv) closeLevel(); else if (curRegion) closeRegion();
+});
+let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { lsig = ''; refresh(); }); });
+refresh();
+document.fonts?.load?.("700 11px 'Pixelify Sans'").then(() => refresh(), () => {});
 (async () => {
   try { db = await window.claude?.use?.('db'); } catch (e) { db = null; }
   if (!db) return useSnapshot();
-  listen('cards'); listen('choices'); listen('quests');
+  COLLS.forEach(listen);
 })();
 }
 </script>
