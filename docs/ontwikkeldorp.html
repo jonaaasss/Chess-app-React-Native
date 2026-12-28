@@ -126,7 +126,11 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible
 .labbar b{font:700 18px 'Pixelify Sans',monospace}
 #labxp{margin-left:auto;font:700 15px 'Pixelify Sans',monospace;color:var(--soft)}
 .labgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,460px) minmax(300px,500px);grid-template-rows:minmax(0,1fr);justify-content:center;gap:16px;padding:12px}
-#labapp{height:100%;min-height:0}
+#labapp{height:100%;min-height:0;position:relative}
+.labgame{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;border-radius:14px;background:#1d1608;border:2px solid var(--gold);color:var(--ink)}
+.labgame b{display:block;font:700 20px 'Pixelify Sans',monospace;color:var(--gold);margin-bottom:8px}
+.kind{align-self:flex-start;font-size:12px;font-weight:800;letter-spacing:.04em;padding:3px 10px;border-radius:99px}
+.kind.app{background:#16304f;color:#8cc0ff}.kind.game{background:#3a2a08;color:var(--gold)}
 #labapp>a{display:grid;place-items:center;height:100%;border:1.5px dashed var(--line);border-radius:14px;color:var(--blue);font-weight:800;text-decoration:none;text-align:center;padding:20px}
 .labside{overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0;user-select:text}
 .dots{display:flex;flex-wrap:wrap;gap:6px}
@@ -963,9 +967,10 @@ function renderVoorstel(body, l) {
 function renderTesten(body, l) {
   const q = l.quest;
   if (l.status === 'test') {
+    body.appendChild(kindTag(l));
     body.appendChild(say(q.check || 'Kijk of het werkt zoals beloofd.'));
-    body.appendChild(button('btn blue', '▶ Open de app met de testlijst ernaast', () => openLab(l.id)));
-    body.appendChild(el('p', 'small', 'In de testhal staat de app links en je testlijst rechts; na elk antwoord komt vanzelf de volgende test.'));
+    body.appendChild(button('btn blue', isGame(l) ? '▶ Open de testhal' : '▶ Open de app met de testlijst ernaast', () => openLab(l.id)));
+    body.appendChild(el('p', 'small', isGame(l) ? 'Deze test gaat over de game zelf, niet over de Chess Playbook-app: je doet de stappen hier in het Ontwikkeldorp.' : 'In de testhal staat de app links en je testlijst rechts; na elk antwoord komt vanzelf de volgende test.'));
   } else {
     body.appendChild(say(l.status === 'done' ? '✓ Je testte dit al: het werkt.' + (q?.check ? ' (' + q.check + ')' : '') : 'Nog niets te testen in dit level. Claude zet hier een test zodra het gebouwd is.'));
     body.appendChild(button('btn', 'Bekijk de app toch', () => openLab(null)));
@@ -1043,13 +1048,24 @@ function openLab(startId) {
   $('lab').hidden = false; if (!labst.mounted) { labst.mounted = true; embedInto($('labapp'), PREVIEW_URL); } renderLab(); $('labback').focus();
 }
 function closeLab() { $('lab').hidden = true; refresh(); }
+// a test is about the game itself (Werkplaats) or about the Chess Playbook app
+const isGame = (l) => l?.region?.id === 'werkplaats';
+const kindTag = (l) => el('span', 'kind ' + (isGame(l) ? 'game' : 'app'), isGame(l) ? 'TEST IN DE GAME' : 'TEST IN DE APP');
+function showLabGame(on) {
+  let g = $('labgame');
+  if (!on) { if (g) g.remove(); return; }
+  if (g) return;
+  g = el('div', 'labgame'); g.id = 'labgame';
+  const t = el('div'); t.append(el('b', null, 'Test in de game'), el('span', null, 'Deze test gaat over het Ontwikkeldorp zelf, niet over de Chess Playbook-app. Volg de stappen rechts hier in de game.'));
+  g.appendChild(t); $('labapp').appendChild(g);
+}
 $('labback').onclick = closeLab; $('testall').onclick = () => openLab(null);
 const labStatus = (id) => { const st = state.quests.get(id)?.stage; return st === 'bevestigd' ? 'ok' : st === 'probleem' ? 'bad' : labst.skipped.has(id) ? 'skip' : ''; };
 function nextOpen(from) { const n = labst.ids.length; for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!labStatus(labst.ids[i])) return i; } return -1; }
 function renderLab() {
   const side = $('labside'); side.replaceChildren();
   const total = xp(); $('labxp').textContent = 'Level ' + (Math.floor(total / 100) + 1) + ' · ' + (total % 100) + '/100 XP';
-  if (!labst.ids.length) { side.appendChild(say('Niets te testen op dit moment. Kijk gerust rond in de app.')); return; }
+  if (!labst.ids.length) { showLabGame(false); side.appendChild(say('Niets te testen op dit moment. Kijk gerust rond in de app.')); return; }
   const dots = el('div', 'dots');
   labst.ids.forEach((id, i) => { const st = labStatus(id); const b = button((i === labst.idx ? 'cur ' : '') + st, st === 'ok' ? '✓' : st === 'bad' ? '✕' : String(i + 1), () => { labst.idx = i; renderLab(); }); b.setAttribute('aria-label', 'Test ' + (i + 1) + ': ' + (state.quests.get(id)?.title || id)); dots.appendChild(b); });
   side.appendChild(dots);
@@ -1057,7 +1073,8 @@ function renderLab() {
   const l = levelById(labst.ids[labst.idx]) || { id: labst.ids[labst.idx], quest: state.quests.get(labst.ids[labst.idx]) || {}, title: labst.ids[labst.idx], region: REGIONS[0], sub: REGIONS[0].subs[0] };
   const q = l.quest || {}, st = labStatus(l.id);
   side.appendChild(el('div', 'small', `Test ${labst.idx + 1} van ${labst.ids.length} · ${done} gedaan · ${l.region.name} › ${l.sub.name}`));
-  const d = el('div', 'card'); d.appendChild(el('h3', null, l.title));
+  const d = el('div', 'card'); d.appendChild(kindTag(l)); d.appendChild(el('h3', null, l.title));
+  showLabGame(isGame(l));
   if (q.check) d.appendChild(el('p', 'why', q.check));
   if (st === 'ok') d.appendChild(el('p', 'small', '✓ Je zei: werkt.'));
   if (st === 'bad') d.appendChild(el('p', 'small', '✕ Je zei: werkt niet' + (q.problem ? ' (' + q.problem + ')' : '') + '. Claude kijkt ernaar.'));
