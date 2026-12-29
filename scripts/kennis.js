@@ -23,7 +23,7 @@ const DOCS = [
   ['docs/LICHESS_BRONNEN.md', 'Lichess-bronnen', 'Studies, auteurs en de explorer als bron voor openingen.'],
 ];
 // source code: served as .txt (a .ts file would be served as video)
-const CODE = ['src', 'App.tsx', 'plugins', 'scripts', 'package.json', 'app.json', 'metro.config.js', '.github/workflows'];
+const CODE = ['src', 'App.tsx', 'plugins', 'scripts', 'package.json', 'app.json', 'metro.config.js', '.github/workflows', 'docs/ontwikkeldorp.html', 'docs/level2-regels.html'];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
