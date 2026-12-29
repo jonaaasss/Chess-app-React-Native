@@ -126,12 +126,16 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible
 .labbar b{font:700 18px 'Pixelify Sans',monospace}
 #labxp{margin-left:auto;font:700 15px 'Pixelify Sans',monospace;color:var(--soft)}
 .labgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,460px) minmax(300px,500px);grid-template-rows:minmax(0,1fr);justify-content:center;gap:16px;padding:12px}
-#labapp{height:100%;min-height:0;position:relative}
+#labapp{height:100%;min-height:0;position:relative;display:flex;flex-direction:column;gap:8px}
+#labhost{flex:1;min-height:0}
+.labtools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.labtools p{flex:1 1 100%;margin:0;font-size:14px;color:var(--soft)}
+.labtools button,.labtools a{flex:1;min-height:48px;display:grid;place-items:center;border-radius:12px;border:0;background:var(--ctl);color:var(--ink);font:inherit;font-weight:800;text-decoration:none;padding:0 10px}
 .labgame{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;border-radius:14px;background:#1d1608;border:2px solid var(--gold);color:var(--ink)}
 .labgame b{display:block;font:700 20px 'Pixelify Sans',monospace;color:var(--gold);margin-bottom:8px}
 .kind{align-self:flex-start;font-size:12px;font-weight:800;letter-spacing:.04em;padding:3px 10px;border-radius:99px}
 .kind.app{background:#16304f;color:#8cc0ff}.kind.game{background:#3a2a08;color:var(--gold)}
-#labapp>a{display:grid;place-items:center;height:100%;border:1.5px dashed var(--line);border-radius:14px;color:var(--blue);font-weight:800;text-decoration:none;text-align:center;padding:20px}
+#labhost>a{display:grid;place-items:center;height:100%;border:1.5px dashed var(--line);border-radius:14px;color:var(--blue);font-weight:800;text-decoration:none;text-align:center;padding:20px}
 .labside{overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0;user-select:text}
 .dots{display:flex;flex-wrap:wrap;gap:6px}
 .dots button{min-height:48px;min-width:48px;border-radius:10px;border:1.5px solid var(--line);background:var(--surf);font-weight:800;font-size:14px}
@@ -189,7 +193,10 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible
 <div class="lab" id="lab" hidden role="dialog" aria-modal="true" aria-label="Testhal: de app met de testlijst ernaast">
   <div class="labbar"><button type="button" id="labback">← Terug</button><b>Testhal</b><span id="labxp"></span></div>
   <div class="labgrid">
-    <section id="labapp" title="Chess Playbook preview"><a href="https://claude.ai/artifact/X8DxhLewrsaWu7KtXXJXJ5" target="_blank" rel="noopener">De app kan hier niet openen: tik om de app-preview apart te openen</a></section>
+    <section id="labapp">
+      <div id="labhost" title="Chess Playbook preview"><a href="https://claude.ai/artifact/X8DxhLewrsaWu7KtXXJXJ5" target="_blank" rel="noopener">De app kan hier niet openen: tik om de app-preview apart te openen</a></div>
+      <div class="labtools"><p id="labstate" role="status">Zie je een foutmelding in plaats van de app?</p><button type="button" id="labreload">↻ Opnieuw laden</button><a href="https://claude.ai/artifact/X8DxhLewrsaWu7KtXXJXJ5" target="_blank" rel="noopener">Apart openen ↗</a></div>
+    </section>
     <aside class="labside" id="labside" aria-live="polite"></aside>
   </div>
 </div>
@@ -1037,15 +1044,32 @@ function closeSheet() { $('sheet').classList.remove('open'); ($('level').hidden 
 $('ask').onclick = openSheet; $('lask').onclick = openSheet; $('sclose').onclick = closeSheet;
 
 // ================= the test bench: the app with the test list beside it =================
-const labst = { ids: [], idx: 0, skipped: new Set(), mounted: false };
+const labst = { ids: [], idx: 0, skipped: new Set(), mounted: false, busy: false, embed: null };
 const labOpen = () => !$('lab').hidden;
 async function embedInto(box, url) {
-  try { const embed = await window.claude?.use?.('embed'); await embed?.render?.(box, { server: 'Artifacts', tool: 'render_artifact', input: { slug: url }, theme: 'dark' }); }
+  try { const embed = await window.claude?.use?.('embed'); return await embed?.render?.(box, { server: 'Artifacts', tool: 'render_artifact', input: { slug: url }, theme: 'dark' }); }
   catch (e) { /* the link inside the box stays */ }
+  return null;
 }
+// The app pane. It loads only for a test about the app. The page cannot see an error inside the embed
+// (Android shows "Webpage not available" there), so ↻ and the separate link are always in sight.
+async function loadLabApp() {
+  if (labst.busy) return;
+  labst.busy = true; labst.mounted = true;
+  const say1 = (t) => { $('labstate').textContent = t; };
+  $('labreload').disabled = true; say1('De app wordt geladen…');
+  const old = $('labhost'), host = el('div'), a = el('a', null, 'De app kan hier niet openen: tik om de app-preview apart te openen');
+  try { await labst.embed?.remove?.(); } catch (e) { /* already gone */ }
+  host.id = 'labhost'; host.title = 'Chess Playbook preview'; a.href = PREVIEW_URL; a.target = '_blank'; a.rel = 'noopener'; host.appendChild(a); old.replaceWith(host);
+  const h = labst.embed = await embedInto(host, PREVIEW_URL);
+  const show = (st) => { if (labst.embed === h) say1(!h || st === 'blocked' || st === 'fallback' ? 'De app opent hier niet. Tik op Opnieuw laden of Apart openen.' : 'Zie je een foutmelding in plaats van de app? Tik op Opnieuw laden of Apart openen.'); };
+  show(h?.status); try { h?.onStatus?.((x) => show(x?.status)); } catch (e) { /* the text stays */ }
+  labst.busy = false; $('labreload').disabled = false;
+}
+$('labreload').onclick = loadLabApp;
 function openLab(startId) {
   labst.ids = levels().filter((l) => l.status === 'test').map((l) => l.id); labst.idx = Math.max(0, labst.ids.indexOf(startId)); labst.skipped = new Set();
-  $('lab').hidden = false; if (!labst.mounted) { labst.mounted = true; embedInto($('labapp'), PREVIEW_URL); } renderLab(); $('labback').focus();
+  $('lab').hidden = false; if (!labst.busy && !labst.embed) labst.mounted = false; /* it failed last time: try again */ renderLab(); $('labback').focus();
 }
 function closeLab() { $('lab').hidden = true; refresh(); }
 // a test is about the game itself (Werkplaats) or about the Chess Playbook app
@@ -1053,7 +1077,7 @@ const isGame = (l) => l?.region?.id === 'werkplaats';
 const kindTag = (l) => el('span', 'kind ' + (isGame(l) ? 'game' : 'app'), isGame(l) ? 'TEST IN DE GAME' : 'TEST IN DE APP');
 function showLabGame(on) {
   let g = $('labgame');
-  if (!on) { if (g) g.remove(); return; }
+  if (!on) { if (g) g.remove(); if (!labst.mounted) loadLabApp(); return; }
   if (g) return;
   g = el('div', 'labgame'); g.id = 'labgame';
   const t = el('div'); t.append(el('b', null, 'Test in de game'), el('span', null, 'Deze test gaat over het Ontwikkeldorp zelf, niet over de Chess Playbook-app. Volg de stappen rechts hier in de game.'));

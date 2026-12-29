@@ -1,6 +1,6 @@
 # Status (update at the end of every chat)
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-29 (Ontwikkeldorp only; the app sections below are from 2026-12-18).
 
 ## Code
 
@@ -12,7 +12,13 @@ Last updated: 2026-12-18.
   - Rule boards in Study: the development pies appear only after the answer and are worked out after the rule's moves ("After !e5 Qe7: Bg7 89%").
 - Apps on the OnePlus 6T: "Chess Playbook" (permanent, gets EAS Updates) and "Chess Playbook DEV" (Metro). From 2026-10-25, unknown whether still open: uncommitted local changes on Jonas's PC (`SummaryText.tsx`, `pieceArt.tsx`, `StudySessionOverlay.tsx`).
 
+## Ontwikkeldorp (2026-12-29)
+
+- Jonas saw "webpage not available" in the test hall. The app preview itself is fine (published files identical to a fresh build, starts without errors), so the error comes from showing it inside the game on his device; the cause there is not confirmed. The test hall now has "Opnieuw laden" and "Apart openen" under the app, tries again after a failed load, and loads the app only for app tests.
+
 ## Waiting for Jonas
+
+- Ontwikkeldorp: open the test hall again and say whether the app shows, and if not, on which device and in which app or browser he opens the game.
 
 - **Load Claude's changes** (Settings → Developer → Share my data with Claude): a version with the new opening "Scotch 4...Nf6" (version 5, 6 cards, 14 boards) in Black → Main Repertoire, nothing else changed. Based on his shared copy of 2026-12-14; if the app warns that the phone's data changed since, cancel, tap "Share now" and ask Claude to redo it. His older Scotch openings ("Scotch", "Scotch mapping", "Scotch mapping 2", "Scotch self") are untouched; deleting them is his choice.
 - Check on the phone: the card "Rules of thumb: step by step" (steps 1–3 !e5 => Qe7, !Qe2 => Nd5, !c4 => Ba6), the pies on rule boards only after the answer, the "Taking back" note on the Summary's bxc6 arrow.
