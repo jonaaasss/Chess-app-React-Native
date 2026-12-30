@@ -20,7 +20,7 @@ Ontwikkeldorp-artefact: slug `38ce2187-b285-481f-a77d-d3dcd51f7759`. De gegevens
 6. **Documenten en kennis bijwerken.**
    - Werk `STATUS.md` bij (datum van vandaag, wat er veranderde, wat op Jonas wacht).
    - Commit en push naar `opening-goal`. Wordt de push geweigerd omdat de remote nieuwer is: `git fetch origin opening-goal && git merge --no-edit FETCH_HEAD`, dan opnieuw pushen.
-   - Kennispakket voor de Claude in de game: `node scripts/kennis.js`, dan `list_files` van het artefact en `publish_files` van elk bestand in `web-build/kennis` met `as` = `kennis/<pad binnen die map>` (republish met `slug` en `base_version`). Verander niets anders aan het artefact.
+   - Kennispakket voor de Claude in de game: `node scripts/kennis.js`, dan `list_files` van het artefact en `publish_files` van elk bestand in `web-build/kennis` met `as` = `kennis/<pad binnen die map>` (republish met `slug` en `base_version`). Veranderde de app-preview, zet dan ook elk bestand van `web-build/preview` op het artefact als `app/<pad binnen die map>` (de testhal toont die kopie). Verander niets anders aan het artefact.
 7. **Einde melden.** `db_write` naar `status/claudecode` (merge): `finishedAt` = nu, `summary` = hoogstens 2 korte zinnen in het Nederlands over wat je deed of wat op Jonas wacht, `commit` = de korte hash van de laatste push (als er een was).
 
 ## Grenzen

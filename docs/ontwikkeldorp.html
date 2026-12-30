@@ -128,6 +128,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible
 .labgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,460px) minmax(300px,500px);grid-template-rows:minmax(0,1fr);justify-content:center;gap:16px;padding:12px}
 #labapp{height:100%;min-height:0;position:relative;display:flex;flex-direction:column;gap:8px}
 #labhost{flex:1;min-height:0}
+.labframe{display:block;width:100%;height:100%;border:0;border-radius:14px;background:#0b1220}
 .labtools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .labtools p{flex:1 1 100%;margin:0;font-size:14px;color:var(--soft)}
 .labtools button,.labtools a{flex:1;min-height:48px;display:grid;place-items:center;border-radius:12px;border:0;background:var(--ctl);color:var(--ink);font:inherit;font-weight:800;text-decoration:none;padding:0 10px}
@@ -1051,20 +1052,31 @@ async function embedInto(box, url) {
   catch (e) { /* the link inside the box stays */ }
   return null;
 }
-// The app pane. It loads only for a test about the app. The page cannot see an error inside the embed
-// (Android shows "Webpage not available" there), so ↻ and the separate link are always in sight.
+// The app pane. It loads only for a test about the app. The app itself (the web build of
+// scripts/webtest/preview.sh) is a copy among this game's own files, under app/, shown in a
+// plain frame: the Claude app on Android cannot show one artifact inside another
+// ("Webpage not available"), but it can show the game's own files.
+const LAB_APP = './app/index.html';
 async function loadLabApp() {
   if (labst.busy) return;
   labst.busy = true; labst.mounted = true;
   const say1 = (t) => { $('labstate').textContent = t; };
   $('labreload').disabled = true; say1('De app wordt geladen…');
-  const old = $('labhost'), host = el('div'), a = el('a', null, 'De app kan hier niet openen: tik om de app-preview apart te openen');
-  try { await labst.embed?.remove?.(); } catch (e) { /* already gone */ }
-  host.id = 'labhost'; host.title = 'Chess Playbook preview'; a.href = PREVIEW_URL; a.target = '_blank'; a.rel = 'noopener'; host.appendChild(a); old.replaceWith(host);
-  const h = labst.embed = await embedInto(host, PREVIEW_URL);
-  const show = (st) => { if (labst.embed === h) say1(!h || st === 'blocked' || st === 'fallback' ? 'De app opent hier niet. Tik op Opnieuw laden of Apart openen.' : 'Zie je een foutmelding in plaats van de app? Tik op Opnieuw laden of Apart openen.'); };
-  show(h?.status); try { h?.onStatus?.((x) => show(x?.status)); } catch (e) { /* the text stays */ }
-  labst.busy = false; $('labreload').disabled = false;
+  const old = $('labhost'), host = el('div'); host.id = 'labhost';
+  let ok = false;
+  try { const r = await fetch(LAB_APP, { method: 'HEAD', cache: 'no-store' }); ok = r.ok; } catch (e) { ok = false; }
+  if (ok) {
+    const f = document.createElement('iframe');
+    f.title = 'Chess Playbook preview'; f.src = LAB_APP + '?t=' + Date.now(); f.className = 'labframe';
+    f.onload = () => { if (labst.frame === f) say1('De app laadt hier in de game. Loopt hij vast, tik dan op Opnieuw laden.'); };
+    host.appendChild(f); labst.frame = f;
+  } else {
+    const a = el('a', null, 'De app staat nog niet in de game: tik om de app-preview apart te openen');
+    a.href = PREVIEW_URL; a.target = '_blank'; a.rel = 'noopener'; host.appendChild(a); labst.frame = null;
+    say1('De app kon niet laden. Tik op Opnieuw laden of Apart openen.');
+  }
+  old.replaceWith(host);
+  labst.embed = ok || null; labst.busy = false; $('labreload').disabled = false;
 }
 $('labreload').onclick = loadLabApp;
 function openLab(startId) {
