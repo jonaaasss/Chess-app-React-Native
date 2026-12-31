@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nieuwe indeling van de levels</title>
+<style>
+:root{--bg:#071126;--surf:#101B30;--high:#17243B;--ctl:#1E2C46;--line:#2A3A57;--ink:#EEF2F8;--soft:#A9B4C7;--faint:#6F7A90;--prim:#138349;--primT:#2FB86A;--gold:#F09A26;--cream:#FDF3E6;--purple:#A26BF0;--blue:#5B9CF0;--red:#F47C7C}
+*{box-sizing:border-box}
+body{margin:0;background:#030814;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1500px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:20px;margin:36px 0 10px}
+.sub{color:var(--soft);margin:0 0 18px}
+table{border-collapse:collapse;width:100%;background:var(--surf);border-radius:12px;overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{background:var(--high);font-size:13px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+td b{color:var(--cream)}
+.row{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.phone{width:340px;flex:0 0 340px;background:var(--bg);border-radius:30px;padding:14px 12px 18px;box-shadow:0 0 0 2px #22304a,0 10px 30px rgba(0,0,0,.5)}
+.cap{width:340px;margin-top:8px;color:var(--soft);font-size:14px}
+.cap b{color:var(--ink)}
+.tb{display:flex;align-items:center;gap:10px;margin:2px 4px 10px}
+.tb .x{width:36px;height:36px;border-radius:50%;background:var(--ctl);display:grid;place-items:center;color:var(--soft)}
+.tb .t{font-weight:700;font-size:15px;line-height:1.2}
+.tb .s{color:var(--soft);font-size:12px}
+.lv{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;padding:3px 9px;border-radius:99px;background:var(--cream);color:#071126;margin-bottom:6px}
+.lv.p{background:#2a1f45;color:#cdb2ff}
+.board{display:block;margin:0 auto;border-radius:6px}
+.txt{background:var(--surf);border-radius:14px;padding:11px 13px;margin-top:10px;font-size:14px}
+.txt p{margin:0 0 6px}.txt p:last-child{margin:0}
+.mv{color:var(--gold);font-weight:700}
+.you{color:var(--primT);font-weight:700}
+.steps{list-style:none;margin:8px 0 0;padding:0}
+.steps li{display:flex;gap:9px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line)}
+.steps li:first-child{border-top:0}
+.n{flex:0 0 30px;height:24px;border-radius:7px;background:var(--prim);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center}
+.n.b{background:#0b4a2a;border:1.5px dashed var(--primT)}
+.why{color:var(--soft);font-size:13px}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btn{flex:1;min-height:44px;border-radius:12px;display:grid;place-items:center;font-weight:700;background:var(--ctl);color:var(--ink);font-size:14px}
+.btn.g{background:var(--prim)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
+.chip{font-size:12px;padding:4px 9px;border-radius:99px;background:var(--high);color:var(--soft)}
+.chip.on{background:var(--cream);color:#071126;font-weight:700}
+.box{background:var(--surf);border-radius:14px;padding:16px 18px;max-width:1100px}
+.box h3{margin:0 0 6px;font-size:17px}
+.box p{margin:6px 0}
+.pick{border-left:4px solid var(--primT);padding-left:12px;margin-top:10px}
+.note{color:var(--faint);font-size:13px;margin-top:22px}
+.tree{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--bg);border-radius:10px;padding:12px;white-space:pre;overflow:auto;color:var(--soft)}
+.tree b{color:var(--cream)}.tree i{color:var(--primT);font-style:normal}.tree u{color:var(--purple);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Nieuwe indeling van de levels</h1>
+<p class="sub">Getekend voorbeeld met de Vienna Gambit (jij met wit: 1.e4 e5 2.Nc3 Nf6 3.f4). Percentages en winstkansen komen uit de Lichess-database voor spelers van 1600–1800 (blitz, rapid, klassiek). Het plan van level 4 is een schets: de generator rekent de echte plannen uit.</p>
+
+<table>
+<tr><th style="width:9%">Level</th><th style="width:44%">Nu</th><th>Nieuw</th></tr>
+<tr><td><b>1</b></td><td>De zetten tot de start van de opening.</td><td>Blijft zo: de openingszetten, met hoe vaak de tegenstander elke zet speelt.</td></tr>
+<tr><td><b>2</b></td><td>"Where your pieces go" (spookstukken) en "In order": je opstelling in de meest gespeelde variant.</td><td><b>Losse reacties en je eigen dreigingen</b>: één zet van de tegenstander → jouw antwoord, en één dreiging van jou → wanneer ze werkt. Geen hele varianten.</td></tr>
+<tr><td><b>3</b></td><td>3a: specifieke lijnen en vuistregels. 3b: je eigen dreigingen.</td><td><b>De hoofdvarianten</b>: elke eerste zet van de tegenstander na de openingszetten die in ≥ 10% van de partijen voorkomt. <b>Setup</b> → plankaart in volgorde tot je rokeert of alles behalve één licht stuk ontwikkeld is, met 2a/2b-stappen en de zet die 2b veroorzaakt. <b>Non-setup</b> → reactiekaart tot de top 3 volgende zetten hoogstens 0,2 pion verschillen.</td></tr>
+<tr><td><b>4</b></td><td>Waar je stukken anders staan in de andere varianten.</td><td><b>Het middenspelplan</b> vanaf elke eindstelling van level 3: welke stukken later nog waarheen moeten, en welke pionzetten, elk met wanneer (de zet van de tegenstander die het veroorzaakt).</td></tr>
+</table>
+
+<h2>Zo ziet het eruit in Study</h2>
+<div class="row" id="phones"></div>
+
+<h2>Mijn antwoord op je twee vragen</h2>
+<div class="box">
+<h3>1) Welke zetten kiest de generator?</h3>
+<p>Alleen de winstkans op jouw niveau nemen is riskant: op 1600 scoort soms een zet goed die eigenlijk slecht is (een valletje dat bij betere tegenstanders mislukt). Alleen de engine nemen geeft soms zetten die niemand speelt en die niet bij jouw partijen passen.</p>
+<div class="pick"><b>Mijn keuze: een combinatie.</b> (1) Stockfish zeeft: alleen zetten die hoogstens 0,3 pion slechter zijn dan zijn beste zet. (2) Daaruit de zet met de hoogste winstkans bij spelers van jouw rating, als hij in minstens 30 partijen gespeeld is. (3) Geen enkele zet met 30 partijen? Dan de beste zet van Stockfish. Ook de 10% van de tegenstander tel ik op jouw niveau: dat zijn de zetten die jij echt tegenkomt.</div>
+<p>Voorbeeld: na 3...d5 4.fxe5 Nxe4 5.Nf3 Bg4 scoort <span class="you">d3</span> 60% bij 1600–1800, <span class="mv">Be2</span> 50%: als Stockfish beide gezond vindt, wordt het d3. Hiervoor komt er één instelling bij: <b>Settings → Lichess → Je rating</b> (de generator neemt jouw ratingklasse en die erboven, zodat er genoeg partijen zijn).</p>
+
+<h3 style="margin-top:18px">2) Subvarianten (zoals 3...d5 met zijn 3 à 4 vervolgen)</h3>
+<p>Ik bepaal setup of non-setup niet per hoofdvariant, maar per tak, en voeg samen wat hetzelfde is:</p>
+<div class="tree"><b>3...d5</b> 4.fxe5 Nxe4 5.Nf3           <u>non-setup → één reactiekaart die vertakt</u>
+  ├─ 5...Bg4  (27%) 6.d3 ...           <u>tak op de kaart (paarse pijl 1)</u>
+  ├─ 5...Nxc3 (24%) 6.bxc3 ...         <u>tak op de kaart (paarse pijl 2)</u>
+  ├─ 5...Bc5  (17%) 6.d4 ...           <u>tak op de kaart (paarse pijl 3)</u>
+  └─ 5...Nc6  (13%) ...                <u>tak op de kaart (paarse pijl 4)</u>
+<b>3...d6</b> 4.Nf3                          <i>setup → één plankaart</i>
+  ├─ 4...Nc6 (36%)  zelfde stukken, zelfde velden  <i>→ samen op de kaart</i>
+  └─ 4...Bg4 (33%)  één zet anders (h3)            <i>→ stap 3b "na !Bg4"</i></div>
+<div class="pick"><b>Regels:</b> een non-setup-variant is een reactiekaart, en die kan al vertakken: elke subvariant ≥ 10% wordt een tak (de genummerde paarse pijlen die er nu al zijn). Bij een setup-variant krijgen subvarianten met dezelfde opstelling één plankaart; verschilt één of twee van jouw zetten, dan wordt dat een b-stap met de zet die hem veroorzaakt. Verschillen er meer dan twee zetten, dan krijgt die subvariant een eigen plankaart ("3...d6 4.Nf3 Bg4"). Level 4 krijgt dan per eindstelling een plan, en eindstellingen met hetzelfde plan worden één kaart.</div>
+<p><b>Wanneer is een variant "setup"?</b> Als (a) bij elke zet van jou minstens twee zetten binnen 0,3 pion van de beste liggen (niets is gedwongen), en (b) in minstens 75% van de partijen jouw stukken en centrale pionnen op dezelfde velden eindigen. Anders is ze non-setup.</p>
+</div>
+
+<p class="note">Zetten en percentages: Lichess-database, spelers 1600–1800; de jouw-zetten in dit voorbeeld zijn nog niet door Stockfish gezeefd. In de app hangt dit af van de rating die je instelt.</p>
+</main>
+
+<script>
+const G={K:'\u2654',Q:'\u2655',R:'\u2656',B:'\u2657',N:'\u2658',P:'\u2659',k:'\u265A',q:'\u265B',r:'\u265C',b:'\u265D',n:'\u265E',p:'\u265F'};
+const NS='http://www.w3.org/2000/svg';
+const sq=(s)=>[s.charCodeAt(0)-97,8-Number(s[1])];
+function board(fen,opt={}){
+  const S=opt.size||316,c=S/8,svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('width',S);svg.setAttribute('height',S);svg.setAttribute('viewBox',`0 0 ${S} ${S}`);svg.classList.add('board');
+  const add=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;svg.appendChild(e);return e;};
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++)add('rect',{x:x*c,y:y*c,width:c,height:c,fill:(x+y)%2?'#7B97B8':'#DCE6F0'});
+  (opt.hl||[]).forEach(s=>{const[x,y]=sq(s);add('rect',{x:x*c,y:y*c,width:c,height:c,fill:'rgba(240,154,38,.45)'});});
+  fen.split('/').forEach((r,y)=>{let x=0;for(const ch of r){if(/\d/.test(ch)){x+=+ch;continue;}
+    const white=ch===ch.toUpperCase();
+    add('text',{x:x*c+c/2,y:y*c+c*0.78,'text-anchor':'middle','font-size':c*0.86,fill:white?'#fff':'#111',stroke:white?'#111':'none','stroke-width':white?0.9:0,style:'font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif'},G[ch.toLowerCase()]);x++;}});
+  const defs=add('defs',{});
+  (opt.arrows||[]).forEach((a,i)=>{
+    const col={g:'#2FB86A',d:'#0E6B3B',p:'#A26BF0',b:'#5B9CF0',o:'#F09A26',r:'#F47C7C'}[a.c||'g'];
+    const id='h'+Math.random().toString(36).slice(2);
+    const m=document.createElementNS(NS,'marker');m.setAttribute('id',id);m.setAttribute('markerWidth',4);m.setAttribute('markerHeight',4);m.setAttribute('refX',2.2);m.setAttribute('refY',2);m.setAttribute('orient','auto');
+    const pth=document.createElementNS(NS,'path');pth.setAttribute('d','M0,0 L4,2 L0,4 z');pth.setAttribute('fill',col);m.appendChild(pth);defs.appendChild(m);
+    const[x1,y1]=sq(a.f),[x2,y2]=sq(a.t);const cx1=x1*c+c/2,cy1=y1*c+c/2,cx2=x2*c+c/2,cy2=y2*c+c/2;
+    const L=Math.hypot(cx2-cx1,cy2-cy1),k=(L-c*0.32)/L;
+    add('line',{x1:cx1,y1:cy1,x2:cx1+(cx2-cx1)*k,y2:cy1+(cy2-cy1)*k,stroke:col,'stroke-width':c*0.17,'stroke-linecap':'round','marker-end':`url(#${id})`,opacity:a.dash?0.9:0.88,'stroke-dasharray':a.dash?`${c*0.2} ${c*0.16}`:'none'});
+    if(a.n){const bp=a.bp??0.5,bx=cx1+(cx2-cx1)*bp,by=cy1+(cy2-cy1)*bp;add('circle',{cx:bx,cy:by,r:c*0.25,fill:col,stroke:'#071126','stroke-width':2});add('text',{x:bx,y:by+c*0.09,'text-anchor':'middle','font-size':c*0.26,'font-weight':800,fill:'#fff'},a.n);}
+  });
+  return svg;
+}
+const H=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild;};
+function phone(o){
+  const wrap=document.createElement('div');
+  const p=H(`<div class="phone"><div class="tb"><div class="x">✕</div><div><div class="t">${o.title}</div><div class="s">Vienna Gambit · wit</div></div></div><span class="lv ${o.lvc||''}">${o.lv}</span></div>`);
+  if(o.chips)p.appendChild(H(`<div class="chips">${o.chips}</div>`));
+  p.appendChild(board(o.fen,o));
+  p.appendChild(H(`<div class="txt">${o.text}</div>`));
+  if(o.btns)p.appendChild(H(`<div class="btns">${o.btns}</div>`));
+  wrap.appendChild(p);wrap.appendChild(H(`<div class="cap">${o.cap}</div>`));
+  return wrap;
+}
+const row=document.getElementById('phones');
+row.appendChild(phone({lv:'LEVEL 1 · DE ZETTEN',title:'De zetten',fen:'rnbqkb1r/pppp1ppp/5n2/4p3/4PP2/2N5/PPPP2PP/R1BQKBNR',
+  arrows:[{f:'f2',t:'f4',c:'g'}],
+  text:'<p>Speel de zetten tot de start van de opening.</p><p><span class="you">1.e4</span> e5 <span class="you">2.Nc3</span> Nf6 <span class="you">3.f4</span></p><p class="why">Na 2.Nc3 speelt de tegenstander Nf6 in 41% van de partijen.</p>',
+  cap:'<b>Level 1</b> blijft zoals nu: de openingszetten zelf, die je naspeelt.'}));
+row.appendChild(phone({lv:'LEVEL 2 · REACTIE',title:'Reactie: !exf4',fen:'rnbqkb1r/pppp1ppp/5n2/8/4Pp2/2N5/PPPP2PP/R1BQKBNR',
+  arrows:[{f:'e5',t:'f4',c:'b',dash:true},{f:'e4',t:'e5',c:'g'}],
+  text:'<p><span class="mv">!exf4</span> ⇒ <span class="you">e5</span></p><p class="why">Je pion valt het paard op f6 aan: het moet terug naar g8 (61%) of de dame dekt met Qe7 (34%). Winstkans na e5: 66% bij 1600–1800.</p>',
+  btns:'<div class="btn">Hint</div><div class="btn g">Speel je zet</div>',
+  cap:'<b>Level 2</b>: één zet van de tegenstander, één antwoord. Geen hele lijn.'}));
+row.appendChild(phone({lv:'LEVEL 2 · JOUW DREIGING',title:'Jouw dreiging: Qf3',fen:'rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N5/PPPP2PP/R1BQKBNR',
+  arrows:[{f:'d1',t:'f3',c:'g'},{f:'f3',t:'e4',c:'o',dash:true}],hl:['e4'],
+  text:'<p><span class="you">Qf3</span> valt het paard op e4 een tweede keer aan.</p><p class="why">Werkt na 3...d5 4.fxe5 Nxe4: Nc3 en Qf3 vallen het paard twee keer aan, alleen d5 dekt het; meestal ruilt zwart (Nxc3, 59%). Werkt <b>niet</b> na <span class="mv">!f5</span>: dan staat het paard stevig.</p>',
+  btns:'<div class="btn">Hint</div><div class="btn g">Speel je zet</div>',
+  cap:'<b>Level 2</b>: je eigen dreigingen als losse zet, met wanneer ze werken en wanneer niet.'}));
+row.appendChild(phone({lv:'LEVEL 3 · SETUP-VARIANT',title:'In volgorde: 3...d6 (24%)',fen:'rnbqkb1r/ppp2ppp/3p1n2/4p3/4PP2/2N5/PPPP2PP/R1BQKBNR',
+  chips:'<span class="chip on">Plankaart</span><span class="chip">setup: 81% zelfde velden</span>',
+  arrows:[{f:'g1',t:'f3',c:'g',n:'1'},{f:'f1',t:'c4',c:'g',n:'2',bp:0.72},{f:'d2',t:'d3',c:'g',n:'3a'},{f:'h2',t:'h3',c:'d',n:'3b',dash:true},{f:'e1',t:'g1',c:'g',n:'4'}],
+  text:`<p>Je zetten in volgorde, tot je rokeert:</p><ul class="steps">
+   <li><span class="n">1</span><span><span class="you">Nf3</span> <span class="why">67% · valt e5 aan</span></span></li>
+   <li><span class="n">2</span><span><span class="you">Bc4</span> <span class="why">loper op de diagonaal naar f7</span></span></li>
+   <li><span class="n">3a</span><span><span class="you">d3</span> <span class="why">dekt e4, opent de c1-loper</span></span></li>
+   <li><span class="n b">3b</span><span><span class="you">h3</span> <span class="why">alleen na <span class="mv">!Bg4</span>: vraag de loper wat hij wil</span></span></li>
+   <li><span class="n">4</span><span><span class="you">O-O</span> <span class="why">stop: je hebt gerokeerd</span></span></li></ul>`,
+  cap:'<b>Level 3, setup</b>: een plankaart. 3b is een zet die je alleen speelt na één zet van de tegenstander, en die zet staat erbij.'}));
+row.appendChild(phone({lv:'LEVEL 3 · NON-SETUP-VARIANT',lvc:'p',title:'Reactie: 3...d5 (19%)',fen:'rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N2N2/PPPP2PP/R1BQKB1R',
+  chips:'<span class="chip on">Reactiekaart</span><span class="chip">4 takken ≥ 10%</span>',
+  arrows:[{f:'c8',t:'g4',c:'p',n:'1'},{f:'e4',t:'c3',c:'p',n:'2'},{f:'f8',t:'c5',c:'p',n:'3'},{f:'b8',t:'c6',c:'p',n:'4'}],
+  text:'<p><span class="you">4.fxe5</span> Nxe4 <span class="you">5.Nf3</span> en nu vertakt het:</p><p><span class="mv">!Bg4</span> (27%) ⇒ <span class="you">d3</span> · <span class="mv">!Nxc3</span> (24%) ⇒ <span class="you">bxc3</span> · <span class="mv">!Bc5</span> (17%) ⇒ <span class="you">d4</span> · <span class="mv">!Nc6</span> (13%) ⇒ <span class="you">d3</span></p><p class="why">Elke tak loopt door tot de 3 beste volgende zetten hoogstens 0,2 pion verschillen: daar is niets meer gedwongen.</p>',
+  btns:'<div class="btn">Hint</div><div class="btn g">Speel je zet</div>',
+  cap:'<b>Level 3, non-setup</b>: een reactiekaart. Subvarianten zijn de genummerde paarse takken.'}));
+row.appendChild(phone({lv:'LEVEL 4 · MIDDENSPELPLAN',title:'Plan na 3...d6 (na O-O)',fen:'r2qk2r/ppp1bppp/2np1n2/4p3/2B1PPb1/2NP1N2/PPP3PP/R1BQ1RK1',
+  arrows:[{f:'d1',t:'e1',c:'g',n:'1'},{f:'e1',t:'g3',c:'g',n:'2'},{f:'c1',t:'e3',c:'g',n:'3'},{f:'f4',t:'f5',c:'d',n:'f5',dash:true},{f:'h2',t:'h3',c:'d',n:'h3',dash:true}],
+  text:`<p><b>Stukken</b>: <span class="you">Qe1–g3</span> (druk op g7 en e5), <span class="you">Be3</span> (naar de lange diagonaal).</p><ul class="steps">
+   <li><span class="n b">h3</span><span><span class="you">h3</span> <span class="why">na <span class="mv">!Bg4</span>: de loper moet kiezen tussen f3 en h5</span></span></li>
+   <li><span class="n b">f5</span><span><span class="you">f5</span> <span class="why">na <span class="mv">!Be6</span>: wint ruimte en jaagt de loper weg</span></span></li>
+   <li><span class="n b">fxe5</span><span><span class="you">fxe5</span> <span class="why">na <span class="mv">!O-O</span>: opent de f-lijn naar zijn koning</span></span></li></ul>`,
+  cap:'<b>Level 4</b>: vanaf de eindstelling van level 3. Waar je stukken nog heen gaan, en welke pionzet na welke zet van de tegenstander. (Schets.)'}));
+</script>
+</body>
+</html>
