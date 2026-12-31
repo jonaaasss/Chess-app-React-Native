@@ -13,7 +13,66 @@ const DB_KEY = 'lichess.explorerDb';
 export const TOKEN_PAGE = 'https://lichess.org/account/oauth/token/create?description=Chess%20Playbook%20explorer';
 
 export type ExplorerDb = 'lichess' | 'masters';
+// The Lichess label follows your rating (setYourRating): "Lichess 1600–1800".
 export const DB_LABEL: Record<ExplorerDb, string> = { lichess: 'Lichess 2200–2500', masters: 'Masters' };
+
+// Your rating (Jonas, 2026-12-31; Settings → Lichess → Your rating): the
+// Lichess database then holds the games of your rating band and the band
+// above (Lichess's bands: 1000, 1200, … 2200, 2500), so the moves, the shares
+// and the scores are those of players at your level. Not set: 2200–2500, as
+// before. Kept on this phone (AsyncStorage `lichess.rating`), not in the backup.
+const RATING_KEY = 'lichess.rating';
+export const RATING_BANDS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+export const DEFAULT_BANDS: [number, number] = [2200, 2500];
+let bands: [number, number] = DEFAULT_BANDS;
+let rating: number | null = null;
+let ratingLoaded: Promise<void> | null = null;
+
+// Your band and the one above it ("1700" → 1600 and 1800).
+export function bandsFor(r: number | null): [number, number] {
+  if (r === null || !Number.isFinite(r)) return DEFAULT_BANDS;
+  let i = 0;
+  for (let k = 0; k < RATING_BANDS.length; k++) if (RATING_BANDS[k] <= r) i = k;
+  if (i >= RATING_BANDS.length - 1) return [RATING_BANDS[i - 1], RATING_BANDS[i]];
+  return [RATING_BANDS[i], RATING_BANDS[i + 1]];
+}
+
+function applyRating(r: number | null) {
+  rating = r;
+  bands = bandsFor(r);
+  DB_LABEL.lichess = `Lichess ${bands[0]}–${bands[1]}`;
+}
+
+export function loadYourRating(): Promise<void> {
+  if (!ratingLoaded)
+    ratingLoaded = AsyncStorage.getItem(RATING_KEY)
+      .then((raw) => {
+        const n = raw ? Number(raw) : NaN;
+        applyRating(Number.isFinite(n) && n > 0 ? Math.round(n) : null);
+      })
+      .catch(() => undefined);
+  return ratingLoaded;
+}
+
+export async function getYourRating(): Promise<number | null> {
+  await loadYourRating();
+  return rating;
+}
+
+export async function setYourRating(r: number | null): Promise<void> {
+  await loadYourRating();
+  const clean = r !== null && Number.isFinite(r) && r > 0 ? Math.round(r) : null;
+  try {
+    if (clean === null) await AsyncStorage.removeItem(RATING_KEY);
+    else await AsyncStorage.setItem(RATING_KEY, String(clean));
+  } catch {
+    // Only a preference.
+  }
+  applyRating(clean);
+  // The same database, with its new label.
+  const db = await getExplorerDb();
+  dbListeners.forEach((listener) => listener(db));
+}
 
 export interface ExplorerMove {
   san: string;
@@ -83,7 +142,12 @@ function urlFor(db: ExplorerDb, fen: string): string {
   const f = encodeURIComponent(fen);
   return db === 'masters'
     ? `https://explorer.lichess.ovh/masters?fen=${f}&moves=12&topGames=0`
-    : `https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid,classical&ratings=2200,2500&fen=${f}&moves=12&topGames=0&recentGames=0`;
+    : `https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid,classical&ratings=${bands[0]},${bands[1]}&fen=${f}&moves=12&topGames=0&recentGames=0`;
+}
+
+// The cache key: other bands than 2200–2500 have their own answers.
+function keyFor(db: ExplorerDb, fen: string): string {
+  return db === 'lichess' && (bands[0] !== DEFAULT_BANDS[0] || bands[1] !== DEFAULT_BANDS[1]) ? `lichess@${bands[0]},${bands[1]}|${fen}` : `${db}|${fen}`;
 }
 
 const cache = new Map<string, ExplorerResult>();
@@ -120,10 +184,12 @@ function saveCacheSoon() {
 let queue: Promise<unknown> = Promise.resolve();
 
 export function fetchExplorer(fen: string, db: ExplorerDb): Promise<ExplorerResult> {
-  const key = `${db}|${fen}`;
-  const hit = cache.get(key);
+  const hit = ratingLoaded ? cache.get(keyFor(db, fen)) : undefined;
   if (hit) return Promise.resolve(hit);
-  const run = queue.then(() => doFetch(key, fen, db));
+  const run = queue.then(async () => {
+    await loadYourRating();
+    return doFetch(keyFor(db, fen), fen, db);
+  });
   queue = run.catch(() => undefined);
   return run;
 }

@@ -22,7 +22,7 @@ import { startStudySession } from './StudySessionOverlay';
 import { useTutorial } from '../tutorial';
 import { isPlanLike } from '../chess';
 import { Reorderable } from '../components/Reorderable';
-import { CARD_LEVELS, cleanLevelChoice, DEFAULT_LEVELS, effectiveLevels, levelChoiceLabel, levelIncluded, levelState, levelTitle, openingHasLevels } from '../levels';
+import { CARD_LEVELS, cleanLevelChoice, DEFAULT_LEVELS, effectiveLevels, levelChoiceLabel, levelIncluded, levelKey, levelState, levelTitle, openingHasLevels } from '../levels';
 import { openOpeningLevels } from './OpeningLevelsOverlay';
 import type { CardLevel, LevelChoice } from '../types';
 import { cardProgress, nextCardId, PROGRESS_LABEL, type CardProgress } from '../cardProgress';
@@ -314,7 +314,7 @@ export function CardsScreen({
   // study are dimmed with the reason.
   const levelGroups: { level: CardLevel | undefined; cards: Card[] }[] = withLevels
     ? [...CARD_LEVELS, undefined]
-        .map((level) => ({ level, cards: cards.filter((c) => c.level === level) }))
+        .map((level) => ({ level, cards: cards.filter((c) => (c.level ? levelKey(c.level) : undefined) === level) }))
         .filter((g) => g.cards.length > 0)
     : [];
   const renderGroup = (group: { level: CardLevel | undefined; cards: Card[] }) => {

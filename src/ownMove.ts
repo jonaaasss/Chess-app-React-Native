@@ -9,11 +9,19 @@
 //     as the most played one, Stockfish's best is taken when it is at least
 //     0.5 pawn better for you than the move from step 2.
 // A move on one of your boards (Add variations) always wins (`yours`).
+// With Stockfish (Jonas, 2026-12-31, levels v2; the explorer at your rating,
+// lichessExplorer.ts) the rule is instead: your moves with at least 30 games
+// and 10% of the games there; Stockfish drops those more than 0.3 pawn worse
+// than the best of them; of the rest the one that scores best for you at
+// your rating is yours (`why` 'most' when that is the most played one, else
+// 'score'). Steps 2 and 3 above are the rule without Stockfish.
 import { toFen } from './chess';
 import { moveForSan, type ExplorerMove, type ExplorerResult } from './lichessExplorer';
 import type { GameState } from './chessEngine';
 
 export const OWN_MOVE_RULE = { minShare: 0.15, nearly: 0.5, betterScore: 0.04, engineMargin: 50 };
+// The rule with Stockfish (levels v2).
+export const RATED_MOVE_RULE = { minGames: 30, minShare: 0.1, sound: 30 };
 // Generate plan's plan consistency: a popular move you already play in other
 // lines is taken when Stockfish finds it at most this much (centipawns)
 // worse than the rule's move.
@@ -73,6 +81,10 @@ export async function pickOwnMove(
 ): Promise<OwnMovePick | null> {
   const yours = options.yours ? res.moves.find((m) => m.san === options.yours) : undefined;
   if (yours) return { move: yours, why: 'yours', alt: res.moves.find((m) => m !== yours) };
+  if (options.engine) {
+    const rated = await pickRatedMove(res, state, yourColor, minGames, options.engine);
+    if (rated) return rated;
+  }
   const candidates = res.moves.filter((m) => m.games >= Math.max(minGames, res.games * OWN_MOVE_RULE.minShare));
   if (candidates.length === 0) return null;
   const most = candidates[0];
@@ -107,6 +119,30 @@ export async function pickOwnMove(
   }
   const alt = why === 'most' ? pool.filter((m) => m !== pick).sort((a, b) => b.games - a.games)[0] : most;
   return { move: pick, why, ...(alt ? { alt } : {}), ...(evals ? { evals } : {}) };
+}
+
+// The rule with Stockfish: the sound moves (at most 0.3 pawn worse than the
+// best of the played ones), the best scoring of them. Null when no move has
+// enough games or Stockfish could not answer (the database rule then decides).
+export async function pickRatedMove(res: ExplorerResult, state: GameState, yourColor: 'w' | 'b', minGames: number, engine: EngineEval): Promise<OwnMovePick | null> {
+  const total = res.moves.reduce((t, m) => t + m.games, 0) || 1;
+  const cands = res.moves.filter((m) => m.games >= Math.max(minGames, RATED_MOVE_RULE.minGames) && m.games / total >= RATED_MOVE_RULE.minShare);
+  if (cands.length === 0) return null;
+  const most = cands[0];
+  if (cands.length === 1) return { move: most, why: 'most' };
+  const evals = await engineEvalsFor(state, cands.map((m) => m.san), engine);
+  if (!evals || evals.size === 0) return null;
+  const forYou = (san: string) => {
+    const v = evals.get(san);
+    return v === undefined ? undefined : yourColor === 'w' ? v : -v;
+  };
+  const judged = cands.filter((m) => forYou(m.san) !== undefined);
+  if (judged.length === 0) return null;
+  const best = Math.max(...judged.map((m) => forYou(m.san)!));
+  const sound = judged.filter((m) => forYou(m.san)! >= best - RATED_MOVE_RULE.sound);
+  const pick = [...sound].sort((a, b) => scoreFor(b, yourColor) - scoreFor(a, yourColor) || b.games - a.games)[0];
+  const alt = pick === most ? sound.filter((m) => m !== pick).sort((a, b) => b.games - a.games)[0] ?? judged.find((m) => m !== pick) : most;
+  return { move: pick, why: pick === most ? 'most' : 'score', ...(alt ? { alt } : {}), evals };
 }
 
 // The referee from a running engine (`useStockfishEngine`): one search limited

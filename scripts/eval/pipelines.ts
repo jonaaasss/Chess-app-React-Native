@@ -29,7 +29,9 @@ const DB = 'lichess' as const;
 const SOURCE = `Lichess explorer (${DB_LABEL[DB]})`;
 const fetcher = (fen: string) => fetchExplorer(fen, DB);
 const stateOf = (s: OpeningStartPosition): GameState => ({ pieces: s.pieces, turn: s.turn, castling: s.castling, enPassant: s.enPassant });
-const MODE: Record<CardSpec['kind'], GenCard['mode']> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], GenCard['mode']> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan', variation: 'plan', middlegame: 'plan' };
+// A main variation (level 3) is a Plan card (setup) or a Reactions card (a line).
+const modeOf = (c: CardSpec) => (c.kind === 'variation' && c.boards[0]?.kind === 'reactions' ? 'reactions' : MODE[c.kind]);
 
 export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<GenOpening> {
   const start = startFromSans(tc.startSans);
@@ -57,7 +59,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
   };
   const cards: GenCard[] = built.cards.map((c) => ({
     name: c.name,
-    mode: MODE[c.kind],
+    mode: modeOf(c),
     fastRevision: true,
     ...(c.level ? { level: c.level } : {}),
     boards: c.boards.map((b) =>
@@ -66,7 +68,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
         : { moves: b.fromStandard ? [] : [...played.sans, ...b.path.map((m) => m.san)], text: b.text, arrows: [], circles: [], line: lineMovesText(b.line), ...(b.sheet ? { sheet: b.sheet } : {}), ...(b.compare ? { compare: b.compare } : {}) }
     )
   }));
-  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves: played.sans, summary: built.openingSummary, cards, problems: [], ...(tc.upTo ? { upTo: tc.upTo } : {}) };
+  return { id: tc.id, title: tc.title, color: tc.color, pipeline: tc.pipeline, startMoves: played.sans, summary: built.decisions?.length ? built.decisions.join('\n') : built.openingSummary, cards, problems: [], ...(tc.upTo ? { upTo: tc.upTo } : {}) };
 }
 
 interface Step {

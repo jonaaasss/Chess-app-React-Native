@@ -772,7 +772,7 @@ export function parseOpeningImport(raw: string): ParseResult {
       const boards = c.boards.map((b: unknown, bi: number) => parseBoard(b, `${where} "${name}", board ${bi + 1}`, mode));
       boardCount += boards.length;
       if (c.fastRevision !== undefined && typeof c.fastRevision !== 'boolean') return fail(`${where} "${name}": "fastRevision" must be true or false.`);
-      if (c.level !== undefined && !isCardLevel(c.level)) return fail(`${where} "${name}": "level" must be "1", "2", "3a", "3b" or "4".`);
+      if (c.level !== undefined && !isCardLevel(c.level)) return fail(`${where} "${name}": "level" must be "1", "2", "3" or "4" (older files: "3a", "3b").`);
       return { name, mode, boards, fastRevision: c.fastRevision === true ? true : undefined, ...(isCardLevel(c.level) ? { level: c.level } : {}) };
     });
     if (cards.filter((c) => c.mode === 'summary').length > 1) return fail('An opening can have only one Summary card.');

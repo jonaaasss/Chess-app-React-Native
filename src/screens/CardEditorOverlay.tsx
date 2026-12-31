@@ -8,7 +8,7 @@ import { descriptionFace, faceAnnotations, isPlanLike } from '../chess';
 import { confirmDialog, showOverlay, SnackbarLayer, useOverlayBack } from '../overlay';
 import type { BoardFace, Card, CardLevel, CardMode, OpeningStartPosition, ReactionBoard } from '../types';
 import { colors, modeColors, radius, touchTarget, type } from '../theme';
-import { CARD_LEVELS, levelTitle } from '../levels';
+import { CARD_LEVELS, levelKey, levelTitle } from '../levels';
 import { Icon } from '../components/Icons';
 import { BigButton } from '../components/Common';
 import { MoveText } from '../components/MoveText';
@@ -346,7 +346,7 @@ function CardEditorOverlay({
           <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Level</Text>
           <View style={styles.levelChips} accessibilityRole="radiogroup">
             {([undefined, ...CARD_LEVELS] as (CardLevel | undefined)[]).map((l) => {
-              const on = card.level === l;
+              const on = (card.level ? levelKey(card.level) : undefined) === l;
               return (
                 <Pressable
                   key={l ?? 'none'}

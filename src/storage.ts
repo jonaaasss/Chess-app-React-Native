@@ -49,7 +49,7 @@ function migrate(s: Store): void {
     }
     delete legacy.reactionBoards;
     // Levels (src/levels.ts) came later; anything else is dropped.
-    if (card.level !== undefined && !['1', '2', '3a', '3b', '4'].includes(card.level)) delete card.level;
+    if (card.level !== undefined && !['1', '2', '3', '3a', '3b', '4'].includes(card.level)) delete card.level;
     // Study results (src/cardProgress.ts) came later too.
     const ls = card.lastStudy as unknown as { at?: unknown; correct?: unknown } | undefined;
     if (ls !== undefined && (typeof ls !== 'object' || ls === null || typeof ls.at !== 'number' || typeof ls.correct !== 'boolean')) delete card.lastStudy;
@@ -443,8 +443,8 @@ export async function deleteOpening(id: string): Promise<void> {
 
 // By level (src/levels.ts: level 1 first, cards without a level last);
 // inside a level the Summary card (at most one) first, whatever its `order`.
-const LEVEL_RANK: Record<string, number> = { '1': 0, '2': 1, '3a': 2, '3b': 3, '4': 4 };
-const levelRankOf = (c: Card) => (c.level ? LEVEL_RANK[c.level] ?? 5 : 5);
+const LEVEL_RANK: Record<string, number> = { '1': 0, '2': 1, '3': 2, '3a': 3, '3b': 4, '4': 5 };
+const levelRankOf = (c: Card) => (c.level ? LEVEL_RANK[c.level] ?? 6 : 6);
 
 export async function getCards(openingId: string): Promise<Card[]> {
   const s = await load();

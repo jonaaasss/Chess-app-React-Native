@@ -31,7 +31,7 @@ export function LevelPicker({ choice, onChange }: { choice: LevelChoice; onChang
           );
         })}
       </View>
-      <Text style={styles.hint}>Level 3 has two parts, 3a and 3b. Cards without a level are always studied.</Text>
+      <Text style={styles.hint}>Cards without a level are always studied.</Text>
       {CARD_LEVELS.map((l) =>
         levelNumber(l) <= choice.upTo ? (
           <ToggleRow

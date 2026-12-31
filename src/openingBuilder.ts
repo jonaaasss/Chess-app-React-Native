@@ -57,6 +57,7 @@ import { createGameState } from './chessEngine';
 import { startingPosition } from './chess';
 import { criticalLine, DEFAULT_CRITICAL_OPTIONS, stopText } from './criticalLine';
 import { DEFAULT_OWN_THREAT_OPTIONS, findOwnThreats, ownThreatText } from './ownThreats';
+import { mainVariations } from './mainVariations';
 import { compareLines, confronting, differing, lineOf, pinsThrough, ruleIf, setupArrows, theName } from './levelCards';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
@@ -83,7 +84,7 @@ export type BoardSpec =
 // opening's start (level 1: the moves to the opening's start). `sheet` on a
 // Reactions board: its preview (level 2).
 
-export type CardKind = 'moves' | 'summary' | 'setup' | 'sheet' | 'drill' | 'line' | 'rules' | 'firstMove' | 'threats' | 'reaction';
+export type CardKind = 'moves' | 'summary' | 'setup' | 'sheet' | 'drill' | 'line' | 'rules' | 'firstMove' | 'threats' | 'reaction' | 'variation' | 'middlegame';
 
 export interface CardSpec {
   id: string;
@@ -97,6 +98,7 @@ export interface CardSpec {
 export interface BuiltOpening {
   cards: CardSpec[]; // in their order: Summary, Specific lines, Rules of thumb, Reactions: first move, Reaction: !X
   openingSummary: string; // the opening's summary tables
+  decisions?: string[]; // levels v2: per main variation, setup or not and why (mainVariations.ts)
 }
 
 interface Reaction extends PlanReaction {
@@ -105,9 +107,11 @@ interface Reaction extends PlanReaction {
 }
 
 const keyOf = (m: { from: string; to: string }) => `${m.from}${m.to}`;
-const KIND_ORDER: Record<CardKind, number> = { moves: 0, summary: 1, setup: 1, sheet: 2, drill: 3, line: 4, rules: 5, firstMove: 6, threats: 7, reaction: 8 };
-const LEVEL_OF: Record<CardKind, CardLevel> = { moves: '1', summary: '2', setup: '2', sheet: '4', drill: '2', line: '3a', rules: '3a', firstMove: '3a', threats: '3b', reaction: '4' };
-const LEVEL_RANK: Record<CardLevel, number> = { '1': 0, '2': 1, '3a': 2, '3b': 3, '4': 4 };
+const KIND_ORDER: Record<CardKind, number> = { moves: 0, summary: 1, setup: 1, sheet: 2, drill: 3, line: 4, rules: 5, firstMove: 6, threats: 7, reaction: 8, variation: 9, middlegame: 10 };
+const LEVEL_OF: Record<CardKind, CardLevel> = { moves: '1', summary: '2', setup: '2', sheet: '4', drill: '2', line: '3a', rules: '3a', firstMove: '3a', threats: '3b', reaction: '4', variation: '3', middlegame: '4' };
+const LEVEL_RANK: Record<CardLevel, number> = { '1': 0, '2': 1, '3': 2, '3a': 2, '3b': 2, '4': 3 };
+// Levels v2 (Jonas, 2026-12-31): the cards that stay from the older set.
+const V2_KEEP = new Set<CardKind>(['moves', 'rules', 'firstMove', 'threats']);
 const bare = (san: string) => san.replace(/[+#]$/, '');
 
 export async function buildOpening(args: {
@@ -130,6 +134,12 @@ export async function buildOpening(args: {
 }): Promise<BuiltOpening> {
   const { result, yourColor, setup, fetcher, source, newId, onProgress, cancelled, engineEval, engineLines } = args;
   const levels = args.levels !== false;
+  // Levels v2 (Jonas, 2026-12-31; mainVariations.ts): 1 the moves, 2 the
+  // rules of thumb, single reactions and your threats, 3 the main
+  // variations, 4 the middlegame plan. The older level 2 and 4 cards (In
+  // order, the Summary, Other variations) and the Specific lines are no
+  // longer made; what the rules of thumb are found from still is.
+  const v2 = levels;
   const upTo = levels ? LEVEL_RANK[args.upTo ?? '4'] : LEVEL_RANK['4'];
   const startPly = setup.length;
   // The Summary is at the opening's start, so every branch is on it; the
@@ -1415,7 +1425,7 @@ export async function buildOpening(args: {
     }
     return out;
   };
-    if (sheet && rawMain && mainIdx >= 0) {
+    if (!v2 && sheet && rawMain && mainIdx >= 0) {
       // Level 2 (Jonas, 2026-12-20): one card, "In order: <variation>": your
       // setup in the most played variation, played move by move, with that
       // variation's steps as its preview (board.sheet, without exceptions:
@@ -1661,7 +1671,7 @@ export async function buildOpening(args: {
     } else cards.push({ ...oldSummary(), level: '2' });
 
     // Level 3b: your own threats and when they work (ownThreats.ts).
-    if (engineLines && upTo >= LEVEL_RANK['3b']) {
+    if (engineLines && upTo >= LEVEL_RANK[v2 ? '2' : '3b']) {
       onProgress?.('Your threats: asking Stockfish…');
       const threats = await findOwnThreats(result, yourColor, engineLines, DEFAULT_OWN_THREAT_OPTIONS, cancelled, fetcher);
       if (threats.length > 0)
@@ -1669,7 +1679,7 @@ export async function buildOpening(args: {
           id: newId(),
           kind: 'threats',
           name: 'Your threats',
-          level: '3b',
+          level: v2 ? '2' : '3b',
           info: threats.map((t) => `${t.san}${t.condition ? ` ${t.condition}` : t.notWhen ? ` (${t.notWhen})` : ''}`).join(', '),
           boards: threats.map((t) => {
             const head = t.works[0];
@@ -1689,7 +1699,7 @@ export async function buildOpening(args: {
     // Level 4: the other variations (at least 10% of the games) with what
     // differs from level 2, and the most played variation's exceptions to a
     // quiet move.
-    if (sheet && rawMain && mainIdx >= 0 && upTo >= LEVEL_RANK['4']) {
+    if (!v2 && sheet && rawMain && mainIdx >= 0 && upTo >= LEVEL_RANK['4']) {
       const mainFam = sheet.families[mainIdx];
       const others = rawSheet.families.map((_, i) => i).filter((i) => i !== mainIdx && rawSheet.families[i].steps.length > 0 && rawSheet.families[i].share >= OTHER_SHARE);
       const quiet = rawMain.exceptions.map((_, ei) => ei).filter((ei) => !confrontingEx.has(ei));
@@ -1777,6 +1787,15 @@ export async function buildOpening(args: {
       }
     }
     for (const c of cards) if (!c.level) c.level = LEVEL_OF[c.kind];
+    if (v2) {
+      // Only levels 1 and 2 of the older set; links to the rest are undone.
+      const gone = new Set(cards.filter((c) => !V2_KEEP.has(c.kind)).map((c) => c.id));
+      for (let i = cards.length - 1; i >= 0; i--) if (gone.has(cards[i].id)) cards.splice(i, 1);
+      for (const c of cards) {
+        c.level = c.kind === 'moves' ? '1' : '2';
+        for (const b of c.boards) if (b.kind === 'plan') b.arrows = b.arrows.map((a) => (a.notes?.linkCardId && gone.has(a.notes.linkCardId) ? unlinked(a) : a));
+      }
+    }
     // Over the board budget: drop the last rule boards (the least played
     // lines), never one another card links to.
     const linked = new Set(cards.flatMap((c) => c.boards.flatMap((b) => (b.kind === 'plan' ? b.arrows.map((a) => a.notes?.linkBoardId).filter(Boolean) : []))));
@@ -1792,6 +1811,24 @@ export async function buildOpening(args: {
       if (c.boards.length === 0) cards.splice(ci, 1);
       else c.info = c.boards.map((b) => ruleNames.get(b.id) ?? '').filter(Boolean).join(', ');
     }
+  }
+  let decisions: string[] | undefined;
+  if (v2 && upTo >= LEVEL_RANK['3'] && !cancelled?.()) {
+    const mv = await mainVariations({
+      start: at.state,
+      startPly,
+      yourColor,
+      fetcher,
+      engineEval,
+      engineLines,
+      newId,
+      source,
+      levels: { three: true, four: upTo >= LEVEL_RANK['4'] },
+      onProgress,
+      cancelled
+    });
+    cards.push(...mv.level3, ...mv.level4);
+    decisions = mv.decisions;
   }
   if (upTo < LEVEL_RANK['4']) {
     // Only the cards up to `upTo`; links to a card left out are undone.
@@ -1815,7 +1852,7 @@ export async function buildOpening(args: {
   if (pieceRows.length) tables.push(`# Piece | Move | If\n${pieceRows.join('\n')}`);
   // The tables are no longer stored on the opening (Jonas, 2026-12-19: the
   // Summary at the start of Study is gone); kept for the older set.
-  return { cards, openingSummary: levels ? '' : tables.join('\n\n') };
+  return { cards, openingSummary: levels ? '' : tables.join('\n\n'), ...(decisions ? { decisions } : {}) };
 }
 
 // "4." for White's move, "4..." for Black's (ply counted from the standard start).

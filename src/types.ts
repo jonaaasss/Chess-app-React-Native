@@ -445,12 +445,13 @@ export interface ShieldMark {
 // to other cards. At most one per opening, always first (see getCards).
 export type CardMode = 'others' | 'reactions' | 'plan' | 'summary';
 
-// Levels of understanding an opening (src/levels.ts): 1 the moves to the
-// start, 2 your setup in the most played variation, 3a reactions to forcing
-// moves, 3b your own threats, 4 the other variations.
-export type CardLevel = '1' | '2' | '3a' | '3b' | '4';
+// Levels of understanding an opening (src/levels.ts; Jonas, 2026-12-31):
+// 1 the moves to the start, 2 single reactions and your own threats, 3 the
+// main variations, 4 the middlegame plan. '3a' and '3b' are the older split
+// of level 3 (cards made before 2026-12-31) and count as level 3.
+export type CardLevel = '1' | '2' | '3' | '3a' | '3b' | '4';
 
-// Which levels to study: everything up to `upTo` (3 = 3a and 3b), minus `skip`.
+// Which levels to study: everything up to `upTo`, minus `skip` (level 3 covers 3a and 3b).
 export interface LevelChoice {
   upTo: 1 | 2 | 3 | 4;
   skip: CardLevel[];

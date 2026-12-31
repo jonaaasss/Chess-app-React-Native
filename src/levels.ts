@@ -5,24 +5,36 @@
 import { getOpening, getSetting, saveOpeningLevels, setSetting } from './storage';
 import type { Card, CardLevel, LevelChoice, Opening } from './types';
 
-export const CARD_LEVELS: CardLevel[] = ['1', '2', '3a', '3b', '4'];
+// The levels (Jonas, 2026-12-31): 1 the moves, 2 single reactions and your
+// threats, 3 the main variations, 4 the middlegame plan. '3a' and '3b' are the
+// older split of level 3 (cards made before 2026-12-31); they stay valid and
+// count as level 3.
+export const CARD_LEVELS: CardLevel[] = ['1', '2', '3', '4'];
+export const ALL_LEVELS: CardLevel[] = ['1', '2', '3', '3a', '3b', '4'];
+
+// '3a' and '3b' are level 3 for choosing and skipping.
+export function levelKey(level: CardLevel): CardLevel {
+  return level === '3a' || level === '3b' ? '3' : level;
+}
 
 export const DEFAULT_LEVELS: LevelChoice = { upTo: 4, skip: [] };
 
 const NAMES: Record<CardLevel, string> = {
   '1': 'The moves',
-  '2': 'Your setup',
+  '2': 'Reactions and threats',
+  '3': 'Main variations',
   '3a': 'Reactions',
   '3b': 'Your threats',
-  '4': 'Other variations'
+  '4': 'Middlegame plan'
 };
 
 const EXPLAINED: Record<CardLevel, string> = {
   '1': 'The moves up to the opening’s start position.',
-  '2': 'Where your pieces go in the most played variation, in order.',
+  '2': 'Single moves: your answer to one opponent move, and your own threats and when they work.',
+  '3': 'Every first opponent move after the opening’s moves with at least 10% of the games: your setup in order, or the line until nothing is forced.',
   '3a': 'Your answers to forcing moves, until the move you play no longer matters much.',
   '3b': 'Your own threats and when they work.',
-  '4': 'Where your pieces go in the other variations.'
+  '4': 'From where level 3 ends: where your pieces still go and which pawn moves come, and when.'
 };
 
 export function levelName(level: CardLevel): string {
@@ -39,16 +51,16 @@ export function levelTitle(level: CardLevel): string {
 }
 
 export function levelNumber(level: CardLevel): 1 | 2 | 3 | 4 {
-  return level === '3a' || level === '3b' ? 3 : (Number(level) as 1 | 2 | 4);
+  return Number(levelKey(level)) as 1 | 2 | 3 | 4;
 }
 
 export function isCardLevel(v: unknown): v is CardLevel {
-  return typeof v === 'string' && (CARD_LEVELS as string[]).includes(v);
+  return typeof v === 'string' && (ALL_LEVELS as string[]).includes(v);
 }
 
 // Position in the study order: level 1 first, cards without a level last.
 export function levelRank(level: CardLevel | undefined): number {
-  return level ? CARD_LEVELS.indexOf(level) : CARD_LEVELS.length;
+  return level ? ALL_LEVELS.indexOf(level) : ALL_LEVELS.length;
 }
 
 // Anything stored (or imported) is cleaned to a valid choice.
@@ -57,7 +69,9 @@ export function cleanLevelChoice(v: unknown): LevelChoice | null {
   const o = v as { upTo?: unknown; skip?: unknown };
   const upTo = o.upTo === 1 || o.upTo === 2 || o.upTo === 3 || o.upTo === 4 ? o.upTo : null;
   if (upTo === null) return null;
-  const skip = Array.isArray(o.skip) ? CARD_LEVELS.filter((l) => (o.skip as unknown[]).includes(l)) : [];
+  const raw = Array.isArray(o.skip) ? (o.skip as unknown[]) : [];
+  // An older choice that skipped 3a or 3b skips level 3.
+  const skip = CARD_LEVELS.filter((l) => raw.includes(l) || (l === '3' && (raw.includes('3a') || raw.includes('3b'))));
   return { upTo, skip };
 }
 
@@ -66,7 +80,7 @@ export type LevelState = 'in' | 'above' | 'skipped';
 export function levelState(level: CardLevel | undefined, choice: LevelChoice): LevelState {
   if (!level) return 'in';
   if (levelNumber(level) > choice.upTo) return 'above';
-  if (choice.skip.includes(level)) return 'skipped';
+  if (choice.skip.includes(levelKey(level))) return 'skipped';
   return 'in';
 }
 

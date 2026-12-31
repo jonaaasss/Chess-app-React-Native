@@ -2,7 +2,7 @@
 // Known (right first time in its last Study session), Shaky (a mistake that
 // time) or New (never studied), from `Card.lastStudy`. The Cards screen shows
 // it per card, a bar per level, and marks one card "Next".
-import { CARD_LEVELS, levelIncluded } from './levels';
+import { CARD_LEVELS, levelIncluded, levelKey } from './levels';
 import type { Card, LevelChoice } from './types';
 
 export type CardProgress = 'known' | 'shaky' | 'new';
@@ -25,7 +25,7 @@ export const PROGRESS_LABEL: Record<CardProgress, string> = {
 export function nextCardId(cards: Card[], levels: LevelChoice): string | undefined {
   for (const level of [...CARD_LEVELS, undefined]) {
     if (!levelIncluded(level, levels)) continue;
-    const group = cards.filter((c) => c.level === level);
+    const group = cards.filter((c) => (c.level ? levelKey(c.level) : undefined) === level);
     const pick = group.find((c) => cardProgress(c) === 'shaky') ?? group.find((c) => cardProgress(c) === 'new');
     if (pick) return pick.id;
   }

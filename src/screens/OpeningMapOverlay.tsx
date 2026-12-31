@@ -29,7 +29,9 @@ import { allowScreenOff, keepScreenOn } from '../keepAwake';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from '../storage';
 import type { Arrow, BoardMove, Card, CardLevel, CardMode, OpeningStartPosition } from '../types';
 
-const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan' };
+const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan', variation: 'plan', middlegame: 'plan' };
+// A main variation (level 3) is a Plan card (setup) or a Reactions card (a line).
+const modeOf = (c: CardSpec) => (c.kind === 'variation' && c.boards[0]?.kind === 'reactions' ? 'reactions' : MODE[c.kind]);
 
 function OpeningMapOverlay({
   repertoireId,
@@ -185,7 +187,7 @@ function OpeningMapOverlay({
         openingId: opening.id,
         order,
         name: c.name,
-        mode: MODE[c.kind],
+        mode: modeOf(c),
         boards: c.boards.map((b, i) => {
           const board =
             b.kind === 'plan'
@@ -226,8 +228,8 @@ function OpeningMapOverlay({
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.intro}>
           {upTo === '2'
-            ? 'Cards made from the Lichess explorer for levels 1 and 2: 1 the moves, 2 where your pieces go and your setup move by move. Tick the ones you want; nothing is saved before Create.'
-            : 'Cards made from the Lichess explorer, one or more per level: 1 the moves, 2 your setup, 3a reactions, 3b your threats, 4 other variations. Tick the ones you want; nothing is saved before Create.'}
+            ? 'Cards made from the Lichess explorer for levels 1 and 2: 1 the moves, 2 your answers to single opponent moves and your own threats. Tick the ones you want; nothing is saved before Create.'
+            : 'Cards made from the Lichess explorer, one or more per level: 1 the moves, 2 reactions and your threats, 3 the main variations, 4 the middlegame plan. Tick the ones you want; nothing is saved before Create.'}
         </Text>
         {status && (
           <View style={styles.statusRow}>
@@ -264,9 +266,17 @@ function OpeningMapOverlay({
                   ? `${first.at.path.length ? `After ${label(first.at.path)}` : 'At the start'}: ${first.groups
                       .map((g) => `${g.moves.map((m) => moveLabel(m.move, startPly)).join(' / ')} ${Math.round(g.share * 100)}%`)
                       .join(', ')}`
-                  : 'No opponent choice changes your plan: the Summary holds the whole plan.'}
+                  : 'No opponent choice changes your plan.'}
               </Text>
             </View>
+            {!!built?.decisions?.length && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Main variations (level 3)</Text>
+                {built.decisions.map((d) => (
+                  <Text key={d} style={styles.choiceText}>{d}</Text>
+                ))}
+              </View>
+            )}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Cards</Text>
               {built!.cards.map((c, ci) => {
