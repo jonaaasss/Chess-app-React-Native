@@ -884,7 +884,9 @@ export async function buildOpening(args: {
         const piece = before.pieces[t.from]![1] as 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
         const name = PIECE_NAME[piece];
         const boardsOf = members.flatMap((m) => (m.board.kind === 'plan' && m.board.rule ? [m.board] : []));
-        const triggers = [...new Set(boardsOf.map((b) => b.rule!.trigger))];
+        // Distinct moves only; one move (the same one from two positions) is no list.
+        const distinct = [...new Set(boardsOf.map((b) => b.rule!.trigger))].slice(0, 6);
+        const triggers = distinct.length >= 2 ? distinct : undefined;
         // The pin every merged move leaves (in each of their positions), the
         // one whose pinned piece then threatens something first (Ba6 on c4,
         // not Qe7 on e5 when the queen may also go to e4).
@@ -945,14 +947,14 @@ export async function buildOpening(args: {
           rule = {
             kind,
             trigger: repRule.trigger,
-            triggers,
+            ...(triggers ? { triggers } : {}),
             answer: repRule.answer,
             why: `On ${pin.keep.join(' or ')} the ${name} keeps ${pinnedName} pinned by ${pinnerName}. On any other square (orange dots) ${freeText}, so ${repRule.answer}.${exceptText}`,
             ...(share ? { share } : {}),
             leaves: { piece, keep: pin.keep, line: [pin.pinner, pin.end], ...(except.length ? { except: except.map((e) => e.san) } : {}) }
           };
         } else {
-          rule = { ...repRule, kind, triggers, ...(share ? { share } : {}) };
+          rule = { ...repRule, kind, ...(triggers ? { triggers } : {}), ...(share ? { share } : {}) };
           delete rule.n;
         }
         const title = `${ruleIf(rule)} => ${rule.answer}`;
