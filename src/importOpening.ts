@@ -412,7 +412,7 @@ function square(v: unknown, where: string): string {
 // Levels 2 and 3 (2027-01-02, levelRules.ts): "rule": { kind: "reaction" |
 // "piece" | "recapture", trigger (the opponent's move just played, SAN),
 // answer (your move on the board's position; the board needs its arrow),
-// last [from, to], threats [{from, to, label, gone}], conds [{from, to,
+// last [from, to], threats [{from, to, label, gone, after}], conds [{from, to,
 // label, ok}], branch {n, of}, full, when, why, share, takes [{san, text,
 // conds}], title }.
 function parseLevelRule(v: Record<string, unknown>, where: string, final: GameState, arrows: Arrow[]): BoardRule {
@@ -439,7 +439,7 @@ function parseLevelRule(v: Record<string, unknown>, where: string, final: GameSt
   const threats = list(v.threats, 4, 'threats', (t, w): RuleThreat => {
     if (!isRecord(t)) return fail(`${w} must be an object.`);
     const label = optStr(t.label, `${w} "label"`)?.trim();
-    return { from: square(t.from, `${w} "from"`), to: square(t.to, `${w} "to"`), ...(label ? { label } : {}), ...(t.gone === true ? { gone: true } : {}) };
+    return { from: square(t.from, `${w} "from"`), to: square(t.to, `${w} "to"`), ...(label ? { label } : {}), ...(t.gone === true ? { gone: true } : {}), ...(t.after === true ? { after: true } : {}) };
   });
   const conds = list(v.conds, 4, 'conds', cond);
   const takes = list(v.takes, 3, 'takes', (t, w): RuleTake => {

@@ -42,7 +42,9 @@ import type { Arrow, BoardRule, PieceRoute, RuleCond, RuleTake, RuleThreat } fro
 
 export const LEVEL_RULES = {
   share: 0.1, // a main variant / a split: at least this share of the games there
-  minWeight: 0.01, // a split, a reaction: at least this share of the opening's games
+  minWeight: 0.01, // a split: at least this share of the opening's games
+  common: 0.05, // a reaction: the trigger and each answer in at least this share of the opening's games (rarer answers are left out)
+  minMains: 2, // a reaction: its common answers together in at least this many main variants
   maxMove: 15, // a variant stops at this move number at the latest
   minGames: 30, // fewer games in a position: the variant stops there
   sound: 30, // centipawns: another way to take back this close to the best = A
@@ -347,6 +349,26 @@ function hasMove(inst: Instance, m: { piece: string; from: string; to: string },
   return false;
 }
 
+// Whether threat `th` comes from the move `m`: the piece that moved makes
+// it, or it runs through the square the move left (a discovered attack).
+function byMove(after: GameState, th: { from: string; to: string }, m: { from: string; to: string }): boolean {
+  if (th.from === m.to) return true;
+  const p = after.pieces[th.from];
+  if (!p || !'BRQ'.includes(p[1])) return false;
+  const f = (sq: string) => sq.charCodeAt(0) - 97;
+  const r = (sq: string) => Number(sq[1]) - 1;
+  const df = Math.sign(f(th.to) - f(th.from));
+  const dr = Math.sign(r(th.to) - r(th.from));
+  let x = f(th.from) + df;
+  let y = r(th.from) + dr;
+  while (x !== f(th.to) || y !== r(th.to)) {
+    if (String.fromCharCode(97 + x) + (y + 1) === m.from) return true;
+    x += df;
+    y += dr;
+  }
+  return false;
+}
+
 // Whether a piece on `sq` (of either side) attacks `target` in `st`.
 function attacks(st: GameState, sq: string, target: string): boolean {
   const p = st.pieces[sq];
@@ -626,8 +648,19 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
     }
     return out.slice(0, 2);
   };
+  // Main variant of a position: the opponent's first move (4.c3, 4.O-O, ...),
+  // plus every later split whose branch still has ≥ 10% of the opening's
+  // games (the Scotch: 5.Nxc6 bxc6 6.e5 and 6.Bd3 are two; the 4.b4 gambit,
+  // 14% in all, stays one).
+  const mainKey = new Map<TreeNode, string>();
+  const assign = (n: TreeNode, key: string) => {
+    mainKey.set(n, key);
+    if (n.own) assign(n.own.node, key);
+    for (const c of n.opp) assign(c.node, n === tree || (n.opp.length > 1 && c.node.weight >= R.share) ? `${key} ${c.move.san}`.trim() : key);
+  };
+  assign(tree, '');
   const level2: CardSpec[] = [];
-  const sorted = [...trigs.values()].filter((t) => t.weight >= R.minWeight).sort((x, y) => y.weight - x.weight);
+  const sorted = [...trigs.values()].filter((t) => t.weight >= R.common).sort((x, y) => y.weight - x.weight);
   for (const t of sorted) {
     if (level2.length >= R.maxReactions || cancelled?.()) break;
     onProgress?.(`Reactions: !${t.san}…`);
@@ -638,13 +671,33 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
     const gw = (g: typeof t.insts) => g.reduce((s, i) => s + i.weight, 0);
     const main = t.insts[0];
     const trigMove = main.path[main.path.length - 1];
-    const threatsOf = (i: Instance): RuleThreat[] =>
-      threatsMade(i.before, trigMove.from === i.path[i.path.length - 1].from ? i.path[i.path.length - 1] : trigMove, opp)
+    // Only what the move itself threatens (Jonas 2027-01-02: cxd4 is not
+    // !e5's threat): the piece that moved, or a piece behind its old square;
+    // or a threat the move frees that your answer meets directly (after !Bb5
+    // the bishop is no longer taken, so exf6 is a threat: Ne4 moves the
+    // knight away); a counter-threat does not count (d5 is no answer to cxd4). After your answer
+    // also your own new threat (dxc4 after d5).
+    const shownThreat = (i: Instance, th: { from: string; to: string; san: string; target: string; gain: number }, trig: Move) =>
+      byMove(i.state, th, trig) || /moves the|takes the|pins|stops|defends/.test(threatAnswer(i.state, i.answer, th, you) ?? '');
+    const threatsOf = (i: Instance): RuleThreat[] => {
+      const trig = i.path[i.path.length - 1];
+      const theirs = threatsMade(i.before, trig, opp)
+        .filter((th) => shownThreat(i, th, trig))
         .slice(0, 2)
-        .map((th) => ({ from: th.from, to: th.to, label: th.san, ...(threatAnswer(i.state, i.answer, th, you) ? { gone: true } : {}) }));
+        .map((th): RuleThreat => ({ from: th.from, to: th.to, label: th.san, ...(threatAnswer(i.state, i.answer, th, you) ? { gone: true } : {}) }));
+      const after = play(i.state, i.answer)?.next;
+      const mine = after
+        ? threatsMade(i.state, i.answer, you)
+            .filter((th) => byMove(after, th, i.answer))
+            .slice(0, 1)
+            .map((th): RuleThreat => ({ from: th.from, to: th.to, label: th.san, after: true }))
+        : [];
+      return [...theirs, ...mine];
+    };
     const whyOf = (i: Instance, extra: string[]): string => {
       const parts = extra.filter(Boolean);
-      for (const th of threatsMade(i.before, i.path[i.path.length - 1], opp).slice(0, 1)) {
+      const trig = i.path[i.path.length - 1];
+      for (const th of threatsMade(i.before, trig, opp).filter((x) => shownThreat(i, x, trig)).slice(0, 1)) {
         const ans = threatAnswer(i.state, i.answer, th, you);
         // The threat says it all: no second sentence about the same move.
         const k = parts.findIndex((x) => x.startsWith(`!${t.san} `) || x.startsWith('after other moves'));
@@ -734,8 +787,8 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
     }
     // A reaction holds in more than one position (Jonas: "only one main
     // variation where the bishop is on a5: no reaction").
-    // Main variant = the opponent's first move of the opening (4.c3, 4.O-O, ...).
-    const mainOf = (i: Instance) => keyOf(i.path[0]);
+    // Main variant: see mainKey.
+    const mainOf = (i: Instance & { node: TreeNode }) => mainKey.get(i.node) ?? keyOf(i.path[0]);
     const mains = new Set(related.map(mainOf));
     if (mains.size < 2) {
       decisions.push(`!${t.san}: no reaction (only in the main variant ${related[0].path[0].san}: after ${lineText(related[0].path)} ${bare(related[0].answer.san)}; that is part of it, level 3)`);
@@ -744,12 +797,23 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
     const rgroups = new Map<string, typeof t.insts>();
     for (const i of related) rgroups.set(keyOf(i.answer), [...(rgroups.get(keyOf(i.answer)) ?? []), i]);
     const rw = gw(related);
-    const kept = [...rgroups.values()].sort((x, y) => gw(y) - gw(x)).filter((g, k) => k === 0 || gw(g) / rw >= R.share).slice(0, R.maxBranches);
-    const rest = related.filter((i) => !kept.some((g) => g.includes(i)));
-    const ignore = [...loose, ...rest];
+    // Only answers that come often (Jonas 2027-01-02): each in ≥ 5% of the
+    // opening's games and in ≥ 2 main variants; a rare answer is left out
+    // (its positions stay in level 3), so !Nc3 ⇒ Ne7 from one deep line is no rule.
+    const common = (g: typeof t.insts) => gw(g) >= R.common;
+    const all = [...rgroups.values()].sort((x, y) => gw(y) - gw(x));
+    const kept = all.filter((g) => common(g) && gw(g) / rw >= R.share).slice(0, R.maxBranches);
+    const keptMains = new Set(kept.flat().map(mainOf)).size;
+    if (kept.length === 0 || keptMains < R.minMains) {
+      decisions.push(`!${t.san}: no reaction (answers in ${pct(R.common)} of the games must together come in ${R.minMains} main variants: ${all.map((g) => `${bare(g[0].answer.san)} ${pct(gw(g))} in ${new Set(g.map(mainOf)).size}`).join(', ')})`);
+      continue;
+    }
+    // The rare answers' positions are left out; the unrelated ones count
+    // against a condition (a rule may not hold where the move is unrelated).
+    const ignore = [...loose];
     const reasonsOf = (i: Instance) => answerReasons(i);
     // B: one answer, in every position where the answer has to do with the move.
-    if (kept.length === 1 && gw(kept[0]) / t.weight >= R.same && new Set(kept[0].map(mainOf)).size >= 2) {
+    if (kept.length === 1) {
       const y = kept[0][0].answer;
       const m0 = kept[0][0];
       const n = new Set(kept[0].map(mainOf)).size;
@@ -762,7 +826,7 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
         conds: reasonsOf(m0),
         full: `!${t.san} => ${bare(y.san)}`,
         why: whyOf(m0, [rel.get(m0) ?? '']),
-        share: `The same answer in ${n} main variants (${pct(gw(kept[0]) / t.weight)} of the games)`
+        share: `The same answer in ${n} main variants (${pct(gw(kept[0]))} of the games after the opening's moves)`
       };
       level2.push({
         id: newId(),
@@ -772,7 +836,8 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
         level: '2',
         boards: [boardFor(m0, rule, [`!${t.san} => ${bare(y.san)} (the same in ${n} main variants: ${kept[0].map((i) => `after ${lineText(i.path)}`).slice(0, 3).join('; ')}).`])]
       });
-      decisions.push(`!${t.san}: B (${bare(y.san)} in ${n} main variants, ${pct(gw(kept[0]) / t.weight)})`);
+      const rare = all.filter((g) => !kept.includes(g));
+      decisions.push(`!${t.san}: B (${bare(y.san)} in ${n} main variants, ${pct(gw(kept[0]))} of the games)${rare.length ? ` (left out, rare: ${rare.map((g) => `${bare(g[0].answer.san)} ${pct(gw(g))}`).join(', ')})` : ''}`);
       continue;
     }
     // C: each answer with a condition that holds in all its positions and in

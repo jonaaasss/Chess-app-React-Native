@@ -409,6 +409,7 @@ export interface RuleThreat {
   to: string;
   label?: string; // "exf6"
   gone?: boolean;
+  after?: boolean; // your own threat, shown only after your answer (dxc4 after d5)
 }
 
 export interface RuleCond {

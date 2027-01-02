@@ -13,40 +13,106 @@
   .you { color:var(--t2); font-style:italic; font-size:13px; margin:0 0 6px; }
   .rule { color:#DCE2EC; margin:0 0 6px; }
   .ex { color:#9FD9B8; font-size:13px; }
+  h2.sec { font-size:18px; margin:22px 0 8px; max-width:900px; }
+  nav.toc { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; max-width:900px; }
+  nav.toc a { color:#F2F4F8; background:#17243b; border-radius:999px; padding:6px 10px; text-decoration:none; font-size:13px; }
+  table.nums { border-collapse:collapse; width:100%; max-width:900px; font-size:13px; }
+  table.nums th, table.nums td { text-align:left; padding:7px 8px; border-bottom:1px solid #1d2a44; vertical-align:top; }
+  table.nums th { color:var(--t2); font-weight:600; }
+  table.nums td.v { color:#F2C94C; font-weight:700; white-space:nowrap; }
+  table.nums td.c { color:var(--t2); font-family:ui-monospace, monospace; font-size:12px; }
 </style>
 </head>
 <body>
 <h1>Begrippen en afspraken</h1>
-<p class="sub">Elk begrip als vaste regel die de code volgt, zonder AI. Jouw woorden in cursief, de regel eronder, een voorbeeld uit je Scotch 4...Nf6 (Lichess-database, blitz, 1600–1999) in het groen. Voorstel van 2 januari 2027, wacht op je akkoord.</p>
+<p class="sub">Elk begrip en elk getal dat de code gebruikt om level 1 tot 3 te maken, als vaste regel zonder AI. Jouw woorden in cursief, de regel eronder, een voorbeeld in het groen (Lichess-database, blitz, 1600–1999). Verandert een regel of een getal in de code, dan verandert deze pagina mee. Bijgewerkt op 2 januari 2027.</p>
+<nav class="toc"><a href="#basis">Basis</a><a href="#varianten">Varianten en zetten</a><a href="#reacties">Reacties</a><a href="#bord">Op het bord</a><a href="#levels">Levels</a><a href="#getallen">Alle getallen</a></nav>
 <div id="root"></div>
+<div id="getallen"></div>
 <script>
+// [groep, naam, jouw woorden, regel, voorbeeld]
 const RULES = [
-  ['Aantallen en winrate', 'Rating van het gekoppelde Lichess-account, alleen het tijdsformaat dat het meest gespeeld is.',
+  ['basis', 'Aantallen en winrate', 'Rating van het gekoppelde Lichess-account, alleen het tijdsformaat dat het meest gespeeld is.',
    'Bron = het account van je Lichess-token (Settings). <b>Formaat</b> = bullet, blitz, rapid of classical met de meeste partijen; <b>rating</b> = je rating in dat formaat. Explorer: alleen dat formaat, jouw ratingband plus de buurband die het dichtst bij je rating ligt. Minder dan 100 partijen in een stelling: de volgende buurband erbij. <b>Winrate</b> = (winst + ½ remise) / partijen, voor jouw kleur. Opnieuw opgehaald bij het starten als het ouder is dan 7 dagen; zonder token: de rating die je zelf invult, blitz + rapid + classical.',
    'blitz (1269 partijen) · 1727 → banden 1600 en 1800'],
-  ['Jouw zet', '(Afspraak van vroeger: winrate bij jouw niveau, minstens 30 partijen.) "De bedoeling is wel als mogelijk om Nf6 te spelen als eerste move behalve tegen !b4 aangezien dat de loper aanvalt. (...) Je moet zelf aangeven of ik Bb6 of Nf6 moet spelen."',
-   'Van de zetten met ≥30 partijen en ≥10% die Stockfish hoogstens 0,3 pion slechter vindt dan de beste (de <b>gezonde zetten</b>): de hoogste winrate. Is er geen: de beste zet van Stockfish. <b>Overal dezelfde zet</b>: speel je in een zwaardere main variant al dezelfde zet (zelfde stuk, van hetzelfde veld naar hetzelfde veld) en is die hier ook gezond, dan wordt het die, ook als een andere zet een hogere winrate heeft. De zwaarste main varianten kiezen eerst.',
+  ['varianten', 'Jouw zet', '(Afspraak van vroeger: winrate bij jouw niveau, minstens 30 partijen.) "De bedoeling is wel als mogelijk om Nf6 te spelen als eerste move behalve tegen !b4 aangezien dat de loper aanvalt. (...) Je moet zelf aangeven of ik Bb6 of Nf6 moet spelen."',
+   'Van de zetten met ≥30 partijen en ≥10% die Stockfish hoogstens 0,3 pion slechter vindt dan de beste (de <b>gezonde zetten</b>): de hoogste winrate. Is er geen: de beste zet van Stockfish. <b>Overal dezelfde zet</b>: speel je op hetzelfde zetnummer in een zwaardere main variant al dezelfde zet (zelfde stuk, van hetzelfde veld naar hetzelfde veld) en is die hier ook gezond, dan wordt het die, ook als een andere zet een hogere winrate heeft. De zwaarste main varianten kiezen eerst.',
    'Anti-Italiaans: 4...Nf6 tegen 4.c3, 4.O-O en 4.d3; tegen 4.b4 4...Bxb4'],
-  ['Openingszetten', 'Zetten vanaf de beginstelling tot en met jouw zet nadat de stelling de naam van de variant krijgt.',
+  ['varianten', 'Openingszetten', 'Zetten vanaf de beginstelling tot en met jouw zet nadat de stelling de naam van de variant krijgt.',
    'De zetten van de <b>openingsnaam die je bij de opening kiest</b> (Lichess-namenlijst), plus jouw volgende zet (regel "Jouw zet") als de naam op een zet van de tegenstander eindigt. Een diepere naam op dezelfde lijn telt niet.',
    'Scotch Game = 1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4, + 4...Nf6'],
-  ['Main varianten', 'Eerste zet na de openingszetten die in minstens 10% van de partijen voorkomt.',
-   'Elke zet van de tegenstander direct na de openingszetten met <b>≥10%</b> (formaat en band van jouw account). Een main variant loopt door met jouw zet en de meest gespeelde tegenzet, en splitst waar een tegenzet ≥10% heeft en die stelling nog ≥1% van de partijen van de openingsstelling heeft; hij stopt als je gerokeerd hebt en je lopers en paarden ontwikkeld zijn (ten laatste zet 15).',
+  ['varianten', 'Main varianten', 'Eerste zet na de openingszetten die in minstens 10% van de partijen voorkomt.',
+   'Elke zet van de tegenstander direct na de openingszetten met <b>≥10%</b> (formaat en band van jouw account). Een main variant loopt door met jouw zet en de meest gespeelde tegenzet, en splitst waar een tegenzet ≥10% heeft en die stelling nog ≥1% van de partijen van de openingsstelling heeft; hij stopt als je gerokeerd hebt en je lopers en paarden ontwikkeld zijn (ten laatste zet 15). <b>Welke main variant</b> een stelling is: de eerste zet van de tegenstander, plus elke latere splitsing waarvan de tak nog ≥10% van de partijen heeft.',
    '5.Nxc6 51% · 5.Nc3 39%; na 5...bxc6: 6.Bd3 33% · 6.e5 30% · 6.Nc3 26%'],
-  ['Reactie', 'A) slag met ≥2 manieren om terug te nemen; B) zet zonder dreiging waarna bijna altijd dezelfde zet komt, of max. 3 reacties afhankelijk van de stelling. "Reacties moeten van toepassing zijn op alle main variaties." "De move die je doet moet iets te maken hebben met de move die de andere doet."',
-   'Een <b>zet van de tegenstander (trigger)</b> in je main varianten, in alle stellingen waar hij voorkomt (samen ≥1% van de partijen). <b>Main variant</b> = de eerste zet van de tegenstander na de openingszetten (4.c3, 4.O-O, ...). Eerst twee proeven per stelling: <b>1. Jouw zet heeft met de trigger te maken</b>: op het bord (je slaat het stuk dat zette, je zet een stuk weg dat het aanvalt of dekt het, je valt het stuk aan, of je beantwoordt zijn dreiging), of in de cijfers (na de trigger kiezen spelers je zet minstens 2× zo vaak en 20 procentpunt meer dan na de andere gewone zetten van de tegenstander daar, hoogstens 3 met ≥30 partijen). <b>2. Minstens 2 main varianten</b>: blijft er na proef 1 maar één main variant over, dan is het geen reactie maar een deel van die variant (level 3). Dan: <b>A</b> slag waarop jij ≥2 terugnames hebt die Stockfish hoogstens 0,3 pion slechter vindt; <b>B</b> overal hetzelfde antwoord: "!X ⇒ Y"; <b>C</b> hoogstens 3 antwoorden, elk met een voorwaarde uit de lijst hieronder die precies zijn stellingen scheidt van alle andere (ook van de stellingen waar de zet niets met de trigger te maken heeft); alleen het meest gespeelde mag "anders" zijn, en enkel als zulke stellingen er niet zijn. Een antwoord onder 10% valt weg; één antwoord zonder voorwaarde: geen reactie.',
+  ['reacties', 'Reactie', 'A) slag met ≥2 manieren om terug te nemen; B) zet zonder dreiging waarna bijna altijd dezelfde zet komt, of max. 3 reacties afhankelijk van de stelling. "Reacties moeten van toepassing zijn op alle main variaties." "De move die je doet moet iets te maken hebben met de move die de andere doet."',
+   'Een <b>zet van de tegenstander (trigger)</b> in je main varianten, in alle stellingen waar hij voorkomt (samen ≥1% van de partijen). Eerst twee proeven per stelling: <b>1. Jouw zet heeft met de trigger te maken</b>: op het bord (je slaat het stuk dat zette, je zet een stuk weg dat het aanvalt of dekt het, je valt het stuk aan, of je beantwoordt zijn dreiging), of in de cijfers (na de trigger kiezen spelers je zet minstens 2× zo vaak en 20 procentpunt meer dan na de andere gewone zetten van de tegenstander daar, hoogstens 3 met ≥30 partijen). <b>2. Veel voorkomen</b> (zie hieronder): ≥5%, en samen ≥2 main varianten; anders is het een deel van die variant (level 3). Dan: <b>A</b> slag waarop jij ≥2 terugnames hebt die Stockfish hoogstens 0,3 pion slechter vindt; <b>B</b> één antwoord blijft over: "!X ⇒ Y"; <b>C</b> hoogstens 3 antwoorden, elk met een voorwaarde uit de lijst hieronder die precies zijn stellingen scheidt van alle andere (ook van de stellingen waar de zet niets met de trigger te maken heeft); alleen het meest gespeelde mag "anders" zijn, en enkel als zulke stellingen er niet zijn. Een antwoord onder 10% valt weg; één antwoord zonder voorwaarde: geen reactie.',
    'd6 na !O-O: geen reactie (ook na andere zetten) · Ba5 na !c3 in de b4-variant: geen reactie (één main variant) · !Bb5 ⇒ exd4 als je loper op c5 aangevallen is · anders Ne4'],
-  ['Voorwaarden', '"als g4 gedekt is", "als de dames elkaar zien na dxc6", "na rokade", "als Qe7". "De stippellijn \'Bishop pins f3\' is de reden dat je Bh5 speelt, niet de andere."',
+  ['reacties', 'Voorwaarden', '"als g4 gedekt is", "als de dames elkaar zien na dxc6", "na rokade", "als Qe7". "De stippellijn \'Bishop pins f3\' is de reden dat je Bh5 speelt, niet de andere."',
    'Een vaste lijst die de code op het bord nagaat, eenvoudigste eerst: <b>1</b> het veld van je zet is veilig (wordt niet met winst genomen); <b>2</b> na de andere zet kan de tegenstander de dames ruilen; <b>3</b> een stuk staat gepend; <b>4</b> een bepaalde zet staat al op het bord; <b>5</b> jij of de tegenstander heeft gerokeerd; <b>6</b> een stuk van jou staat aangevallen. Alleen een voorwaarde die met jouw zet te maken heeft: de penning raakt het veld of het stuk van je zet, de zet op het bord raakt je stuk of zijn veld, het aangevallen stuk is het stuk dat je zet (of je slaat de aanvaller), rokade alleen bij een zet naar de koning toe. Voorwaarde 4 in een reactie alleen met een zet van de tegenstander (in level 3 ook een eigen zet: "g7 na Qe7"). De code neemt de eerste die de stellingen scheidt.',
    '!e5: voorwaarde 1 (g4 gedekt door Lc8) scheidt Ng4 van Qe7'],
-  ['Tekens op het bord', '"Een rode pijl moet steeds een dreiging zijn." "Het is wel goed dat je stippellijnen gebruikt als voorwaarden."',
+  ['bord', 'Tekens op het bord', '"Een rode pijl moet steeds een dreiging zijn." "Het is wel goed dat je stippellijnen gebruikt als voorwaarden."',
    '<b>Rode pijl</b> = een dreiging, van jou of van de tegenstander, altijd als pijl (ook exf6 en Nxe4, en een aangevallen stuk van jou). <b>Groene pijl</b> = jouw zet. <b>Stippellijn</b> = alleen <b>de reden</b>: een verband tussen stukken op het bord ("Bishop defends", "Queen stops Ng4", "Bishop pins f3", "Queens trade"), groen als het klopt, rood als het niet klopt, met een label in woorden, nooit een zetnaam. Een zet die al op het bord staat of een rokade krijgt geen stippellijn ("Bishop on b4", "King castled" zeggen niets): alleen tekst. Gele vakjes = laatste zet van de tegenstander; een dreiging die weg is, wordt vaag.',
    '!e5: rode pijl exf6 · groene stippellijn "Bishop defends"'],
-  ['Level 3 per stuk', '(Jouw hoofdstukken "BB" en "BW": donkere en lichte loper.)',
+  ['levels', 'Level 3 per stuk', '(Jouw hoofdstukken "BB" en "BW": donkere en lichte loper.)',
    'Per paard, loper en de dame het veld waar het in elke main variant het eerst heen gaat (een stuk dat in minder dan 10% van de partijen beweegt krijgt geen kaart; een veld onder 10% van zijn zetten valt weg). Overal hetzelfde: één bord. Anders één bord per veld, met een voorwaarde uit de lijst; het veld met de meeste partijen heet "anders"; daarna een bord met alle velden en hun voorwaarde.',
    'donkere loper: b4 als !Nc3 · g7 na Qe7 · anders e7'],
+  ['basis', 'Partijen na de openingszetten', '"Bv in meer dan 5% van games na de opening moves?"',
+   'De maat voor "hoe vaak": het aandeel van de partijen <b>vanaf de stelling na de openingszetten</b> (jouw formaat en band) die in een bepaalde stelling uitkomen. Een stelling twee zetten verder met 60% en dan 30% is 0,6 × 0,3 = 18%. Elk percentage op een kaart ("7% of games") is deze maat, tenzij er "there" staat: dan is het het aandeel in die ene stelling.',
+   'na 4...Nf6: 5.Nxc6 bxc6 6.e5 = ongeveer 15% van de partijen'],
+  ['basis', 'Gezonde zet', '',
+   'Een zet met minstens 30 partijen en 10% in die stelling, die Stockfish hoogstens 0,3 pion slechter vindt dan de beste van die zetten.',
+   'Anti-Italiaans na 4.c3: Nf6 en Bb6 zijn allebei gezond'],
+  ['varianten', 'Trigger', '(Jouw "!X": een zet van de tegenstander.)',
+   'Dezelfde zet van de tegenstander (hetzelfde stuk van hetzelfde veld naar hetzelfde veld), in alle stellingen van je main varianten waar hij voorkomt. Zijn aandeel = de som van die stellingen.',
+   '!e5 komt voor na 4.c3 Nf6 5.d4 exd4 6.e5 én in de 4.b4-lijn'],
+  ['reacties', 'Veel voorkomen', '"Reacties moeten er enkel zijn als dat veel voorkomt."',
+   'Een reactie telt alleen als de trigger in <b>≥5%</b> van de partijen na de openingszetten voorkomt, elk antwoord ook in <b>≥5%</b> (een zeldzamer antwoord valt weg, zijn stellingen gaan naar level 3), en de antwoorden die overblijven samen in <b>≥2 main varianten</b> staan. Terugnemen (A) mag in één main variant.',
+   '!Nc3 ⇒ Nxe4 (5%, één main variant): geen reactie · !e5 ⇒ d5 (14%, twee): wel'],
+  ['reacties', 'Heeft met de zet te maken', '"De move die je doet moet iets te maken met de move die de andere doet."',
+   'Jouw antwoord slaat het stuk dat zette, zet een stuk weg dat die zet aanvalt, dekt zo\'n stuk, valt het stuk dat zette aan, of beantwoordt zijn dreiging. Anders in de cijfers: na de trigger kiezen spelers het minstens <b>2×</b> zo vaak en <b>20 procentpunt</b> meer dan na de andere gewone zetten van de tegenstander daar (hoogstens <b>3</b>, elk met ≥30 partijen).',
+   'd6 na !O-O: niet (ook na andere zetten) · Ne4 na !Bb5: wel (de loper staat niet meer aangevallen, dus dreigt exf6)'],
+  ['bord', 'Dreiging', '"Een rode pijl moet steeds een dreiging zijn." "!cxd4 staat hier ook als threat maar dat komt niet door !e5."',
+   'Een slag die materiaal wint na een korte telling. Op een reactiebord alleen wat <b>de getoonde zet</b> dreigt: het stuk dat zette, een stuk achter het veld dat het verliet, of een dreiging die de zet vrijmaakt en die jouw antwoord rechtstreeks beantwoordt (wegzetten, slaan, pennen, dekken; een tegendreiging telt niet). Na je antwoord verschijnt ook <b>jouw eigen nieuwe dreiging</b>. Hoogstens 2 van de tegenstander en 1 van jou.',
+   '!e5: rode pijl exf6 (niet cxd4); na d5 jouw rode pijl dxc4'],
+  ['bord', 'Reden', '"De stippellijn \'Bishop pins f3\' is de reden dat je Bh5 speelt."',
+   'Wat op het bord uitlegt waarom je die zet speelt, als stippellijn: de voorwaarde die de antwoorden scheidt, een penning van je antwoord op het stuk dat net zette, of een stuk dat je antwoord dekt en dat de zet aanvalt.',
+   'Qe7 na !e5: "Queen pins e5" (exf6 kan niet meer)'],
+  ['levels', 'Level 1 · The moves', '"Bij level 1 wil ik nog steeds de openingszetten zien."',
+   'Eén kaart met de openingszetten vanaf de beginstelling, en hoe vaak de tegenstander elke zet speelt.',
+   '1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4 Nf6'],
+  ['levels', 'Level 2 · Reactions', '',
+   'Eén kaart per reactie (regels hierboven), hoogstens <b>12</b>, de meest gespeelde eerst. Een kaart met voorwaarden heeft één bord per antwoord, het antwoord zonder voorwaarde ("anders") laatst.',
+   '!e5 ⇒ d5 · !Bb5 ⇒ Ne4'],
+  ['levels', 'Golden dataset', '"Maak een golden dataset. Dat zijn voorbeelden die klaar zijn."',
+   'Voorbeelden die jij goedkeurde als klaar (tabblad Golden). De generator wordt ermee vergeleken: dezelfde soort reacties, velden en redenen.',
+   'Anti-Scotch: !Nc3 ⇒ Bb4 · !e5 ⇒ Ng4 of Qe7 · !Nxc6 ⇒ bxc6'],
 ];
-document.getElementById('root').innerHTML = RULES.map((r) => `<div class="r"><h2>${r[0]}</h2><p class="you">${r[1]}</p><p class="rule">${r[2]}</p><div class="ex">${r[3]}</div></div>`).join('');
+const GROUPS = [['basis', 'Basis'], ['varianten', 'Varianten en zetten'], ['reacties', 'Reacties'], ['bord', 'Op het bord'], ['levels', 'Levels']];
+document.getElementById('root').innerHTML = GROUPS.map(([g, title]) => `<h2 class="sec" id="${g}">${title}</h2>` + RULES.filter((r) => r[0] === g).map((r) => `<div class="r"><h2>${r[1]}</h2>${r[2] ? `<p class="you">${r[2]}</p>` : ''}<p class="rule">${r[3]}</p><div class="ex">${r[4]}</div></div>`).join('')).join('');
+// [getal, waarde, waarvoor, naam in de code]
+const NUMS = [
+  ['Partijen in een stelling', '≥ 30', 'minder: de variant stopt; een zet telt pas als gezond met zoveel partijen', 'LEVEL_RULES.minGames, RATED_MOVE_RULE.minGames'],
+  ['Aandeel van een zet in zijn stelling', '≥ 10%', 'gezonde zet, main variant, splitsing, antwoord van een reactie (naast de 5%)', 'LEVEL_RULES.share, RATED_MOVE_RULE.minShare'],
+  ['Stockfish-marge', '0,3 pion', 'gezonde zet; twee terugnames even goed (A)', 'LEVEL_RULES.sound, RATED_MOVE_RULE.sound'],
+  ['Splitsing van een main variant', '≥ 1%', 'een tweede tegenzet telt als die stelling nog zoveel van de partijen heeft', 'LEVEL_RULES.minWeight'],
+  ['Eigen main variant bij een splitsing', '≥ 10%', 'een tak na een splitsing is een eigen main variant als hij zoveel van de partijen heeft (Scotch 6.e5 en 6.Bd3: twee; de 4.b4-lijn, 14% samen: één)', 'mainKey in levelRuleCards'],
+  ['Einde van een variant', 'zet 15', 'of eerder: gerokeerd en geen paard of loper meer thuis', 'LEVEL_RULES.maxMove'],
+  ['Stellingen in de boom', '≤ 220', 'de meest gespeelde eerst', 'LEVEL_RULES.maxPositions'],
+  ['Reactie: trigger en elk antwoord', '≥ 5%', 'van de partijen na de openingszetten', 'LEVEL_RULES.common'],
+  ['Reactie: main varianten', '≥ 2', 'de antwoorden samen (terugnemen A uitgezonderd)', 'LEVEL_RULES.minMains'],
+  ['Reactie: heeft met de zet te maken (cijfers)', '2× en +20 punt', 'tegenover hoogstens 3 andere zetten daar met ≥ 30 partijen', 'relatedTo'],
+  ['Reactie: antwoorden', '≤ 3', 'per kaart', 'LEVEL_RULES.maxBranches'],
+  ['Reactiekaarten', '≤ 12', 'de meest gespeelde eerst', 'LEVEL_RULES.maxReactions'],
+  ['Dreigingen op een bord', '≤ 2 + 1', 'van de tegenstander, plus jouw eigen na je antwoord', 'threatsOf'],
+  ['Stippellijnen op een bord', '≤ 3', 'de reden(en)', 'conds slice(0, 3)'],
+  ['Level 3: stuk beweegt', '≥ 10%', 'van de partijen, anders geen kaart', 'LEVEL_RULES.share'],
+  ['Level 3: veld', '≥ 10%', 'van de zetten van dat stuk; hoogstens 4 velden', 'LEVEL_RULES.maxPieceSquares'],
+  ['Ratingband', 'jouw band + buurband', 'bv. 1727 → 1600 en 1800 (= 1600–1999)', 'bandsFor'],
+  ['Te weinig partijen in de band', '< 100', 'dan komt de volgende buurband erbij', 'widerBandsFor'],
+  ['Account opnieuw ophalen', 'na 7 dagen', 'rating en formaat van je Lichess-account', 'refreshAccountRating'],
+];
+document.getElementById('getallen').innerHTML = `<h2 class="sec" id="getallen-h">Alle getallen</h2><table class="nums"><tr><th>Wat</th><th>Getal</th><th>Waarvoor</th><th>In de code</th></tr>${NUMS.map((n) => `<tr><td>${n[0]}</td><td class="v">${n[1]}</td><td>${n[2]}</td><td class="c">${n[3]}</td></tr>`).join('')}</table>`;
+
 </script>
 </body>
 </html>

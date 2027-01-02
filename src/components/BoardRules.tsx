@@ -196,6 +196,8 @@ function Chip({ x, y, text, fill, opacity = 1 }: { x: number; y: number; text: s
 
 // The opponent's threats: solid red arrows with the move as label ("exf6"),
 // shown before you answer; a threat your answer takes away is faint after it.
+// The threats as red arrows: the opponent's before you answer (faint once
+// your answer meets it), your own new threat after your answer.
 export function RuleThreatsSvg({ threats, done, size, flipped }: { threats: RuleThreat[]; done: boolean; size: number; flipped: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 8 8" style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -205,6 +207,8 @@ export function RuleThreatsSvg({ threats, done, size, flipped }: { threats: Rule
         </Marker>
       </Defs>
       {threats.map((t, i) => {
+        // Your own threat (after) appears only once you have answered.
+        if (t.after && !done) return null;
         const a = center(t.from, flipped);
         const b = center(t.to, flipped);
         const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;

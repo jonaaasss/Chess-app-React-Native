@@ -74,6 +74,7 @@ export const TESTS: TestCase[] = [
   { id: 'italian-v2', title: 'Italian (Black), levels 1 to 4 (v2)', color: 'b', pipeline: 'openingMap', startSans: ITALIAN },
   // The rules of 2027-01-02 (levelRules.ts): levels 1 to 3, blitz 1600-1800 as Jonas's account.
   { id: 'italian-rules', title: 'Anti-Italian (Black): levels by the rules', color: 'b', pipeline: 'openingMap', startSans: ITALIAN, upTo: '3', rating: { speed: 'blitz', rating: 1727 } },
+  { id: 'scotch-rules', title: 'Anti-Scotch (Black, golden): levels by the rules', color: 'b', pipeline: 'openingMap', startSans: SCOTCH_NF6, upTo: '3', rating: { speed: 'blitz', rating: 1727 } },
   { id: 'scotch-v2', title: 'Scotch (Black), levels 1 to 4 (v2)', color: 'b', pipeline: 'openingMap', startSans: SCOTCH },
   { id: 'vienna-gambit-v2', title: 'Vienna Gambit (White), levels 1 to 4 (v2)', color: 'w', pipeline: 'openingMap', startSans: VIENNA_GAMBIT },
   { id: 'vienna-v2', title: 'Vienna Game (White), levels 1 to 4 (v2)', color: 'w', pipeline: 'openingMap', startSans: VIENNA },
