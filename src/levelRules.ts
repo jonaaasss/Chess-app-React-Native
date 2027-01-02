@@ -21,7 +21,8 @@
 //      (conditionFor); no condition: no reaction (the positions stay in
 //      level 3).
 // Level 3, per piece: where each of your knights, bishops and your queen
-//   goes first in each variant. Everywhere the same square: one board.
+//   that the opening's moves left at home goes first in each variant (later
+//   moves are level 4). Everywhere the same square: one board.
 //   Otherwise one board per square with a condition; the square with the
 //   most games is "else". Then a board with all its squares to draw.
 // On the boards (Jonas, "Tekens op het bord"): the opponent's last move in
@@ -904,7 +905,14 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
   const level3: CardSpec[] = [];
   onProgress?.('Level 3: where each piece goes…');
   type Go = { to: string; san: string; insts: (Instance & { node: TreeNode })[]; weight: number };
-  const homes = Object.entries(start.pieces).filter(([, p]) => p && p[0] === you && 'NBQ'.includes(p[1])).map(([sq]) => sq);
+  // Only the pieces the opening's moves have not developed yet, each only
+  // with its first move (Jonas 2027-01-02: later moves are level 4).
+  const r1 = you === 'w' ? '1' : '8';
+  const HOME: Record<string, string> = { [`b${r1}`]: 'N', [`g${r1}`]: 'N', [`c${r1}`]: 'B', [`f${r1}`]: 'B', [`d${r1}`]: 'Q' };
+  const mine = Object.entries(start.pieces).filter(([, p]) => p && p[0] === you && 'NBQ'.includes(p[1]));
+  const homes = mine.filter(([sq, p]) => HOME[sq] === p![1]).map(([sq]) => sq);
+  const developed = mine.filter(([sq, p]) => HOME[sq] !== p![1]).map(([sq, p]) => `${p![1]}${sq}`);
+  if (developed.length) decisions.push(`Level 3 leaves out ${developed.join(', ')}: developed in the opening's moves`);
   for (const home of homes) {
     const code = start.pieces[home]!;
     const goes = new Map<string, Go>();
