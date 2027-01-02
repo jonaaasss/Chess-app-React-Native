@@ -76,6 +76,7 @@ interface ParsedCard {
   mode: 'plan' | 'reactions' | 'summary';
   fastRevision?: boolean;
   level?: CardLevel;
+  summaryOf?: CardLevel; // the summary card at the end of that level
   boards: ParsedBoard[];
 }
 export interface ParsedImport {
@@ -841,7 +842,8 @@ export function parseOpeningImport(raw: string): ParseResult {
       boardCount += boards.length;
       if (c.fastRevision !== undefined && typeof c.fastRevision !== 'boolean') return fail(`${where} "${name}": "fastRevision" must be true or false.`);
       if (c.level !== undefined && !isCardLevel(c.level)) return fail(`${where} "${name}": "level" must be "1", "2", "3" or "4" (older files: "3a", "3b").`);
-      return { name, mode, boards, fastRevision: c.fastRevision === true ? true : undefined, ...(isCardLevel(c.level) ? { level: c.level } : {}) };
+      if (c.summaryOf !== undefined && (!isCardLevel(c.summaryOf) || mode !== 'plan')) return fail(`${where} "${name}": "summaryOf" must be a level ("2" or "3") on a Plan card.`);
+      return { name, mode, boards, fastRevision: c.fastRevision === true ? true : undefined, ...(isCardLevel(c.level) ? { level: c.level } : {}), ...(isCardLevel(c.summaryOf) ? { summaryOf: c.summaryOf } : {}) };
     });
     if (cards.filter((c) => c.mode === 'summary').length > 1) return fail('An opening can have only one Summary card.');
     // Every link must name another card of this import.
@@ -1037,7 +1039,8 @@ function buildCard(openingId: string, order: number, pc: ParsedCard): Card {
     mode: pc.mode,
     boards: pc.boards.map((b, i) => (pc.mode === 'reactions' ? buildReactionsBoard(i, b) : buildBoard(i, b))),
     ...(pc.fastRevision ? { fastRevision: true } : {}),
-    ...(pc.level ? { level: pc.level } : {})
+    ...(pc.level ? { level: pc.level } : {}),
+    ...(pc.summaryOf ? { summaryOf: pc.summaryOf } : {})
   };
 }
 

@@ -42,6 +42,7 @@ export function toImportJson(o: GenOpening): string {
         mode: c.mode,
         ...(c.fastRevision ? { fastRevision: true } : {}),
         ...(c.level ? { level: c.level } : {}),
+        ...(c.summaryOf ? { summaryOf: c.summaryOf } : {}),
         boards: c.boards.map((b) => ({
           moves: b.moves.join(' '),
           text: b.text,

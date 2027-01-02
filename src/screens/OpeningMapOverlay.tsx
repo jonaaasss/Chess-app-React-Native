@@ -196,7 +196,8 @@ function OpeningMapOverlay({
           return { ...board, id: b.id };
         }),
         fastRevision: true,
-        ...(c.level ? { level: c.level } : {})
+        ...(c.level ? { level: c.level } : {}),
+        ...(c.summaryOf ? { summaryOf: c.summaryOf } : {})
       }));
       await setOpeningSummary(opening.id, built.openingSummary);
       for (const card of cards) await saveCard(card);

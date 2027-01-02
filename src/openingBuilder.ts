@@ -94,6 +94,7 @@ export interface CardSpec {
   info: string; // one line for the list on screen
   boards: BoardSpec[];
   level?: CardLevel; // with levels: the level of understanding the card belongs to
+  summaryOf?: CardLevel; // the summary card at the end of that level (Card.summaryOf)
 }
 
 export interface BuiltOpening {
@@ -154,6 +155,7 @@ export async function buildOpening(args: {
     if (upTo >= LEVEL_RANK['2'] && !cancelled?.()) {
       const lr = await levelRuleCards({ start: result.root.state, startPly, setup, yourColor, fetcher, engineEval, engineLines, newId, source, onProgress, cancelled });
       cards.push(...lr.level2);
+      if (lr.summary2) cards.push(lr.summary2);
       if (upTo >= LEVEL_RANK['3']) cards.push(...lr.level3);
       decisions.push(...lr.decisions);
     }

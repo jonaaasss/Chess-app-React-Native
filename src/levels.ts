@@ -128,7 +128,8 @@ export function orderByLevel(cards: Card[], shuffle?: <T>(xs: T[]) => T[]): Card
   for (const r of [...groups.keys()].sort((a, b) => a - b)) {
     let g = groups.get(r)!;
     if (shuffle) g = shuffle(g);
-    out.push(...g.filter((c) => c.mode === 'summary'), ...g.filter((c) => c.mode !== 'summary'));
+    // The level's own summary card (summaryOf) always last.
+    out.push(...g.filter((c) => c.mode === 'summary'), ...g.filter((c) => c.mode !== 'summary' && !c.summaryOf), ...g.filter((c) => c.mode !== 'summary' && c.summaryOf));
   }
   return out;
 }

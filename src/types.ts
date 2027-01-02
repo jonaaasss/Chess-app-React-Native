@@ -555,6 +555,11 @@ export interface Card {
   fastRevision?: boolean;
   // The level this card belongs to; unset = no level, always studied.
   level?: CardLevel;
+  // Set: this card is the summary at the end of that level (Jonas,
+  // 2027-01-02): Study shows every rule board of the level's other cards on
+  // one screen, then tests them mixed (LevelSummaryStudy). Its own boards are
+  // a copy of those, used when the level has no rule boards (left).
+  summaryOf?: CardLevel;
   // How the last Study session went for this card (round 1 only, so a retry
   // round never hides a mistake); unset = never studied. Drives Known /
   // Shaky / New on the Cards screen (src/cardProgress.ts).

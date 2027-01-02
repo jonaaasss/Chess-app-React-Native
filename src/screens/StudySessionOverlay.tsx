@@ -31,6 +31,7 @@ import { openReactionBoardEditor } from './ReactionBoardEditorOverlay';
 import { ReactionStudy } from './ReactionStudy';
 import { ReactionModeSwitch } from '../components/ReactionModeSwitch';
 import { PlanStudy } from './PlanStudy';
+import { LevelSummaryStudy } from './LevelSummaryStudy';
 import { effectiveLevels, levelIncluded, levelTitle, openingHasLevels, orderByLevel } from '../levels';
 
 // Skip-to-next glyph, drawn (not a Unicode character) like the app's other icons.
@@ -456,7 +457,8 @@ function StudySessionOverlay({
   // card's overview pops up here, and `after` (the move-on that would
   // otherwise have happened right away) only runs once it's dismissed.
   function maybeShowOverview(after: () => void) {
-    if (!card || card.boards.length <= 1) {
+    // A level's summary card is its own overview already.
+    if (!card || card.boards.length <= 1 || card.summaryOf) {
       after();
       return;
     }
@@ -868,6 +870,18 @@ function StudySessionOverlay({
               onGuideEvent={item?.guide ? handleGuideEvent : undefined}
               onCardSaved={item?.guide ? undefined : setCard}
               onShowLines={() => scrollRef.current?.scrollToEnd({ animated: true })}
+            />
+          </View>
+        ) : card.summaryOf && !previewing && !item?.guide ? (
+          // The summary at the end of a level: overview, mixed test, result.
+          <View style={styles.studyBody}>
+            <LevelSummaryStudy
+              key={`${roundNumber}-${index}`}
+              card={card}
+              yourColor={yourColor}
+              boardStyle={boardStyle}
+              onResult={finishCard}
+              onScrollTop={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
             />
           </View>
         ) : isPlanLike(card.mode) ? (

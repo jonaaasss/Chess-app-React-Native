@@ -52,6 +52,7 @@ const MODE_LABELS: Record<Card['mode'], string> = {
 };
 
 function cardSubtitle(card: Card): string {
+  if (card.summaryOf) return `Everything of level ${card.summaryOf} · then a test`;
   const n = card.boards.length;
   return `${MODE_LABELS[card.mode]} · ${n} board${n === 1 ? '' : 's'}`;
 }
@@ -91,8 +92,9 @@ function CardRow({
   // "Summary", one named "Summary: Mieses Variation" "Summary · Mieses Variation".
   const summaryRest = prefix === 'Summary ·' ? shownName.trim().replace(/^summary\s*(:\s*|$)/i, '') : null;
   const title = summaryRest === null ? `${prefix} ${label}` : summaryRest ? `${prefix} ${summaryRest}` : 'Summary';
-  const mode = modeColors[card.mode] ?? modeColors.others;
-  const modeIcon = <IconTile name={MODE_ICONS[card.mode]} color={mode.fg} background={mode.bg} size={44} />;
+  // The summary at the end of a level: gold, like the Summary of an opening.
+  const mode = card.summaryOf ? { fg: colors.gold, bg: 'rgba(240,154,38,0.16)' } : modeColors[card.mode] ?? modeColors.others;
+  const modeIcon = <IconTile name={card.summaryOf ? 'summary' : MODE_ICONS[card.mode]} color={mode.fg} background={mode.bg} size={44} />;
 
   useEffect(() => {
     if (!editing) return;

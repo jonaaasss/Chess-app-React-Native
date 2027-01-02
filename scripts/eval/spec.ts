@@ -27,6 +27,7 @@ export interface GenCard {
   mode: 'summary' | 'plan' | 'reactions';
   fastRevision?: boolean;
   level?: CardLevel; // the level of understanding (levels.ts)
+  summaryOf?: CardLevel; // the summary at the end of that level
   boards: GenBoard[];
 }
 

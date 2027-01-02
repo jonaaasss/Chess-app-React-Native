@@ -31,7 +31,7 @@
 //   red when not), labelled in words about what the piece does.
 // Plain data only, like openingBuilder.ts.
 import { createGameState, isSquareAttacked, legalMovesFrom, makeMove, type GameState } from './chessEngine';
-import { startingPosition, toFen } from './chess';
+import { MAX_BOARDS, startingPosition, toFen } from './chess';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { lineOf } from './levelCards';
 import { captureThreats, threatAnswer, threatsMade } from './moveIdeas';
@@ -543,6 +543,9 @@ export interface LevelRulesArgs {
 export interface LevelRulesResult {
   level2: CardSpec[];
   level3: CardSpec[];
+  // The summary at the end of level 2 (Jonas, 2027-01-02): a copy of every
+  // reaction board, shown on one screen and then tested mixed.
+  summary2?: CardSpec;
   tree: TreeNode;
   decisions: string[];
 }
@@ -1014,7 +1017,25 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
     });
     decisions.push(`${name}: ${order.map((g) => `${g.san} ${conds.get(g.to)?.phrase ?? (order.length > 1 ? 'else' : 'always')}`).join(', ')}${list.length > shown.length ? ` (left out, no condition: ${list.filter((g) => !shown.includes(g)).map((g) => g.san).join(', ')})` : ''}`);
   }
-  return { level2, level3, tree, decisions };
+  // Level 2 ends with its summary: every reaction board (each branch of a C
+  // reaction its own question), in the order of the cards.
+  const reactionBoards = level2.flatMap((c) => c.boards.filter((b) => b.kind === 'plan' && b.rule));
+  const summary2: CardSpec | undefined =
+    reactionBoards.length >= 2
+      ? {
+          id: newId(),
+          kind: 'reaction2',
+          name: 'Level 2 summary',
+          info: `${level2.length} reactions on one screen, then a mixed test`,
+          level: '2',
+          summaryOf: '2',
+          // A card holds at most MAX_BOARDS; Study takes the boards live from
+          // the level's cards, these are the stand-in.
+          boards: reactionBoards.slice(0, MAX_BOARDS).map((b) => ({ ...b, id: newId() }))
+        }
+      : undefined;
+  if (summary2) decisions.push(`Level 2 summary: ${reactionBoards.length} boards from ${level2.length} reactions`);
+  return { level2, level3, summary2, tree, decisions };
 }
 
 // The level 1 card: the moves from the standard start to the opening's start.

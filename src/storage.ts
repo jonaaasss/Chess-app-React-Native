@@ -566,7 +566,8 @@ export async function moveOrDuplicateCard(
       name: card.name,
       mode: card.mode,
       boards: card.boards.map((rb) => cloneReactionBoard(rb, uid())),
-      ...(card.level ? { level: card.level } : {})
+      ...(card.level ? { level: card.level } : {}),
+      ...(card.summaryOf ? { summaryOf: card.summaryOf } : {})
     };
     s.cards.push(newCard);
   }
