@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study: eerst de dreiging, dan jouw pijl</title>
+<style>
+  :root { --bg:#071126; --surface:#101B30; --high:#17243B; --control:#1F2E4A; --t1:#F2F4F8; --t2:#A6B0C3; --t3:#7E8AA1;
+          --green:#138349; --gtext:#2FB86A; --gold:#F09A26; --cream:#FDF3E6; --red:#F47C7C; --purple:#A855F7; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0b0f1a; color:var(--t1); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header.page { padding:24px 24px 8px; max-width:1400px; margin:0 auto; }
+  header.page h1 { font-size:22px; margin:0 0 6px; }
+  header.page p { margin:0; color:var(--t2); font-size:14px; max-width:900px; }
+  section.opt { max-width:1400px; margin:18px auto 30px; padding:0 24px; }
+  .opt-head { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  .letter { display:inline-flex; width:34px; height:34px; border-radius:17px; align-items:center; justify-content:center; background:var(--cream); color:#101B30; font-weight:800; font-size:18px; }
+  .letter.now { background:var(--control); color:var(--t2); font-size:13px; width:auto; padding:0 12px; }
+  .opt-head h2 { font-size:19px; margin:0; }
+  .tag { font-size:12px; padding:3px 9px; border-radius:10px; background:rgba(168,85,247,.2); color:#D8B4FE; }
+  .tag.rec { background:rgba(19,131,73,.25); color:#7CE0A6; }
+  .frames { display:flex; gap:18px; flex-wrap:wrap; }
+  .frame { width:300px; }
+  .cap { font-size:12.5px; color:var(--t2); margin:6px 2px 0; line-height:1.35; }
+  .cap b { color:var(--t1); }
+  .phone { width:300px; height:600px; background:var(--bg); border-radius:26px; border:1px solid #26324a; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+  .top { display:flex; align-items:center; padding:12px 12px 4px; }
+  .back { width:30px; height:30px; border-radius:15px; background:var(--control); display:flex; align-items:center; justify-content:center; color:var(--t1); font-size:15px; }
+  .ttl { flex:1; text-align:center; margin-right:30px; }
+  .ttl .s { font-size:10px; color:var(--t2); }
+  .ttl .s b { color:var(--gold); font-weight:600; }
+  .ttl .m { font-size:14px; font-weight:700; }
+  .prog { margin:4px 12px 0; display:flex; align-items:center; gap:8px; font-size:10px; color:var(--t2); }
+  .round { background:var(--control); padding:2px 8px; border-radius:9px; }
+  .bar { flex:1; height:4px; background:var(--control); border-radius:2px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--green); }
+  .status { text-align:center; font-size:10.5px; color:var(--gtext); margin:6px 0 4px; font-weight:600; }
+  .card { margin:0 10px; background:var(--surface); border:1px solid #1d2a44; border-radius:12px; padding:8px 10px; }
+  .card .k { font-size:10px; color:var(--t2); display:flex; align-items:center; gap:6px; }
+  .dot { width:12px; height:12px; border-radius:6px; background:var(--green); display:inline-block; }
+  .card .q { font-size:15px; font-weight:700; margin-top:2px; }
+  .card .a { font-size:11px; color:var(--t2); margin-top:2px; line-height:1.35; }
+  .chip { display:inline-block; padding:1px 7px; border-radius:8px; font-size:11px; font-weight:700; }
+  .chip.g { background:var(--green); color:#fff; }
+  .chip.p { background:rgba(168,85,247,.25); color:#E9D5FF; }
+  .chip.gr { background:var(--control); color:var(--t2); }
+  .mv { color:var(--gold); font-weight:600; }
+  .mvo { color:var(--red); font-weight:600; }
+  .boardwrap { margin:6px 8px 0; position:relative; }
+  .nav { display:flex; gap:8px; justify-content:center; margin-top:8px; }
+  .nav span { width:54px; height:34px; border-radius:9px; background:var(--control); display:flex; align-items:center; justify-content:center; color:var(--t2); font-size:15px; }
+  .nav span.on { background:#2A3D5E; color:var(--t1); }
+  .foot { margin-top:auto; border-top:1px solid #1d2a44; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-size:10px; color:var(--t2); background:var(--surface); }
+  .pen { width:28px; height:28px; border-radius:14px; background:var(--control); display:flex; align-items:center; justify-content:center; }
+  .steps { display:flex; gap:4px; margin:6px 10px 0; }
+  .step { flex:1; border-radius:9px; padding:4px 5px; background:var(--surface); border:1px solid #1d2a44; font-size:10px; color:var(--t3); text-align:center; line-height:1.2; min-height:34px; }
+  .step b { display:block; font-size:11px; color:var(--t2); }
+  .step.done { border-color:#1f5f3c; }
+  .step.done b { color:var(--gtext); }
+  .step.opp b { color:var(--t2); }
+  .step.thr { border-color:#7c3aed; background:rgba(124,58,237,.14); }
+  .step.thr b { color:#E9D5FF; }
+  .step.now { border-color:var(--gold); background:rgba(240,154,38,.12); }
+  .step.now b { color:var(--gold); }
+  .fork { margin:3px 10px 0 auto; width:fit-content; font-size:10px; color:#F3C98B; background:rgba(240,154,38,.12); border:1px dashed #a0641a; border-radius:8px; padding:2px 7px; }
+  .collapsed { margin:6px 10px 0; font-size:10.5px; color:var(--t3); background:var(--surface); border:1px solid #1d2a44; border-radius:10px; padding:6px 10px; display:flex; justify-content:space-between; }
+  .callout { position:absolute; left:10px; right:10px; background:#3b0d12; border:1px solid #DC2626; color:#FECACA; font-size:10.5px; border-radius:8px; padding:5px 8px; line-height:1.3; }
+  .meta { font-size:13px; color:var(--t2); margin:10px 2px 0; max-width:960px; line-height:1.5; }
+  .meta b { color:var(--t1); }
+  table.score { border-collapse:collapse; font-size:11.5px; margin-top:8px; }
+  table.score td { border:1px solid #24304a; padding:2px 6px; text-align:center; color:var(--t2); }
+  table.score td.ok { color:#7CE0A6; }
+  table.score td.no { color:#F47C7C; }
+  table.score td.na { color:#56627a; }
+  .moves { margin:6px 10px 0; font-size:11px; color:var(--t2); background:var(--surface); border-radius:9px; padding:5px 8px; border:1px solid #1d2a44; }
+  .hand { position:absolute; font-size:22px; }
+  @media (max-width:700px) { .frames { flex-direction:column; align-items:center; } }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Study van level 2 en 3: eerst de dreiging, dan jouw pijl</h1>
+  <p>Probleem: je moet een pijl tekenen terwijl je nog niet weet waarom, en daarna legt de paarse dreigingspijl zich over je groene antwoord. De uitleg boven het bord verklapt bovendien het antwoord. Alle borden hieronder zijn echte stellingen uit de gegenereerde French: Tarrasch (level 2: <span class="mvo">!f6</span> ⇒ <span class="mv">exf6</span>; level 3: 3...<span class="mvo">c5</span>).</p>
+</header>
+<div id="root"></div>
+<script>
+const POS = {"rule":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e6":"bP","d4":"wP","d5":"bP","d2":"wN","e5":"wP","d7":"bN","d3":"wB","c6":"bN","f3":"wN"},"moves":["e4","e6","d4","d5","Nd2","Nf6","e5","Nfd7","c3","c5","Bd3","Nc6","Ngf3","cxd4","cxd4"],"arrows":[{"from":"f7","to":"f6","color":"darkGreen"},{"from":"e5","to":"f6","color":"darkGreen"}],"rule":{"kind":"step","trigger":"f6","answer":"exf6","why":"!f6 keeps !Ng5 out and threatens fxe5 (the pawn on e5); exf6 moves the pawn away.","share":"Played in 70% of the games there","marks":[{"kind":"threat","from":"f6","to":"e5","label":"fxe5"}]}},"threat":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g8":"bN","g7":"bP","g2":"wP","g1":"wN","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wN","e6":"bP","d4":"wP","d7":"bN"},"moves":["e4","e6","d4","d5","Nd2","dxe4","Nxe4","Nd7"],"arrows":[{"from":"f1","to":"b5","color":"green"}],"text":"Your threat: Bb5 pins the knight on d7.\nHere most players choose Nf3 (77%).\nAlso about Stockfish's best in 1 other position of your lines.\nRight after 3...Nf6 it does not work: 0.4 pawn worse than Stockfish's best (+0.2 vs +0.6).\nSource: Lichess explorer (Lichess 2200–2500) and Stockfish"},"c5":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b8":"bN","b7":"bP","b2":"wP","c8":"bB","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g8":"bN","g7":"bP","g2":"wP","g1":"wN","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","e6":"bP","d4":"wP","d5":"bP","d2":"wN","c5":"bP"},"moves":["e4","e6","d4","d5","Nd2","c5"],"arrows":[{"from":"g1","to":"f3","color":"green"},{"from":"e4","to":"d5","color":"orange"},{"from":"b8","to":"c6","color":"darkOrange","belongsTo":"e4d5"},{"from":"f1","to":"b5","color":"darkOrange","belongsTo":"e4d5"},{"from":"f1","to":"c4","color":"red"},{"from":"e1","to":"g1","color":"blue"}],"text":"!c5 (26% of the games): your setup, in order.\n1 Ngf3\n2a exd5 · 2b !Nc6 => Bb5 (4...Nc6 5.exd5 exd5 6.Bb5) · 2b !Nf6 => Bb5+ (4...Nf6 5.exd5 exd5 6.Bb5+)\n3 Bc4\n4 O-O\nUntil you castle.\nSource: Lichess explorer (Lichess 2200–2500) and Stockfish"},"c5nc6":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g8":"bN","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","d4":"wP","d5":"bP","d2":"wN","c5":"bP","f3":"wN","c6":"bN"}},"c5ngf3":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b8":"bN","b7":"bP","b2":"wP","c8":"bB","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g8":"bN","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","e6":"bP","d4":"wP","d5":"bP","d2":"wN","c5":"bP","f3":"wN"}},"ruleF6":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e6":"bP","d4":"wP","d5":"bP","d2":"wN","e5":"wP","d7":"bN","d3":"wB","c6":"bN","f3":"wN","f6":"bP"}},"ruleExf6":{"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e6":"bP","d4":"wP","d5":"bP","d2":"wN","d7":"bN","d3":"wB","c6":"bN","f3":"wN","f6":"wP"}}};
+const FILES = 'abcdefgh';
+const GLYPH = { K:'\u265A', Q:'\u265B', R:'\u265C', B:'\u265D', N:'\u265E', P:'\u265F' };
+const COL = { green:'#2FB86A', dark:'#1E7A4A', grey:'#9AA4B6', purple:'#A855F7', orange:'#F09A26', darkOrange:'#B8690F', red:'#EF6B6B', blue:'#5AA7F0', gold:'#F09A26' };
+const S = 35.5; // square size (284 / 8)
+function xy(sq) { return [FILES.indexOf(sq[0]) * S + S / 2, (8 - Number(sq[1])) * S + S / 2]; }
+function arrow(a, id) {
+  const [x1, y1] = xy(a.from), [x2, y2] = xy(a.to);
+  const c = COL[a.color] || a.color;
+  const w = a.w || 7;
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  const head = a.head || 15;
+  const ex = x2 - ux * head * 0.9, ey = y2 - uy * head * 0.9;
+  let body;
+  if (a.curve) {
+    // bulge to the side: quadratic curve
+    const mx = (x1 + ex) / 2 - uy * a.curve, my = (y1 + ey) / 2 + ux * a.curve;
+    body = `<path d="M${x1},${y1} Q${mx},${my} ${ex},${ey}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${a.dash ? `stroke-dasharray="${a.dash}"` : ''} opacity="${a.op ?? 0.92}"/>`;
+    const tx = ex - mx, ty = ey - my, tl = Math.hypot(tx, ty);
+    const vx = tx / tl, vy = ty / tl;
+    const hx = ex + vx * head * 0.9, hy = ey + vy * head * 0.9;
+    body += `<polygon points="${hx},${hy} ${ex - vy * head * 0.6},${ey + vx * head * 0.6} ${ex + vy * head * 0.6},${ey - vx * head * 0.6}" fill="${c}" opacity="${a.op ?? 0.92}"/>`;
+  } else {
+    body = `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${a.dash ? `stroke-dasharray="${a.dash}"` : ''} opacity="${a.op ?? 0.92}"/>`;
+    body += `<polygon points="${x2},${y2} ${ex - uy * head * 0.6},${ey + ux * head * 0.6} ${ex + uy * head * 0.6},${ey - ux * head * 0.6}" fill="${c}" opacity="${a.op ?? 0.92}"/>`;
+  }
+  if (a.label) {
+    const lx = a.lx ?? (x1 + x2) / 2, ly = a.ly ?? (y1 + y2) / 2;
+    body += `<rect x="${lx - 16}" y="${ly - 8}" width="32" height="15" rx="7" fill="${c}"/><text x="${lx}" y="${ly + 3.5}" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">${a.label}</text>`;
+  }
+  return body;
+}
+window.BOARDS = [];
+function board(pieces, o = {}) {
+  window.BOARDS.push([...(o.under || []), ...(o.arrows || [])].map((a) => [a.from, a.to, !!a.curve]));
+  let s = `<svg viewBox="0 0 284 284" width="284" height="284" style="display:block;border-radius:6px">`;
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const light = (r + f) % 2 === 0;
+    s += `<rect x="${f * S}" y="${r * S}" width="${S}" height="${S}" fill="${light ? '#EBEFD0' : '#6A9A58'}"/>`;
+  }
+  for (const h of o.hl || []) { const [x, y] = xy(h.sq); s += `<rect x="${x - S / 2}" y="${y - S / 2}" width="${S}" height="${S}" fill="${h.c}" opacity="${h.op ?? 0.45}"/>`; }
+  for (const g of o.ghost || []) { const [x, y] = xy(g.sq); s += `<text x="${x}" y="${y + 11}" font-size="30" text-anchor="middle" fill="${g.p[0] === 'w' ? '#fff' : '#000'}" opacity="0.25">${GLYPH[g.p[1]]}</text>`; }
+  for (const [sq, p] of Object.entries(pieces)) {
+    const [x, y] = xy(sq);
+    const white = p[0] === 'w';
+    s += `<text x="${x}" y="${y + 11}" font-size="30" text-anchor="middle" fill="${white ? '#fff' : '#111'}" stroke="${white ? '#222' : '#000'}" stroke-width="${white ? 0.9 : 0.4}">${GLYPH[p[1]]}</text>`;
+  }
+  for (const a of o.under || []) s += arrow(a);
+  for (const r of o.rings || []) {
+    const [x, y] = xy(r.sq);
+    s += `<circle cx="${x}" cy="${y}" r="${S / 2 - 2.5}" fill="none" stroke="${COL[r.c] || r.c}" stroke-width="3.2" ${r.dash ? 'stroke-dasharray="4 3"' : ''}/>`;
+    if (r.label) s += `<rect x="${x - 17}" y="${y + S / 2 - 9}" width="34" height="14" rx="7" fill="${COL[r.c] || r.c}"/><text x="${x}" y="${y + S / 2 + 1.5}" font-size="9" font-weight="700" fill="#fff" text-anchor="middle">${r.label}</text>`;
+  }
+  for (const a of o.arrows || []) s += arrow(a);
+  for (const d of o.dots || []) { const [x, y] = xy(d.sq); s += `<circle cx="${x}" cy="${y}" r="5" fill="${COL[d.c] || d.c}"/>`; }
+  s += `</svg>`;
+  return s;
+}
+function phone({ title, sub = 'French: Tarrasch (3.<b>Nd2</b>)', n = '2 / 7', pct = 28, status = '', above = '', brd = '', below = '', nav = true, callout = null }) {
+  return `<div class="phone">
+    <div class="top"><div class="back">&#8592;</div><div class="ttl"><div class="s">${sub}</div><div class="m">${title}</div></div></div>
+    <div class="prog"><span class="round">Round 1</span><span class="bar"><i style="width:${pct}%"></i></span><span>${n}</span></div>
+    ${status ? `<div class="status">${status}</div>` : ''}
+    ${above}
+    <div class="boardwrap">${brd}</div>
+    ${nav ? `<div class="nav"><span>&#171;</span><span>&#8249;</span><span class="on">&#8250;</span><span class="on">&#187;</span></div>` : ''}
+    ${below}
+    ${callout ? `<div class="callout" style="top:${callout.top}px">${callout.text}</div>` : ''}
+    <div class="foot"><span class="pen">&#9998;</span><span>&#9197; Skip</span></div>
+  </div>`;
+}
+const R = POS.rule, C5 = POS.c5;
+const F6 = POS.ruleF6.pieces, EXF6 = POS.ruleExf6.pieces;
+const mv = (m) => `<span class="mv">${m}</span>`, mo = (m) => `<span class="mvo">${m}</span>`;
+function frame(html, cap) { return `<div class="frame">${html}<div class="cap">${cap}</div></div>`; }
+
+const OPTIONS = [
+  { letter: 'Nu', now: true, name: 'Zoals het nu is',
+    frames: [
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — Dark green arrows: 0 of 1',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Rule of thumb</div><div class="q">If ${mo('!f6')}</div><div class="a">Your answer?</div></div>`,
+        brd: board(R.pieces, { arrows: [{ from: 'f7', to: 'f6', color: 'dark', w: 6 }] }) }),
+        '<b>1.</b> Je moet meteen tekenen; waarom !f6 gevaarlijk is, staat nergens.'),
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — Board complete!',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Rule of thumb</div><div class="q">If ${mo('!f6')}</div><div class="a"><span class="chip g">exf6</span> !f6 keeps !Ng5 out and threatens fxe5; exf6 moves the pawn away.</div></div>`,
+        brd: board(R.pieces, { arrows: [{ from: 'f7', to: 'f6', color: 'dark', w: 6 }, { from: 'e5', to: 'f6', color: 'green' }, { from: 'f6', to: 'e5', color: 'purple', w: 5, dash: '3 3', label: 'fxe5', lx: 218, ly: 110 }] }),
+        callout: { top: 470, text: 'De paarse dreiging fxe5 komt pas na je antwoord en ligt precies over je groene pijl exf6.' } }),
+        '<b>2.</b> Na je antwoord: paars bedekt groen (zelfde vakjes, omgekeerd).'),
+      frame(phone({ title: `3...${mv('c5')}`, n: '5 / 7', pct: 70,
+        above: `<div class="card"><div class="k">DESCRIPTION</div><div class="a" style="color:#F2F4F8">${mo('c5')} (26%): your setup, in order.<br>1 ${mv('Ngf3')}<br>2a ${mv('exd5')} · 2b ${mo('Nc6')} ⇒ ${mv('Bb5')} · 2b ${mo('Nf6')} ⇒ ${mv('Bb5+')}<br>3 ${mv('Bc4')}<br>4 ${mv('O-O')}<br>Until you castle.</div></div><div class="status">Green arrows: 0 of 1</div>`,
+        brd: board(C5.pieces, {}), nav: false,
+        callout: { top: 250, text: 'De uitleg boven het bord verklapt alle zetten; het bord en de knoppen vallen onder de rand.' } }),
+        '<b>3.</b> Level 3: het antwoord staat al in de tekst erboven.')
+    ] },
+  { letter: 'A', name: 'Dreiging eerst, dan weg van het bord',
+    idea: 'Zelfde scherm, andere volgorde: eerst speelt de tegenstander (gele vakjes) en verschijnt zijn dreiging (paars), dan teken jij; zodra je begint, verdwijnt de dreiging van het bord en blijft ze als label in de kaart staan.',
+    plus: 'Kleinste verandering; je weet waarom je tekent.', minus: 'Tijdens het tekenen zie je de dreiging niet meer op het bord, alleen in de tekst.', size: 'klein',
+    frames: [
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Rule of thumb</div><div class="q">If ${mo('!f6')} <span class="chip p">threatens fxe5</span></div><div class="a">Your answer?</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], arrows: [{ from: 'f6', to: 'e5', color: 'purple', w: 6, label: 'fxe5' }] }) }),
+        '<b>1.</b> Zwart speelt f6 (geel: laatste zet) en de dreiging fxe5 verschijnt (paars). Pas dan: "Your answer?"'),
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — Board complete!',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Rule of thumb</div><div class="q">If ${mo('!f6')} <span class="chip p">threatens fxe5</span></div><div class="a"><span class="chip g">exf6</span> moves the threatened pawn away · 70% of the games</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], arrows: [{ from: 'e5', to: 'f6', color: 'green', w: 8 }] }) }),
+        '<b>2.</b> Zodra je tekent, gaat de paarse pijl van het bord; de dreiging blijft als label in de kaart.'),
+      frame(phone({ title: `3...${mv('c5')}`, n: '5 / 7', pct: 70,
+        above: `<div class="card"><div class="k"><span class="dot"></span>Your setup · step 1 of 4</div><div class="q">After ${mo('!c5')} (26%)</div><div class="a">Draw your first move.</div></div>`,
+        brd: board(C5.pieces, { hl: [{ sq: 'c7', c: '#F5D36B', op: 0.5 }, { sq: 'c5', c: '#F5D36B', op: 0.5 }] }),
+        below: `<div class="collapsed"><span>Explanation after your answer</span><span>&#9656;</span></div>` }),
+        '<b>3.</b> Level 3: bord bovenaan, uitleg pas na je antwoord.')
+    ] },
+  { letter: 'B', name: 'Stappenlint boven het bord', rec: true,
+    idea: 'Een lint met de stappen van het bord (tegenstander, dreiging, jij); per stap één vraag, en een vorige pijl krimpt tot een ring op het doelvak, zodat niets over je pijl valt. Level 3 gebruikt hetzelfde lint voor de setup, met de b-stap als aftakking op een eigen bord.',
+    plus: 'Volgorde en voortgang in één blik; werkt hetzelfde op level 2 en 3.', minus: 'Een rij extra boven het bord (36 px).', size: 'middel',
+    frames: [
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8',
+        above: `<div class="steps"><div class="step done opp"><b>!f6</b>played</div><div class="step thr"><b>fxe5</b>threat</div><div class="step"><b>?</b>you</div></div><div class="card" style="margin-top:6px"><div class="a" style="color:#F2F4F8">${mo('!f6')} threatens ${mo('fxe5')}: the pawn on e5 hangs.</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], arrows: [{ from: 'f6', to: 'e5', color: 'purple', w: 6, label: 'fxe5' }] }) }),
+        '<b>1.</b> Stap 1 en 2 spelen vanzelf: f6 (geel: laatste zet), dan de dreiging fxe5 (paars).'),
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — Board complete!',
+        above: `<div class="steps"><div class="step done opp"><b>!f6</b>played</div><div class="step done"><b style="color:#D8B4FE">fxe5</b>threat</div><div class="step done"><b>exf6</b>you ✓</div></div><div class="card" style="margin-top:6px"><div class="a"><span class="chip g">exf6</span> moves the threatened pawn away · 70% of the games</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], rings: [{ sq: 'e5', c: 'purple', dash: true, label: 'fxe5' }], arrows: [{ from: 'e5', to: 'f6', color: 'green', w: 8 }] }) }),
+        '<b>2.</b> Jouw beurt: de dreiging krimpt tot een paarse ring op e5; je pijl exf6 ligt vrij.'),
+      frame(phone({ title: `3...${mv('c5')}`, n: '5 / 7', pct: 70, status: 'Your setup · 26% of the games',
+        above: `<div class="steps"><div class="step done"><b>Ngf3</b>1 ✓</div><div class="step now"><b>?</b>2</div><div class="step"><b>&nbsp;</b>3</div><div class="step"><b>&nbsp;</b>4 castle</div></div><div class="fork">2b: if ${mo('!Nc6')}, own board after step 2</div>`,
+        brd: board(POS.c5ngf3.pieces, { arrows: [{ from: 'g1', to: 'f3', color: 'green', w: 5, op: 0.45 }] }) }),
+        '<b>3.</b> Level 3: de setup als lint (1 tot rokade); stap 1 staat al, nu stap 2.'),
+      frame(phone({ title: `3...${mv('c5')}`, n: '5 / 7', pct: 74, status: 'Step 2b · own board',
+        above: `<div class="steps"><div class="step done"><b>Ngf3</b>1 ✓</div><div class="step done"><b>exd5</b>2 ✓</div><div class="step thr"><b>!Nc6</b>2b</div><div class="step now"><b>?</b>you</div></div><div class="card" style="margin-top:6px"><div class="a" style="color:#F2F4F8">After 4...${mo('Nc6')} 5.${mv('exd5')} ${mo('exd5')}: your move?</div></div>`,
+        brd: board(POS.c5nc6.pieces, { hl: [{ sq: 'e6', c: '#F5D36B', op: 0.5 }, { sq: 'd5', c: '#F5D36B', op: 0.5 }], rings: [{ sq: 'c6', c: '#9AA4B6', dash: true, label: '!Nc6' }] }) }),
+        '<b>4.</b> De b-stap op zijn eigen bord, in de echte stelling (na !Nc6): jij tekent Bb5.')
+    ] },
+  { letter: 'C', name: 'Zetten spelen, geen pijlen', odd: true,
+    idea: 'Je tekent niets: de tegenstander speelt zijn zet echt op het bord, het bedreigde stuk krijgt een paarse ring, en jij sleept je stuk; een pijl kan dus nergens meer overlappen.',
+    plus: 'Voelt als schaken; geen overlap mogelijk.', minus: 'Plan-kaarten met meerdere pijlen tegelijk (setups) worden een reeks zetten.', size: 'groot',
+    frames: [
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Black played ${mo('f6')}</div><div class="q">Play your answer</div><div class="a">Your pawn on e5 is attacked.</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], rings: [{ sq: 'e5', c: 'purple', label: 'fxe5' }] }) }),
+        '<b>1.</b> f6 staat echt op het bord (geel = laatste zet); e5 krijgt een paarse ring.'),
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — Correct!',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Black played ${mo('f6')}</div><div class="q"><span class="chip g">exf6</span> Correct</div><div class="a">The threatened pawn takes first · 70% of the games</div></div>`,
+        brd: board(EXF6, { hl: [{ sq: 'e5', c: '#2FB86A', op: 0.45 }, { sq: 'f6', c: '#2FB86A', op: 0.55 }] }) }),
+        '<b>2.</b> Je sleept e5 naar f6; het bord toont de stelling erna.'),
+      frame(phone({ title: `3...${mv('c5')}`, n: '5 / 7', pct: 70, status: 'Your setup · move 2 of 4',
+        above: `<div class="moves">3...${mo('c5')} 4.${mv('Ngf3')} ✓ … <b style="color:#F09A26">5.?</b></div>`,
+        brd: board(POS.c5ngf3.pieces, { hl: [{ sq: 'g1', c: '#2FB86A', op: 0.35 }, { sq: 'f3', c: '#2FB86A', op: 0.45 }] }),
+        below: `<div class="collapsed"><span>If Black plays !Nc6 the board plays it and asks again</span></div>` }),
+        '<b>3.</b> Level 3: je speelt de setup zet voor zet; een b-stap speelt de tegenstander echt.')
+    ] },
+  { letter: 'D', name: 'Raad eerst de dreiging',
+    idea: 'Na de zet van de tegenstander vraagt de kaart eerst wat hij dreigt (tik het doel); pas dan teken je je antwoord, terwijl de dreiging als ring blijft staan.',
+    plus: 'Je leert het waarom, niet alleen de zet.', minus: 'Elke kaart heeft een vraag meer: trager.', size: 'middel',
+    frames: [
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — question 1 of 2',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Black played ${mo('f6')}</div><div class="q">What does Black threaten?</div><div class="a">Tap the piece under attack.</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], }) }),
+        '<b>1.</b> Vraag 1: wat dreigt !f6? Je tikt op e5.'),
+      frame(phone({ title: 'Rules of thumb', status: 'Board 1 / 8 — question 2 of 2',
+        above: `<div class="card"><div class="k"><span class="dot"></span><span class="chip p">fxe5</span> right</div><div class="q">Your answer?</div><div class="a">Draw the move that deals with it.</div></div>`,
+        brd: board(F6, { hl: [{ sq: 'f7', c: '#F5D36B', op: 0.5 }, { sq: 'f6', c: '#F5D36B', op: 0.5 }], rings: [{ sq: 'e5', c: 'purple', label: 'fxe5' }], arrows: [{ from: 'e5', to: 'f6', color: 'green', w: 8 }] }) }),
+        '<b>2.</b> Vraag 2: de dreiging blijft als ring; jij tekent exf6.'),
+      frame(phone({ title: `3...${mv('c5')}`, n: '5 / 7', pct: 70, status: 'Your setup · question 2 of 5',
+        above: `<div class="card"><div class="k"><span class="dot"></span>Step 1 ${mv('Ngf3')} ✓</div><div class="q">Your second move?</div><div class="a">Then: and if ${mo('!Nc6')}?</div></div>`,
+        brd: board(POS.c5ngf3.pieces, { arrows: [{ from: 'g1', to: 'f3', color: 'green', w: 5, op: 0.45 }] }) }),
+        '<b>3.</b> Level 3: elke setupzet is een vraag; de b-stap komt als eigen vraag.')
+    ] }
+];
+
+const SCORE = {"Nu": {"B1": "✗", "B2": "✓", "B3": "✓", "B4": "✓", "B5": "✓", "B6": "✗", "B7": "✗", "B8": "✓", "B9": "✓", "B13": "✓", "B16": "✓", "B17": "✗"}, "A": {"B1": "✓", "B2": "✓", "B3": "✓", "B4": "✓", "B5": "✓", "B6": "✓", "B7": "✓", "B8": "✓", "B9": "✓", "B13": "✓", "B16": "✗", "B17": "✓"}, "B": {"B1": "✓", "B2": "✓", "B3": "✓", "B4": "✓", "B5": "✓", "B6": "✓", "B7": "✓", "B8": "✓", "B9": "✓", "B13": "✓", "B16": "✓", "B17": "✓"}, "C": {"B1": "✓", "B2": "✓", "B3": "✓", "B4": "✓", "B5": "✓", "B6": "✓", "B7": "✓", "B8": "✓", "B9": "✓", "B13": "✓", "B16": "✓", "B17": "✓"}, "D": {"B1": "✓", "B2": "✓", "B3": "✗", "B4": "✓", "B5": "✓", "B6": "✓", "B7": "✓", "B8": "✓", "B9": "✓", "B13": "✓", "B16": "✓", "B17": "✓"}};
+let html = '';
+for (const o of OPTIONS) {
+  html += `<section class="opt"><div class="opt-head"><span class="letter ${o.now ? 'now' : ''}">${o.letter}</span><h2>${o.name}</h2>${o.odd ? '<span class="tag">onconventioneel</span>' : ''}${o.rec ? '<span class="tag rec">aanbevolen</span>' : ''}</div>`;
+  html += `<div class="frames">${o.frames.join('')}</div>`;
+  if (!o.now) html += `<div class="meta"><b>Idee:</b> ${o.idea}<br><b>+</b> ${o.plus} &nbsp; <b>−</b> ${o.minus} &nbsp; <b>Bouwtijd:</b> ${o.size}</div>`;
+  const sc = SCORE[o.letter];
+  if (sc) {
+    html += `<table class="score"><tr>${Object.keys(sc).map((k) => `<td>${k}</td>`).join('')}</tr><tr>${Object.values(sc).map((v) => `<td class="${v === '✓' ? 'ok' : v === '✗' ? 'no' : 'na'}">${v}</td>`).join('')}</tr></table>`;
+  }
+  const NOTE = { Nu: 'Score 8/12. In de 7 gegenereerde openingen komt de dreiging op alle 33 regelborden pas na je antwoord, en op 6 ervan ligt ze over je antwoordpijl (telling met code).', A: 'Score 11/12. B16 ✗: geen plaats voor de b-stappen van een setup.', B: 'Score 12/12. Overlapcontrole met code op alle getoonde borden: geen pijlen over elkaar.', C: 'Score 12/12, maar de grootste verbouwing: Plan-kaarten worden zettenreeksen.', D: 'Score 11/12. B3 ✗: de b-stap wordt gevraagd zonder eerst de echte stelling te tonen.' };
+  if (NOTE[o.letter]) html += `<div class="cap" style="margin-top:4px">${NOTE[o.letter]}</div>`;
+  html += `</section>`;
+}
+document.getElementById('root').innerHTML = html;
+</script>
+</body>
+</html>

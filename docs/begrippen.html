@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Begrippen en afspraken</title>
+<style>
+  :root { --bg:#071126; --t1:#F2F4F8; --t2:#A6B0C3; }
+  body { margin:0; background:var(--bg); color:var(--t1); font:14px/1.45 Inter, system-ui, sans-serif; padding:16px; }
+  h1 { font-size:20px; margin:0 0 4px; } p.sub { color:var(--t2); margin:0 0 14px; font-size:13px; }
+  .r { background:#101B30; border:1px solid #1d2a44; border-radius:12px; padding:12px 14px; margin:0 0 10px; max-width:900px; }
+  .r h2 { font-size:16px; margin:0 0 6px; }
+  .you { color:var(--t2); font-style:italic; font-size:13px; margin:0 0 6px; }
+  .rule { color:#DCE2EC; margin:0 0 6px; }
+  .ex { color:#9FD9B8; font-size:13px; }
+</style>
+</head>
+<body>
+<h1>Begrippen en afspraken</h1>
+<p class="sub">Elk begrip als vaste regel die de code volgt, zonder AI. Jouw woorden in cursief, de regel eronder, een voorbeeld uit je Scotch 4...Nf6 (Lichess-database, blitz, 1600–1999) in het groen. Voorstel van 2 januari 2027, wacht op je akkoord.</p>
+<div id="root"></div>
+<script>
+const RULES = [
+  ['Aantallen en winrate', 'Rating van het gekoppelde Lichess-account, alleen het tijdsformaat dat het meest gespeeld is.',
+   'Bron = het account van je Lichess-token (Settings). <b>Formaat</b> = bullet, blitz, rapid of classical met de meeste partijen; <b>rating</b> = je rating in dat formaat. Explorer: alleen dat formaat, jouw ratingband plus de buurband die het dichtst bij je rating ligt. Minder dan 100 partijen in een stelling: de volgende buurband erbij. <b>Winrate</b> = (winst + ½ remise) / partijen, voor jouw kleur. Opnieuw opgehaald bij het starten als het ouder is dan 7 dagen; zonder token: de rating die je zelf invult, blitz + rapid + classical.',
+   'blitz (1269 partijen) · 1727 → banden 1600 en 1800'],
+  ['Jouw zet', '(Afspraak van vroeger: winrate bij jouw niveau, minstens 30 partijen.)',
+   'Van de zetten met ≥30 partijen en ≥10% die Stockfish hoogstens 0,3 pion slechter vindt dan de beste: de hoogste winrate. Is er geen: de beste zet van Stockfish.',
+   'na 6.e5: Qe7 (42%, winrate 52%) boven Nd5 (53%, 45%)'],
+  ['Openingszetten', 'Zetten vanaf de beginstelling tot en met jouw zet nadat de stelling de naam van de variant krijgt.',
+   'De zetten van de <b>openingsnaam die je bij de opening kiest</b> (Lichess-namenlijst), plus jouw volgende zet (regel "Jouw zet") als de naam op een zet van de tegenstander eindigt. Een diepere naam op dezelfde lijn telt niet.',
+   'Scotch Game = 1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4, + 4...Nf6'],
+  ['Main varianten', 'Eerste zet na de openingszetten die in minstens 10% van de partijen voorkomt.',
+   'Elke zet van de tegenstander direct na de openingszetten met <b>≥10%</b> (formaat en band van jouw account). Een main variant loopt door met jouw zet en de meest gespeelde tegenzet, en splitst waar een tegenzet ≥10% heeft en die stelling nog ≥1% van de partijen van de openingsstelling heeft; hij stopt als je gerokeerd hebt en je lopers en paarden ontwikkeld zijn (ten laatste zet 15).',
+   '5.Nxc6 51% · 5.Nc3 39%; na 5...bxc6: 6.Bd3 33% · 6.e5 30% · 6.Nc3 26%'],
+  ['Reactie', 'A) slag met ≥2 manieren om terug te nemen; B) zet zonder dreiging waarna bijna altijd dezelfde zet komt, of max. 3 reacties afhankelijk van de stelling.',
+   'Een <b>zet van de tegenstander (trigger)</b> in je main varianten, in alle stellingen waar hij voorkomt (samen ≥1% van de partijen). <b>A</b> slag waarop jij ≥2 terugnames hebt die Stockfish hoogstens 0,3 pion slechter vindt; <b>B</b> jouw zet is in ≥80% van die stellingen (gewogen naar partijen) dezelfde: "!X ⇒ Y"; <b>C</b> anders hoogstens 3 antwoorden, elk met een voorwaarde uit de lijst hieronder die precies die stellingen scheidt. Geen voorwaarde gevonden: geen reactie, de stellingen blijven in level 3. "Zonder dreiging" laat ik weg: jouw !e5 dreigt exf6 en is toch een reactie; de dreiging tonen we wel eerst.',
+   '!Nc3 ⇒ Bb4 (2 stellingen) · !e5 ⇒ Ng4 of Qe7 · !Nxc6 ⇒ bxc6'],
+  ['Voorwaarden', '"als g4 gedekt is", "als de dames elkaar zien na dxc6", "na rokade", "als Qe7".',
+   'Een vaste lijst die de code op het bord nagaat, eenvoudigste eerst: <b>1</b> het veld van je zet is veilig (wordt niet met winst genomen); <b>2</b> na de andere zet kan de tegenstander de dames ruilen; <b>3</b> een stuk staat gepend; <b>4</b> een bepaalde zet staat al op het bord; <b>5</b> jij of de tegenstander heeft gerokeerd; <b>6</b> een stuk van jou staat aangevallen. De code neemt de eerste die de stellingen scheidt.',
+   '!e5: voorwaarde 1 (g4 gedekt door Lc8) scheidt Ng4 van Qe7'],
+  ['Tekens op het bord', '"Een rode pijl moet steeds een dreiging zijn." "Het is wel goed dat je stippellijnen gebruikt als voorwaarden."',
+   '<b>Rode pijl</b> = een dreiging, van jou of van de tegenstander, altijd als pijl (ook exf6 en Nxe4). <b>Groene pijl</b> = jouw zet. <b>Stippellijn</b> = een voorwaarde: groen als ze klopt, rood als ze niet klopt, met een label in woorden over wat het stuk doet ("Bishop defends", "Queen stops Ng4"), nooit een zetnaam. Gele vakjes = laatste zet van de tegenstander; een dreiging die weg is, wordt vaag.',
+   '!e5: rode pijl exf6 · groene stippellijn "Bishop defends"'],
+  ['Level 3 per stuk', '(Jouw hoofdstukken "BB" en "BW": donkere en lichte loper.)',
+   'Per stuk het veld waar het in elke main variant heen gaat. Overal hetzelfde: één bord. Anders één bord per veld, met een voorwaarde uit de lijst; het veld met de meeste partijen heet "anders".',
+   'donkere loper: b4 als !Nc3 · g7 na Qe7 · anders e7'],
+];
+document.getElementById('root').innerHTML = RULES.map((r) => `<div class="r"><h2>${r[0]}</h2><p class="you">${r[1]}</p><p class="rule">${r[2]}</p><div class="ex">${r[3]}</div></div>`).join('');
+</script>
+</body>
+</html>
