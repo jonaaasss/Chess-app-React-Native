@@ -19,8 +19,8 @@
   table.nums { border-collapse:collapse; width:100%; max-width:900px; font-size:13px; }
   table.nums th, table.nums td { text-align:left; padding:7px 8px; border-bottom:1px solid #1d2a44; vertical-align:top; }
   table.nums th { color:var(--t2); font-weight:600; }
-  table.nums td.v { color:#F2C94C; font-weight:700; white-space:nowrap; }
-  table.nums td.c { color:var(--t2); font-family:ui-monospace, monospace; font-size:12px; }
+  table.nums td.v { color:#F2C94C; font-weight:700; }
+  table.nums .c { color:var(--t2); font-family:ui-monospace, monospace; font-size:11px; margin-top:3px; word-break:break-word; }
 </style>
 </head>
 <body>
@@ -108,10 +108,10 @@ const NUMS = [
   ['Level 3: stuk beweegt', '≥ 10%', 'van de partijen, anders geen kaart', 'LEVEL_RULES.share'],
   ['Level 3: veld', '≥ 10%', 'van de zetten van dat stuk; hoogstens 4 velden', 'LEVEL_RULES.maxPieceSquares'],
   ['Ratingband', 'jouw band + buurband', 'bv. 1727 → 1600 en 1800 (= 1600–1999)', 'bandsFor'],
-  ['Te weinig partijen in de band', '< 100', 'dan komt de volgende buurband erbij', 'widerBandsFor'],
-  ['Account opnieuw ophalen', 'na 7 dagen', 'rating en formaat van je Lichess-account', 'refreshAccountRating'],
+  ['Te weinig partijen in de band', '< 100', 'dan komt de volgende buurband erbij', 'WIDEN_BELOW, widerBandsFor'],
+  ['Account opnieuw ophalen', 'na 7 dagen', 'rating en formaat van je Lichess-account', 'ACCOUNT_MAX_AGE'],
 ];
-document.getElementById('getallen').innerHTML = `<h2 class="sec" id="getallen-h">Alle getallen</h2><table class="nums"><tr><th>Wat</th><th>Getal</th><th>Waarvoor</th><th>In de code</th></tr>${NUMS.map((n) => `<tr><td>${n[0]}</td><td class="v">${n[1]}</td><td>${n[2]}</td><td class="c">${n[3]}</td></tr>`).join('')}</table>`;
+document.getElementById('getallen').innerHTML = `<h2 class="sec" id="getallen-h">Alle getallen</h2><table class="nums"><tr><th>Wat</th><th>Getal</th><th>Waarvoor (en waar in de code)</th></tr>${NUMS.map((n) => `<tr><td>${n[0]}</td><td class="v">${n[1]}</td><td>${n[2]}<div class="c">${n[3]}</div></td></tr>`).join('')}</table>`;
 
 </script>
 </body>
