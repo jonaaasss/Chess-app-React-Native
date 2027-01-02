@@ -23,7 +23,7 @@ import { ARROW_COLOR_NAMES, ARROW_COLOR_ORDER, arrowColors, BASE_ARROW_COLORS, b
 import { ShieldBadges } from '../components/ShieldBadges';
 import { linkedArrows, RevealBadges, type RevealTarget } from '../components/RevealBadges';
 import { DevelopmentMarks, openDevelopmentText, useDevelopmentMarks } from '../components/DevelopmentMarks';
-import { PieceRoutesLayer, RuleBox, RuleLeavesSvg, RuleMarksSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
+import { PieceRoutesLayer, RuleBox, RuleCondsSvg, RuleLeavesSvg, RuleMarksSvg, RuleThreatsSvg, openPieceRoutes, openRuleContrast, ruleColorOf } from '../components/BoardRules';
 import { shieldsOn } from '../shields';
 import { makeMove, type GameState } from '../chessEngine';
 import { moveForSan } from '../lichessExplorer';
@@ -164,6 +164,10 @@ function numberWithinColors(arrows: Arrow[], numbers: Map<string, number>): void
 // showing counts as a slip once per arrow (never on a Summary, which isn't
 // scored). Only the colour being worked on is shown unless "Show all colors" is on (and once the board is complete); the group being
 // worked on. A Summary also shows link and note badges on drawn arrows.
+// The opponent's last move on a reaction board (Lichess-like yellow).
+const LAST_LIGHT = '#F2E58A';
+const LAST_DARK = '#C9C05A';
+
 export function PlanStudy({
   card,
   yourColor,
@@ -266,6 +270,8 @@ export function PlanStudy({
     return { finalAnnotations: { arrows: colored.filter((x) => !isLinked(x)), circles: a.circles }, linked: links };
   }, [board, yourColor]);
   const [openReactions, setOpenReactions] = useState<Set<string>>(() => new Set());
+  // A reaction's other way to take back that is shown (its conditions on the board).
+  const [takeIdx, setTakeIdx] = useState<number | null>(null);
   // A Summary board's ghost pieces (where each piece goes, `pieceRoutes`).
   const [routesShown, setRoutesShown] = useState(true);
   // Where your undeveloped knights and bishops go (src/development.ts).
@@ -445,6 +451,7 @@ export function PlanStudy({
   // board was drawn once with the previous board's state (its opponent arrows
   // flashed, vanished and came back after OPPONENT_ARROW_DELAY_MS).
   useLayoutEffect(() => {
+    setTakeIdx(null);
     setFound([]);
     setAutoShownGroup(firstAuto);
     lastAutoShown.current = firstAuto;
@@ -975,6 +982,8 @@ export function PlanStudy({
           done={boardDone}
           color={ruleColorOf(board, finalAnnotations.arrows, yourColor)}
           onContrast={() => openRuleContrast(board.rule!, flipped, boardStyle)}
+          takeIdx={takeIdx}
+          onTake={(i) => setTakeIdx((x) => (x === i ? null : i))}
         />
       )}
 
@@ -998,10 +1007,12 @@ export function PlanStudy({
               const rank = Math.floor(i / 8);
               const isLight = (file + rank) % 2 === 0;
               const piece = board.back.pieces[sq];
+              // The opponent's move just played (a reaction, where a piece goes): yellow.
+              const lastMove = board.rule?.last?.includes(sq);
               return (
                 <View
                   key={sq}
-                  style={{ width: CELL, height: CELL, backgroundColor: isLight ? styleSet.light : styleSet.dark, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ width: CELL, height: CELL, backgroundColor: lastMove ? (isLight ? LAST_LIGHT : LAST_DARK) : isLight ? styleSet.light : styleSet.dark, alignItems: 'center', justifyContent: 'center' }}
                 >
                   {piece && <PieceGlyph code={piece} cell={CELL} />}
                 </View>
@@ -1012,10 +1023,16 @@ export function PlanStudy({
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             {/* A piece that leaves a line: shown from the start, it is the question. */}
             {board.rule?.leaves && <RuleLeavesSvg leaves={board.rule.leaves} pieces={board.back.pieces} size={BOARD_SIZE} flipped={flipped} />}
+            {/* The opponent's threats: red arrows before you answer (faint once your answer takes one away). */}
+            {board.rule?.threats && board.rule.threats.length > 0 && <RuleThreatsSvg threats={board.rule.threats} done={boardDone} size={BOARD_SIZE} flipped={flipped} />}
             <NumberedArrowsSvg arrows={numberedArrows} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} />
             <NumberedArrowBadges arrows={numberedArrows} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} centers={numberCenters} />
             {visibleCircles.length > 0 && <CirclesSvg circles={visibleCircles} size={BOARD_SIZE} flipped={flipped} pieces={board.back.pieces} yourColor={yourColor} />}
             {boardDone && board.rule?.marks && <RuleMarksSvg marks={board.rule.marks} size={BOARD_SIZE} flipped={flipped} />}
+            {/* The conditions: dotted lines once you found the answer. */}
+            {boardDone && (board.rule?.conds?.length || (takeIdx !== null && board.rule?.takes?.[takeIdx]?.conds)) ? (
+              <RuleCondsSvg conds={takeIdx !== null && board.rule?.takes?.[takeIdx] ? board.rule.takes[takeIdx].conds ?? [] : board.rule?.conds ?? []} size={BOARD_SIZE} flipped={flipped} />
+            ) : null}
           </View>
           {!guideTargets && (
             // Who takes back on your attacked pieces (src/shields.ts).

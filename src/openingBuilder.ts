@@ -58,6 +58,7 @@ import { startingPosition } from './chess';
 import { criticalLine, DEFAULT_CRITICAL_OPTIONS, stopText } from './criticalLine';
 import { DEFAULT_OWN_THREAT_OPTIONS, findOwnThreats, ownThreatText } from './ownThreats';
 import { mainVariations } from './mainVariations';
+import { levelRuleCards, movesCard } from './levelRules';
 import { compareLines, confronting, differing, lineOf, pinsThrough, ruleIf, setupArrows, theName } from './levelCards';
 
 const COLORS: ArrowColor[] = ['green', 'orange', 'red', 'blue'];
@@ -84,7 +85,7 @@ export type BoardSpec =
 // opening's start (level 1: the moves to the opening's start). `sheet` on a
 // Reactions board: its preview (level 2).
 
-export type CardKind = 'moves' | 'summary' | 'setup' | 'sheet' | 'drill' | 'line' | 'rules' | 'firstMove' | 'threats' | 'reaction' | 'variation' | 'middlegame';
+export type CardKind = 'moves' | 'summary' | 'setup' | 'sheet' | 'drill' | 'line' | 'rules' | 'firstMove' | 'threats' | 'reaction' | 'variation' | 'middlegame' | 'reaction2' | 'piece';
 
 export interface CardSpec {
   id: string;
@@ -107,8 +108,8 @@ interface Reaction extends PlanReaction {
 }
 
 const keyOf = (m: { from: string; to: string }) => `${m.from}${m.to}`;
-const KIND_ORDER: Record<CardKind, number> = { moves: 0, summary: 1, setup: 1, sheet: 2, drill: 3, line: 4, rules: 5, firstMove: 6, threats: 7, reaction: 8, variation: 9, middlegame: 10 };
-const LEVEL_OF: Record<CardKind, CardLevel> = { moves: '1', summary: '2', setup: '2', sheet: '4', drill: '2', line: '3a', rules: '3a', firstMove: '3a', threats: '3b', reaction: '4', variation: '3', middlegame: '4' };
+const KIND_ORDER: Record<CardKind, number> = { moves: 0, summary: 1, setup: 1, sheet: 2, drill: 3, line: 4, rules: 5, firstMove: 6, threats: 7, reaction: 8, variation: 9, middlegame: 10, reaction2: 8, piece: 9 };
+const LEVEL_OF: Record<CardKind, CardLevel> = { moves: '1', summary: '2', setup: '2', sheet: '4', drill: '2', line: '3a', rules: '3a', firstMove: '3a', threats: '3b', reaction: '4', variation: '3', middlegame: '4', reaction2: '2', piece: '3' };
 const LEVEL_RANK: Record<CardLevel, number> = { '1': 0, '2': 1, '3': 2, '3a': 2, '3b': 2, '4': 3 };
 // Levels v2 (Jonas, 2026-12-31): the cards that stay from the older set.
 const V2_KEEP = new Set<CardKind>(['moves', 'rules', 'firstMove', 'threats']);
@@ -142,6 +143,26 @@ export async function buildOpening(args: {
   const v2 = levels;
   const upTo = levels ? LEVEL_RANK[args.upTo ?? '4'] : LEVEL_RANK['4'];
   const startPly = setup.length;
+  // Levels by the rules of 2027-01-02 (levelRules.ts, docs/begrippen.html):
+  // 1 the moves, 2 the reactions, 3 per piece, 4 the middlegame plan. The
+  // older cards are no longer made, so none of their work is done.
+  if (v2) {
+    const cards: CardSpec[] = [];
+    const mc = await movesCard(setup, yourColor, fetcher, newId, source);
+    if (mc) cards.push(mc);
+    const decisions: string[] = [];
+    if (upTo >= LEVEL_RANK['2'] && !cancelled?.()) {
+      const lr = await levelRuleCards({ start: result.root.state, startPly, setup, yourColor, fetcher, engineEval, engineLines, newId, source, onProgress, cancelled });
+      cards.push(...lr.level2);
+      if (upTo >= LEVEL_RANK['3']) cards.push(...lr.level3);
+      decisions.push(...lr.decisions);
+    }
+    if (upTo >= LEVEL_RANK['4'] && !cancelled?.()) {
+      const mv = await mainVariations({ start: result.root.state, startPly, yourColor, fetcher, engineEval, engineLines, newId, source, levels: { three: true, four: true }, onProgress, cancelled });
+      cards.push(...mv.level4);
+    }
+    return { cards, openingSummary: '', decisions };
+  }
   // The Summary is at the opening's start, so every branch is on it; the
   // groups are those of the first split in each branch (e.g. after 4.c3 Nf6
   // and after 4.d3 Nf6 when 4.c3, 4.d3 and 4.O-O all get ...Nf6).

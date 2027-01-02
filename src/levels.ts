@@ -21,8 +21,8 @@ export const DEFAULT_LEVELS: LevelChoice = { upTo: 4, skip: [] };
 
 const NAMES: Record<CardLevel, string> = {
   '1': 'The moves',
-  '2': 'Reactions and threats',
-  '3': 'Main variations',
+  '2': 'Reactions',
+  '3': 'Where each piece goes',
   '3a': 'Reactions',
   '3b': 'Your threats',
   '4': 'Middlegame plan'
@@ -30,8 +30,8 @@ const NAMES: Record<CardLevel, string> = {
 
 const EXPLAINED: Record<CardLevel, string> = {
   '1': 'The moves up to the opening’s start position.',
-  '2': 'Single moves: your answer to one opponent move, and your own threats and when they work.',
-  '3': 'Every first opponent move after the opening’s moves with at least 10% of the games: your setup in order, or the line until nothing is forced.',
+  '2': 'Your answer to one opponent move wherever it comes in the main variants, with the condition on the board when it depends on the position.',
+  '3': 'Per knight, bishop and the queen the square it goes to in each main variant, and when.',
   '3a': 'Your answers to forcing moves, until the move you play no longer matters much.',
   '3b': 'Your own threats and when they work.',
   '4': 'From where level 3 ends: where your pieces still go and which pawn moves come, and when.'

@@ -27,7 +27,7 @@ import { MAX_BOARDS, startingPosition, toFen } from './chess';
 import { allLegalMoves, createGameState, isPromotionMove, makeMove, type GameState } from './chessEngine';
 import { cleanArrowNotes } from './arrowNotes';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from './storage';
-import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, GhostSquares, BoardRule, BoardSheet, BoardCompare, CompareMove, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, CardLevel } from './types';
+import type { Arrow, ArrowColor, ArrowNotes, ArrowResponse, BoardFace, BoardMove, BoardGhosts, GhostSquares, BoardRule, BoardSheet, BoardCompare, CompareMove, BoardSheetException, BoardSheetPiece, BoardSheetStep, Card, Circle, MoveNode, Opening, OpeningStartPosition, PieceRoute, PromotionPiece, ReactionBoard, RuleMark, RuleCond, RuleTake, RuleThreat, CardLevel } from './types';
 import { isCardLevel } from './levels';
 
 const MAX_BOARDS_PER_CARD = MAX_BOARDS;
@@ -409,8 +409,76 @@ function square(v: unknown, where: string): string {
 // `trigger`, and the board's arrows hold that move and your `answer` (see
 // types.ts BoardRule). With `leaves` (a piece that leaves a line) only your
 // answer's arrow is needed.
+// Levels 2 and 3 (2027-01-02, levelRules.ts): "rule": { kind: "reaction" |
+// "piece" | "recapture", trigger (the opponent's move just played, SAN),
+// answer (your move on the board's position; the board needs its arrow),
+// last [from, to], threats [{from, to, label, gone}], conds [{from, to,
+// label, ok}], branch {n, of}, full, when, why, share, takes [{san, text,
+// conds}], title }.
+function parseLevelRule(v: Record<string, unknown>, where: string, final: GameState, arrows: Arrow[]): BoardRule {
+  const kind = v.kind as 'reaction' | 'piece' | 'recapture';
+  const trigger = typeof v.trigger === 'string' && v.trigger.trim() ? v.trigger.trim() : fail(`${where}: "trigger" must be the opponent's move just played (SAN).`);
+  const ans = moveOn(final, v.answer, `${where} "answer"`);
+  if (!arrows.some((a) => a.from === ans.from && a.to === ans.to)) return fail(`${where}: the board needs an arrow for your answer ${ans.san} (${ans.from}-${ans.to}).`);
+  const str = (x: unknown, w: string) => optStr(x, `${where} "${w}"`)?.trim() || undefined;
+  const cond = (c: unknown, w: string): RuleCond => {
+    if (!isRecord(c)) return fail(`${w} must be an object.`);
+    const label = typeof c.label === 'string' && c.label.trim() ? c.label.trim() : fail(`${w}: "label" must say in words what the piece does.`);
+    return { from: square(c.from, `${w} "from"`), to: square(c.to, `${w} "to"`), label, ok: c.ok === true };
+  };
+  const list = <T,>(x: unknown, max: number, w: string, f: (y: unknown, w2: string) => T): T[] | undefined => {
+    if (x === undefined) return undefined;
+    if (!Array.isArray(x) || x.length > max) return fail(`${where}: "${w}" must be a list of at most ${max}.`);
+    return x.map((y, i) => f(y, `${where}, ${w} ${i + 1}`));
+  };
+  let last: [string, string] | undefined;
+  if (v.last !== undefined) {
+    if (!Array.isArray(v.last) || v.last.length !== 2) return fail(`${where}: "last" must be two squares.`);
+    last = [square(v.last[0], `${where} "last" 1`), square(v.last[1], `${where} "last" 2`)];
+  }
+  const threats = list(v.threats, 4, 'threats', (t, w): RuleThreat => {
+    if (!isRecord(t)) return fail(`${w} must be an object.`);
+    const label = optStr(t.label, `${w} "label"`)?.trim();
+    return { from: square(t.from, `${w} "from"`), to: square(t.to, `${w} "to"`), ...(label ? { label } : {}), ...(t.gone === true ? { gone: true } : {}) };
+  });
+  const conds = list(v.conds, 4, 'conds', cond);
+  const takes = list(v.takes, 3, 'takes', (t, w): RuleTake => {
+    if (!isRecord(t)) return fail(`${w} must be an object.`);
+    const san = typeof t.san === 'string' && t.san.trim() ? t.san.trim() : fail(`${w}: "san" must be a move.`);
+    const text = typeof t.text === 'string' ? t.text.trim() : fail(`${w}: "text" must say why not.`);
+    const cs = t.conds === undefined ? undefined : Array.isArray(t.conds) && t.conds.length <= 4 ? t.conds.map((c, i) => cond(c, `${w}, conds ${i + 1}`)) : fail(`${w}: "conds" must be a list of at most 4.`);
+    return { san, text, ...(cs?.length ? { conds: cs } : {}) };
+  });
+  let branch: BoardRule['branch'];
+  if (v.branch !== undefined) {
+    const b = v.branch;
+    if (!isRecord(b) || typeof b.n !== 'number' || typeof b.of !== 'number' || b.n < 1 || b.n > b.of || b.of > 8) return fail(`${where}: "branch" must be {n, of} with 1 ≤ n ≤ of ≤ 8.`);
+    branch = { n: b.n, of: b.of };
+  }
+  const out: BoardRule = { kind, trigger, answer: ans.san };
+  const full = str(v.full, 'full');
+  const when = str(v.when, 'when');
+  const why = str(v.why, 'why');
+  const share = str(v.share, 'share');
+  const title = str(v.title, 'title');
+  return {
+    ...out,
+    ...(last ? { last } : {}),
+    ...(threats?.length ? { threats } : {}),
+    ...(conds?.length ? { conds } : {}),
+    ...(takes?.length ? { takes } : {}),
+    ...(branch ? { branch } : {}),
+    ...(full ? { full } : {}),
+    ...(when ? { when } : {}),
+    ...(why ? { why } : {}),
+    ...(share ? { share } : {}),
+    ...(title ? { title } : {})
+  };
+}
+
 function parseRule(v: unknown, where: string, final: GameState, arrows: Arrow[]): BoardRule {
   if (!isRecord(v)) return fail(`${where} must be an object.`);
+  if (v.kind === 'reaction' || v.kind === 'piece' || (v.kind === 'recapture' && v.takes !== undefined)) return parseLevelRule(v, where, final, arrows);
   const kind = v.kind ?? 'step';
   if (kind !== 'step' && kind !== 'exception' && kind !== 'recapture') return fail(`${where}: "kind" must be "step", "exception" or "recapture".`);
   let n: number | undefined;

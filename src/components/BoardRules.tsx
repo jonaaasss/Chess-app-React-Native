@@ -17,10 +17,10 @@ import { createGameState, makeMove, type GameState } from '../chessEngine';
 import { moveForSan } from '../lichessExplorer';
 import { leavesDots, ruleIf } from '../levelCards';
 import { alertDialog, showOverlay, useOverlayBack } from '../overlay';
-import { arrowColors, colors, radius, touchTarget } from '../theme';
+import { arrowColors, colors, radius, touchTarget, fontFamily } from '../theme';
 import { ChessBoardView, NumberedArrowsSvg, arrowIsOpponent } from './ChessBoard';
 import { PieceArt } from './pieceArt';
-import type { Arrow, ArrowColor, BoardRule, PieceCode, PieceRoute, ReactionBoard, RuleContrast, RuleLeaves, RuleMark } from '../types';
+import type { Arrow, ArrowColor, BoardRule, PieceCode, PieceRoute, ReactionBoard, RuleCond, RuleContrast, RuleLeaves, RuleMark, RuleThreat } from '../types';
 
 const PIN = '#0F172A';
 const MARK = arrowColors.darkPurple;
@@ -28,15 +28,23 @@ const GREY = '#94A3B8';
 const LEAVES_BAND = '#7C4FD8';
 const PIECE_NAME: Record<string, string> = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' };
 
-const KIND_TITLE: Record<BoardRule['kind'], string> = { step: 'Rule of thumb', exception: 'Exception', recapture: 'Taking back' };
+const KIND_TITLE: Record<BoardRule['kind'], string> = { step: 'Rule of thumb', exception: 'Exception', recapture: 'Taking back', reaction: 'Reaction', piece: 'Where it goes' };
+// Levels 2 and 3 (2027-01-02): a threat is red, a condition green when it holds, red when not.
+const THREAT = arrowColors.darkRed;
+const COND_OK = arrowColors.darkGreen;
+const COND_NO = arrowColors.darkRed;
 
 // The rule's title: "Rule of thumb 3", "Exception", "Taking back".
 export function ruleTitle(rule: BoardRule): string {
+  if (rule.kind === 'piece') return rule.title ?? KIND_TITLE.piece;
+  if ((rule.kind === 'reaction' || rule.kind === 'recapture') && rule.branch && rule.branch.of > 1) return `${KIND_TITLE[rule.kind]} · branch ${rule.branch.n} of ${rule.branch.of}`;
   return rule.kind === 'step' && rule.n ? `${KIND_TITLE.step} ${rule.n}` : KIND_TITLE[rule.kind];
 }
 
 // "If !Nc3 => Bb4 (while e4 still stands): pins the knight that defends e4."
 export function ruleText(rule: BoardRule): string {
+  if (rule.kind === 'piece') return `${rule.answer} ${rule.when ?? ''}${rule.why ? `: ${rule.why}` : ''}`;
+  if (rule.full) return `${rule.full}${rule.why ? `: ${rule.why}` : ''}`;
   return `${ruleIf(rule)} => ${rule.answer}${rule.when ? ` (${rule.when})` : ''}${rule.why ? `: ${rule.why}` : ''}`;
 }
 
@@ -48,7 +56,22 @@ export function ruleColorOf(board: ReactionBoard, arrows: Arrow[], yourColor: 'w
 
 // The rule above the board. `done`: your answer is on the board (or the
 // board is only shown, as in the editor).
-export function RuleBox({ rule, done, color, onContrast }: { rule: BoardRule; done: boolean; color: string; onContrast?: () => void }) {
+export function RuleBox({
+  rule,
+  done,
+  color,
+  onContrast,
+  takeIdx = null,
+  onTake
+}: {
+  rule: BoardRule;
+  done: boolean;
+  color: string;
+  onContrast?: () => void;
+  takeIdx?: number | null;
+  onTake?: (i: number) => void;
+}) {
+  if (rule.kind === 'reaction' || rule.kind === 'piece' || (rule.kind === 'recapture' && rule.takes)) return <LevelRuleBox rule={rule} done={done} color={color} takeIdx={takeIdx} onTake={onTake} />;
   const badge =
     rule.kind === 'exception' ? (
       <View style={[styles.badge, { backgroundColor: colors.gold }]}>
@@ -88,6 +111,138 @@ export function RuleBox({ rule, done, color, onContrast }: { rule: BoardRule; do
         <Text style={styles.ask}>Your answer?</Text>
       )}
     </View>
+  );
+}
+
+// A reaction or where a piece goes (levels 2 and 3, 2027-01-02): before you
+// answer the opponent's move and what it threatens (a piece: the condition
+// for this square); once you found it your move and why, the whole reaction
+// in one line and, for taking back, the other ways (tap one: why not, drawn
+// on the board).
+function LevelRuleBox({ rule, done, color, takeIdx, onTake }: { rule: BoardRule; done: boolean; color: string; takeIdx: number | null; onTake?: (i: number) => void }) {
+  const piece = rule.kind === 'piece';
+  const threat = rule.threats?.[0]?.label;
+  const question = piece
+    ? rule.branch && rule.branch.of > 1
+      ? `Step ${rule.branch.n} of ${rule.branch.of}: ${rule.when === 'else' ? 'in the other variants' : rule.when}`
+      : 'In every main variant'
+    : rule.kind === 'recapture'
+      ? `!${rule.trigger}: two ways to take back`
+      : threat
+        ? `!${rule.trigger} threatens ${threat}`
+        : `!${rule.trigger}`;
+  const take = takeIdx !== null ? rule.takes?.[takeIdx] : undefined;
+  return (
+    <View style={styles.box} accessibilityLabel={done ? `${ruleTitle(rule)}. ${ruleText(rule)}` : `${ruleTitle(rule)}. ${question.replace(/!/g, '')}. Your move?`}>
+      <View style={styles.head}>
+        <View style={[styles.badge, { backgroundColor: color }]}>
+          <Text style={styles.badgeText}>{rule.branch && rule.branch.of > 1 ? String(rule.branch.n) : '•'}</Text>
+        </View>
+        <Text style={styles.title}>{ruleTitle(rule)}</Text>
+      </View>
+      <Text style={styles.ifLine}>
+        <Text style={styles.trigger}>{question}</Text>
+      </Text>
+      {done ? (
+        <>
+          <View style={styles.answerRow}>
+            <View style={[styles.answerChip, { backgroundColor: color }]}>
+              <Text style={styles.answerText}>{rule.answer}</Text>
+            </View>
+            {rule.why ? <Text style={styles.why}>{rule.why}</Text> : null}
+          </View>
+          {rule.full && rule.kind !== 'piece' ? <Text style={styles.full}>{rule.full}</Text> : null}
+          {rule.share ? <Text style={styles.share}>{rule.share}</Text> : null}
+          {rule.takes && rule.takes.length > 0 && onTake ? (
+            <>
+              <View style={styles.takeRow}>
+                <Text style={styles.share}>The other way:</Text>
+                {rule.takes.map((t, i) => (
+                  <Pressable
+                    key={t.san}
+                    onPress={() => onTake(i)}
+                    style={[styles.takeChip, takeIdx === i && styles.takeChipOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: takeIdx === i }}
+                    accessibilityLabel={`Why not ${t.san}`}
+                  >
+                    <Text style={[styles.takeText, takeIdx === i && styles.takeTextOn]}>{`${t.san}?`}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {take ? <Text style={styles.why}>{take.text}</Text> : null}
+            </>
+          ) : null}
+        </>
+      ) : (
+        <Text style={styles.ask}>Your move?</Text>
+      )}
+    </View>
+  );
+}
+
+// A label chip in the board's own units.
+function Chip({ x, y, text, fill, opacity = 1 }: { x: number; y: number; text: string; fill: string; opacity?: number }) {
+  const w = Math.max(0.5, text.length * 0.118 + 0.2);
+  return (
+    <G opacity={opacity}>
+      <Rect x={x - w / 2} y={y - 0.16} width={w} height={0.32} rx={0.16} fill={fill} stroke="#ffffff" strokeWidth={0.03} />
+      <SvgText x={x} y={y + 0.075} fontSize={0.2} fontFamily={fontFamily.bold} fill="#ffffff" textAnchor="middle">
+        {text}
+      </SvgText>
+    </G>
+  );
+}
+
+// The opponent's threats: solid red arrows with the move as label ("exf6"),
+// shown before you answer; a threat your answer takes away is faint after it.
+export function RuleThreatsSvg({ threats, done, size, flipped }: { threats: RuleThreat[]; done: boolean; size: number; flipped: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 8 8" style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <Marker id="rule-red-head" markerWidth={2.6} markerHeight={2.6} refX={1.1} refY={1.3} orient="auto">
+          <Path d="M0,0 L2.6,1.3 L0,2.6 Z" fill={THREAT} />
+        </Marker>
+      </Defs>
+      {threats.map((t, i) => {
+        const a = center(t.from, flipped);
+        const b = center(t.to, flipped);
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const x2 = b.x - ((b.x - a.x) / len) * 0.34;
+        const y2 = b.y - ((b.y - a.y) / len) * 0.34;
+        const op = done && t.gone ? 0.35 : 0.95;
+        return (
+          <G key={i} opacity={op}>
+            <Line x1={a.x} y1={a.y} x2={x2} y2={y2} stroke={THREAT} strokeWidth={0.16} strokeLinecap="round" markerEnd="url(#rule-red-head)" />
+            {t.label ? <Chip x={a.x + (b.x - a.x) * 0.5} y={a.y + (b.y - a.y) * 0.5 + 0.02} text={t.label} fill={THREAT} /> : null}
+          </G>
+        );
+      })}
+    </Svg>
+  );
+}
+
+// The conditions: dotted lines, green when the condition holds, red when
+// not, with a label in words ("Bishop defends", "Queen stops Ng4").
+export function RuleCondsSvg({ conds, size, flipped }: { conds: RuleCond[]; size: number; flipped: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 8 8" style={StyleSheet.absoluteFill} pointerEvents="none">
+      {conds.map((c, i) => {
+        const a = center(c.from, flipped);
+        const b = center(c.to, flipped);
+        const col = c.ok ? COND_OK : COND_NO;
+        // Labels of several lines apart along their line.
+        const t = conds.length > 1 ? 0.42 + 0.16 * i : 0.5;
+        return (
+          <G key={i}>
+            <Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ffffff" strokeOpacity={0.75} strokeWidth={0.13} strokeLinecap="round" strokeDasharray="0.02 0.16" />
+            <Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={col} strokeWidth={0.09} strokeLinecap="round" strokeDasharray="0.02 0.16" />
+            <SvgCircle cx={b.x} cy={b.y} r={0.11} fill={col} stroke="#ffffff" strokeWidth={0.03} />
+            <Chip x={a.x + (b.x - a.x) * t} y={a.y + (b.y - a.y) * t} text={c.label} fill={col} />
+          </G>
+        );
+      })}
+    </Svg>
   );
 }
 
@@ -392,6 +547,12 @@ const styles = StyleSheet.create({
   answerText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   why: { flex: 1, color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
   share: { color: colors.textSecondary, fontSize: 13 },
+  full: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', backgroundColor: colors.control, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 6 },
+  takeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  takeChip: { minHeight: touchTarget, minWidth: touchTarget, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  takeChipOn: { backgroundColor: colors.cream, borderColor: colors.cream },
+  takeText: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
+  takeTextOn: { color: colors.bg },
   contrastBtn: {
     alignSelf: 'flex-start',
     minHeight: touchTarget - 8,

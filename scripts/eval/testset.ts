@@ -12,7 +12,8 @@ export interface TestCase {
   names?: string[]; // Variations by name: Lichess names (one card per name)
   gold?: 'italian';
   rules?: keyof typeof JONAS_RULES; // criterion d4: Jonas's own rules of thumb for this opening
-  upTo?: '2'; // the app's "Levels 1 and 2 (Lichess)": only the level 1 and 2 cards
+  rating?: { speed: 'blitz' | 'rapid' | 'classical'; rating: number }; // the explorer as for this Lichess account (levelRules.ts)
+  upTo?: '2' | '3'; // the app's "Levels 1 and 2 (Lichess)": only the level 1 and 2 cards
 }
 
 // Jonas's rules of thumb for an opening he described but did not make
@@ -71,6 +72,8 @@ export const TESTS: TestCase[] = [
   { id: 'maroczy-combo', title: 'Maróczy (White), Map + plans', color: 'w', pipeline: 'combo', startSans: ACC_DRAGON_MAROCZY },
   { id: 'maroczy-map', title: 'Maróczy (White), Opening map', color: 'w', pipeline: 'openingMap', startSans: ACC_DRAGON_MAROCZY },
   { id: 'italian-v2', title: 'Italian (Black), levels 1 to 4 (v2)', color: 'b', pipeline: 'openingMap', startSans: ITALIAN },
+  // The rules of 2027-01-02 (levelRules.ts): levels 1 to 3, blitz 1600-1800 as Jonas's account.
+  { id: 'italian-rules', title: 'Anti-Italian (Black): levels by the rules', color: 'b', pipeline: 'openingMap', startSans: ITALIAN, upTo: '3', rating: { speed: 'blitz', rating: 1727 } },
   { id: 'scotch-v2', title: 'Scotch (Black), levels 1 to 4 (v2)', color: 'b', pipeline: 'openingMap', startSans: SCOTCH },
   { id: 'vienna-gambit-v2', title: 'Vienna Gambit (White), levels 1 to 4 (v2)', color: 'w', pipeline: 'openingMap', startSans: VIENNA_GAMBIT },
   { id: 'vienna-v2', title: 'Vienna Game (White), levels 1 to 4 (v2)', color: 'w', pipeline: 'openingMap', startSans: VIENNA },

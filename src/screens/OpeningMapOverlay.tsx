@@ -29,7 +29,7 @@ import { allowScreenOff, keepScreenOn } from '../keepAwake';
 import { addOpening, deleteOpening, saveCard, setOpeningSummary, uid } from '../storage';
 import type { Arrow, BoardMove, Card, CardLevel, CardMode, OpeningStartPosition } from '../types';
 
-const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan', variation: 'plan', middlegame: 'plan' };
+const MODE: Record<CardSpec['kind'], CardMode> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan', variation: 'plan', middlegame: 'plan', reaction2: 'plan', piece: 'plan' };
 // A main variation (level 3) is a Plan card (setup) or a Reactions card (a line).
 const modeOf = (c: CardSpec) => (c.kind === 'variation' && c.boards[0]?.kind === 'reactions' ? 'reactions' : MODE[c.kind]);
 
@@ -271,7 +271,7 @@ function OpeningMapOverlay({
             </View>
             {!!built?.decisions?.length && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Main variations (level 3)</Text>
+                <Text style={styles.sectionTitle}>Reactions and pieces (levels 2 and 3)</Text>
                 {built.decisions.map((d) => (
                   <Text key={d} style={styles.choiceText}>{d}</Text>
                 ))}

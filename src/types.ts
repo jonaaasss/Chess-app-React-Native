@@ -372,7 +372,10 @@ export interface BoardSheetPiece {
 // (numbered `n`), 'exception' = instead of the usual order, 'recapture' =
 // which piece or pawn takes back.
 export interface BoardRule {
-  kind: 'step' | 'exception' | 'recapture';
+  // 'reaction' and 'piece': levels 2 and 3 of the rules of 2027-01-02
+  // (docs/begrippen.html, levelRules.ts): a reaction to an opponent's move
+  // (the board shows the position after it) and where one of your pieces goes.
+  kind: 'step' | 'exception' | 'recapture' | 'reaction' | 'piece';
   n?: number;
   trigger: string; // the opponent's move (SAN), e.g. "Nc3"
   answer: string; // your move (SAN), e.g. "Bb4"
@@ -385,6 +388,41 @@ export interface BoardRule {
   // 2026-12-19): `trigger` is the one whose position the board shows.
   triggers?: string[];
   leaves?: RuleLeaves; // "If the queen leaves e2 and d3"
+  // Levels 2 and 3 (2027-01-02, "Tekens op het bord"): the opponent's move
+  // just played (yellow squares), its threats as red arrows (shown from the
+  // start; `gone` = your answer takes it away, then drawn faint), the
+  // conditions as dotted lines shown once you found the answer (green when
+  // it holds, red when not, labelled in words), which branch of the reaction
+  // this board is, the whole reaction in one line, the other ways to take
+  // back (tap one to see why not) and a title ("Your dark bishop").
+  last?: [string, string];
+  threats?: RuleThreat[];
+  conds?: RuleCond[];
+  branch?: { n: number; of: number };
+  full?: string; // "!e5 => Ng4 if your bishop defends g4 · else Qe7"
+  takes?: RuleTake[];
+  title?: string;
+}
+
+export interface RuleThreat {
+  from: string;
+  to: string;
+  label?: string; // "exf6"
+  gone?: boolean;
+}
+
+export interface RuleCond {
+  from: string;
+  to: string;
+  label: string; // "Bishop defends", "Queen stops Ng4"
+  ok: boolean;
+}
+
+// Another way to take back and why it is not the answer.
+export interface RuleTake {
+  san: string;
+  text: string;
+  conds?: RuleCond[];
 }
 
 // A rule about an opponent piece that leaves a line: wherever it goes except

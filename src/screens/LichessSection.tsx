@@ -5,7 +5,7 @@ import { Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { Icon } from '../components/Icons';
 import { colors, radius, touchTarget, type } from '../theme';
-import { bandsFor, fetchExplorer, getLichessToken, getYourRating, setLichessToken, setYourRating, TOKEN_PAGE } from '../lichessExplorer';
+import { bandsFor, fetchExplorer, getAccountRating, getLichessToken, getYourRating, refreshAccountRating, setLichessToken, setYourRating, TOKEN_PAGE, type AccountRating } from '../lichessExplorer';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -17,6 +17,8 @@ export function LichessSection() {
   // Your rating (lichessExplorer.ts): saved when you leave the field.
   const [rating, setRating] = useState('');
   const [savedRating, setSavedRating] = useState<number | null>(null);
+  // From the token's account (lichessExplorer.ts): the most played format and its rating.
+  const [account, setAccount] = useState<AccountRating | null>(null);
 
   useEffect(() => {
     getLichessToken().then((t) => {
@@ -27,6 +29,7 @@ export function LichessSection() {
       setSavedRating(r);
       setRating(r ? String(r) : '');
     });
+    getAccountRating().then(setAccount);
   }, []);
 
   async function saveRating() {
@@ -36,13 +39,14 @@ export function LichessSection() {
     setSavedRating(r);
     setRating(r ? String(r) : '');
   }
-  const shownBands = bandsFor(savedRating);
+  const shownBands = bandsFor(account?.rating ?? savedRating);
 
   async function save() {
     await setLichessToken(token);
     const t = token.trim() || null;
     setSaved(t);
     setResult(t ? 'Saved.' : 'Token removed.');
+    if (t) refreshAccountRating().then((a) => a && setAccount(a));
   }
 
   async function test() {
@@ -97,24 +101,32 @@ export function LichessSection() {
       {result && <Text style={styles.result}>{result}</Text>}
 
       <Text style={styles.subheading}>Your rating</Text>
-      <Text style={styles.body}>
-        The explorer and the generators then use the games of players at your level and the level above, and pick your moves by how they score there.
-      </Text>
-      <TextInput
-        style={styles.input}
-        value={rating}
-        onChangeText={(t) => setRating(t.replace(/[^0-9]/g, ''))}
-        onEndEditing={saveRating}
-        onBlur={saveRating}
-        placeholder="e.g. 1700"
-        placeholderTextColor={colors.textSecondary}
-        keyboardType="number-pad"
-        maxLength={4}
-        accessibilityLabel="Your rating"
-      />
-      <Text style={styles.body}>
-        {savedRating ? `Games of Lichess ${shownBands[0]}–${shownBands[1]}.` : `Not set: games of Lichess ${shownBands[0]}–${shownBands[1]}.`}
-      </Text>
+      {account ? (
+        <Text style={styles.body}>
+          {`From your Lichess account: ${account.speed} ${account.rating} (${account.games.toLocaleString()} games, your most played format). The explorer and the generators use only ${account.speed} games of Lichess ${shownBands[0]}–${shownBands[1]}, and pick your moves by how they score there; a position with fewer than 100 games there also counts the next band.`}
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.body}>
+            With a token, your rating and most played format come from your Lichess account. Without one, type your rating: the explorer and the generators then use the games of players at your level.
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={rating}
+            onChangeText={(t) => setRating(t.replace(/[^0-9]/g, ''))}
+            onEndEditing={saveRating}
+            onBlur={saveRating}
+            placeholder="e.g. 1700"
+            placeholderTextColor={colors.textSecondary}
+            keyboardType="number-pad"
+            maxLength={4}
+            accessibilityLabel="Your rating"
+          />
+          <Text style={styles.body}>
+            {savedRating ? `Games of Lichess ${shownBands[0]}–${shownBands[1]}.` : `Not set: games of Lichess ${shownBands[0]}–${shownBands[1]}.`}
+          </Text>
+        </>
+      )}
     </View>
   );
 }

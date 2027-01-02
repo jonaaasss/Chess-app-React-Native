@@ -17,38 +17,99 @@ export type ExplorerDb = 'lichess' | 'masters';
 export const DB_LABEL: Record<ExplorerDb, string> = { lichess: 'Lichess 2200–2500', masters: 'Masters' };
 
 // Your rating (Jonas, 2026-12-31; Settings → Lichess → Your rating): the
-// Lichess database then holds the games of your rating band and the band
-// above (Lichess's bands: 1000, 1200, … 2200, 2500), so the moves, the shares
-// and the scores are those of players at your level. Not set: 2200–2500, as
-// before. Kept on this phone (AsyncStorage `lichess.rating`), not in the backup.
+// Lichess database then holds the games of players at your level, so the
+// moves, the shares and the scores are theirs. Not set: 2200–2500, as before.
+// Kept on this phone (AsyncStorage `lichess.rating`), not in the backup.
+// Since 2027-01-02 (Jonas: "de rating van het geconnecteerde Lichess account,
+// enkel het tijdsformaat dat dat account het meest gespeeld heeft"): with a
+// token the rating comes from the token's account (`lichess.account`,
+// refreshed when older than 7 days): the format with the most games (bullet,
+// blitz, rapid or classical) and your rating in it; the explorer then asks
+// only that format. Bands: your own and the neighbouring band closest to your
+// rating (1727 → 1600 and 1800; 1650 → 1400 and 1600); a position with fewer
+// than 100 games there is asked again with the other neighbour added.
 const RATING_KEY = 'lichess.rating';
+const ACCOUNT_KEY = 'lichess.account';
 export const RATING_BANDS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
 export const DEFAULT_BANDS: [number, number] = [2200, 2500];
-let bands: [number, number] = DEFAULT_BANDS;
+export const ACCOUNT_MAX_AGE = 7 * 24 * 3600 * 1000;
+export const WIDEN_BELOW = 100; // games in a position: fewer → the next band too
+export type Speed = 'bullet' | 'blitz' | 'rapid' | 'classical';
+export interface AccountRating {
+  speed: Speed;
+  rating: number;
+  games: number;
+  at: number; // when it was read (ms)
+}
+const ALL_SPEEDS = 'blitz,rapid,classical';
+let bands: number[] = DEFAULT_BANDS;
+let wider: number[] | null = null;
+let speeds = ALL_SPEEDS;
 let rating: number | null = null;
+let account: AccountRating | null = null;
 let ratingLoaded: Promise<void> | null = null;
 
-// Your band and the one above it ("1700" → 1600 and 1800).
-export function bandsFor(r: number | null): [number, number] {
-  if (r === null || !Number.isFinite(r)) return DEFAULT_BANDS;
+function bandIndex(r: number): number {
   let i = 0;
   for (let k = 0; k < RATING_BANDS.length; k++) if (RATING_BANDS[k] <= r) i = k;
-  if (i >= RATING_BANDS.length - 1) return [RATING_BANDS[i - 1], RATING_BANDS[i]];
-  return [RATING_BANDS[i], RATING_BANDS[i + 1]];
+  return i;
 }
 
-function applyRating(r: number | null) {
-  rating = r;
+// Your band and the neighbouring band closest to your rating.
+export function bandsFor(r: number | null): [number, number] {
+  if (r === null || !Number.isFinite(r)) return DEFAULT_BANDS;
+  const i = bandIndex(r);
+  if (i >= RATING_BANDS.length - 1) return [RATING_BANDS[i - 1], RATING_BANDS[i]];
+  if (i === 0) return [RATING_BANDS[0], RATING_BANDS[1]];
+  const up = RATING_BANDS[i + 1] - r <= r - RATING_BANDS[i];
+  return up ? [RATING_BANDS[i], RATING_BANDS[i + 1]] : [RATING_BANDS[i - 1], RATING_BANDS[i]];
+}
+
+// The two bands plus the next one on the other side (fewer than 100 games).
+export function widerBandsFor(r: number | null): number[] | null {
+  if (r === null || !Number.isFinite(r)) return null;
+  const [lo, hi] = bandsFor(r);
+  const li = RATING_BANDS.indexOf(lo);
+  const hi_i = RATING_BANDS.indexOf(hi);
+  const i = bandIndex(r);
+  const other = RATING_BANDS[i === li ? li - 1 : hi_i + 1] ?? RATING_BANDS[li - 1] ?? RATING_BANDS[hi_i + 1];
+  return other === undefined ? null : [...new Set([lo, hi, other])].sort((x, y) => x - y);
+}
+
+// The format with the most games in a Lichess account's `perfs`.
+export function mostPlayed(perfs: Record<string, { games?: number; rating?: number } | undefined>): AccountRating | null {
+  let best: AccountRating | null = null;
+  for (const speed of ['bullet', 'blitz', 'rapid', 'classical'] as Speed[]) {
+    const p = perfs[speed];
+    if (!p || !p.games || !p.rating) continue;
+    if (!best || p.games > best.games) best = { speed, rating: Math.round(p.rating), games: p.games, at: Date.now() };
+  }
+  return best;
+}
+
+function applyRating() {
+  const r = account?.rating ?? rating;
   bands = bandsFor(r);
-  DB_LABEL.lichess = `Lichess ${bands[0]}–${bands[1]}`;
+  wider = widerBandsFor(r);
+  speeds = account ? account.speed : ALL_SPEEDS;
+  DB_LABEL.lichess = `Lichess ${bands[0]}–${bands[bands.length - 1]}${account ? ` ${account.speed}` : ''}`;
 }
 
 export function loadYourRating(): Promise<void> {
   if (!ratingLoaded)
-    ratingLoaded = AsyncStorage.getItem(RATING_KEY)
-      .then((raw) => {
+    ratingLoaded = Promise.all([AsyncStorage.getItem(RATING_KEY), AsyncStorage.getItem(ACCOUNT_KEY)])
+      .then(([raw, acc]) => {
         const n = raw ? Number(raw) : NaN;
-        applyRating(Number.isFinite(n) && n > 0 ? Math.round(n) : null);
+        rating = Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+        try {
+          const a = acc ? (JSON.parse(acc) as AccountRating) : null;
+          account = a && typeof a.rating === 'number' && typeof a.speed === 'string' ? a : null;
+        } catch {
+          account = null;
+        }
+        applyRating();
+        // Older than 7 days: read again in the background.
+        if (!account || Date.now() - account.at > ACCOUNT_MAX_AGE) refreshAccountRating().catch(() => undefined);
       })
       .catch(() => undefined);
   return ratingLoaded;
@@ -57,6 +118,16 @@ export function loadYourRating(): Promise<void> {
 export async function getYourRating(): Promise<number | null> {
   await loadYourRating();
   return rating;
+}
+
+export async function getAccountRating(): Promise<AccountRating | null> {
+  await loadYourRating();
+  return account;
+}
+
+async function notifyDb() {
+  const db = await getExplorerDb();
+  dbListeners.forEach((listener) => listener(db));
 }
 
 export async function setYourRating(r: number | null): Promise<void> {
@@ -68,10 +139,43 @@ export async function setYourRating(r: number | null): Promise<void> {
   } catch {
     // Only a preference.
   }
-  applyRating(clean);
+  rating = clean;
+  applyRating();
   // The same database, with its new label.
-  const db = await getExplorerDb();
-  dbListeners.forEach((listener) => listener(db));
+  await notifyDb();
+}
+
+// Reads the token's account (lichess.org/api/account) and keeps its most
+// played format and rating. Null without a token or when Lichess can't be
+// reached (the last one read stays).
+export async function refreshAccountRating(): Promise<AccountRating | null> {
+  const token = await getLichessToken();
+  if (!token) return null;
+  let res: Response;
+  try {
+    res = await fetch('https://lichess.org/api/account', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  const body = (await res.json()) as { perfs?: Record<string, { games?: number; rating?: number }> };
+  const a = body.perfs ? mostPlayed(body.perfs) : null;
+  if (!a) return null;
+  account = a;
+  try {
+    await AsyncStorage.setItem(ACCOUNT_KEY, JSON.stringify(a));
+  } catch {
+    // Read again next time.
+  }
+  applyRating();
+  await notifyDb();
+  return a;
+}
+
+// For the eval and the web test: use this account rating without reading it.
+export function useAccountRatingForTests(a: AccountRating | null): void {
+  account = a;
+  applyRating();
 }
 
 export interface ExplorerMove {
@@ -87,6 +191,7 @@ export interface ExplorerResult {
   games: number;
   moves: ExplorerMove[];
   opening?: string; // Lichess's name of this position, when it has one
+  widened?: boolean; // fewer than 100 games at your level: the next band was added
 }
 
 export async function getLichessToken(): Promise<string | null> {
@@ -138,16 +243,19 @@ export class ExplorerError extends Error {
   }
 }
 
-function urlFor(db: ExplorerDb, fen: string): string {
+export function urlFor(db: ExplorerDb, fen: string, b: number[] = bands, sp: string = speeds): string {
   const f = encodeURIComponent(fen);
   return db === 'masters'
     ? `https://explorer.lichess.ovh/masters?fen=${f}&moves=12&topGames=0`
-    : `https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid,classical&ratings=${bands[0]},${bands[1]}&fen=${f}&moves=12&topGames=0&recentGames=0`;
+    : `https://explorer.lichess.ovh/lichess?variant=standard&speeds=${sp}&ratings=${b.join(',')}&fen=${f}&moves=12&topGames=0&recentGames=0`;
 }
 
-// The cache key: other bands than 2200–2500 have their own answers.
-function keyFor(db: ExplorerDb, fen: string): string {
-  return db === 'lichess' && (bands[0] !== DEFAULT_BANDS[0] || bands[1] !== DEFAULT_BANDS[1]) ? `lichess@${bands[0]},${bands[1]}|${fen}` : `${db}|${fen}`;
+// The cache key: other bands than 2200–2500 (or one format) have their own answers.
+function keyFor(db: ExplorerDb, fen: string, b: number[] = bands): string {
+  if (db !== 'lichess') return `${db}|${fen}`;
+  const plain = speeds === ALL_SPEEDS && b.length === 2 && b[0] === DEFAULT_BANDS[0] && b[1] === DEFAULT_BANDS[1];
+  if (plain) return `${db}|${fen}`;
+  return speeds === ALL_SPEEDS ? `lichess@${b.join(',')}|${fen}` : `lichess@${speeds}@${b.join(',')}|${fen}`;
 }
 
 const cache = new Map<string, ExplorerResult>();
@@ -188,13 +296,23 @@ export function fetchExplorer(fen: string, db: ExplorerDb): Promise<ExplorerResu
   if (hit) return Promise.resolve(hit);
   const run = queue.then(async () => {
     await loadYourRating();
-    return doFetch(keyFor(db, fen), fen, db);
+    const first = await doFetch(keyFor(db, fen), fen, db, bands);
+    // Fewer than 100 games at your level: the next band too (and that answer
+    // is kept under the narrow key as well, so it is asked only once).
+    if (db === 'lichess' && wider && first.games < WIDEN_BELOW && first.games > 0) {
+      const w = await doFetch(keyFor(db, fen, wider), fen, db, wider).catch(() => first);
+      if (w.games > first.games) {
+        cache.set(keyFor(db, fen), { ...w, widened: true });
+        return { ...w, widened: true };
+      }
+    }
+    return first;
   });
   queue = run.catch(() => undefined);
   return run;
 }
 
-async function doFetch(key: string, fen: string, db: ExplorerDb): Promise<ExplorerResult> {
+async function doFetch(key: string, fen: string, db: ExplorerDb, b: number[]): Promise<ExplorerResult> {
   await loadCache();
   const hit = cache.get(key);
   if (hit) return hit;
@@ -204,7 +322,7 @@ async function doFetch(key: string, fen: string, db: ExplorerDb): Promise<Explor
   // Lichess answers 429 when asked too much; it asks to wait a full minute.
   for (let attempt = 0; ; attempt++) {
     try {
-      res = await fetch(urlFor(db, fen), { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+      res = await fetch(urlFor(db, fen, b), { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
     } catch {
       throw new ExplorerError('No connection to Lichess.', 'network');
     }
