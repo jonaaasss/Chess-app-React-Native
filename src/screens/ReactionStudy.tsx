@@ -929,6 +929,28 @@ export function ReactionStudy({
         <CompareCard compare={board.compare} path={viewPath} mainNodes={mainNodes} yourColor={yourColor} boardStyle={boardStyle} />
       )}
 
+      {/* Continue is always the top button (Jonas, 2027-01-02). */}
+      {allDone && (
+        <Pressable
+          ref={guideTargets?.continue}
+          collapsable={false}
+          onPress={() => {
+            onGuideEvent?.('continue');
+            onResult(Boolean(preview) || Boolean(viewer) || mistakes === 0);
+          }}
+          style={styles.continueBtn}
+        >
+          {!(preview || viewer || usedAuto) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
+          <Text style={styles.continueText}>
+            {preview || viewer || (usedAuto && mistakes === 0)
+              ? 'Continue'
+              : mistakes === 0
+                ? 'Perfect — continue'
+                : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
+          </Text>
+        </Pressable>
+      )}
+
       <View style={styles.navRow}>
         {tree.roots.length > 0 && (
           <Pressable
@@ -953,26 +975,7 @@ export function ReactionStudy({
         </Pressable>
       </View>
 
-      {allDone ? (
-        <Pressable
-          ref={guideTargets?.continue}
-          collapsable={false}
-          onPress={() => {
-            onGuideEvent?.('continue');
-            onResult(Boolean(preview) || Boolean(viewer) || mistakes === 0);
-          }}
-          style={styles.continueBtn}
-        >
-          {!(preview || viewer || usedAuto) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
-          <Text style={styles.continueText}>
-            {preview || viewer || (usedAuto && mistakes === 0)
-              ? 'Continue'
-              : mistakes === 0
-                ? 'Perfect — continue'
-                : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
-          </Text>
-        </Pressable>
-      ) : auto ? null : (
+      {!allDone && (auto ? null : (
         <>
           {stepShown ? (
             <View style={styles.hintStep}>
@@ -1008,7 +1011,7 @@ export function ReactionStudy({
           </View>
           {!viewer && <Text style={styles.slipNote}>{hintStep ? 'Hint shows this step; Hint and Show solution count as a slip.' : 'Show solution counts as a slip.'}</Text>}
         </>
-      )}
+      ))}
 
       {tree.roots.length > 0 && (
         // Every line of this board as a tree: the choices at the first

@@ -167,12 +167,16 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,canvas:focus-visible
   <button type="button" role="tab" data-hub="spel" aria-selected="true">Spel</button>
   <button type="button" role="tab" data-hub="app" aria-selected="false">App</button>
   <button type="button" role="tab" data-hub="voorbeelden" aria-selected="false">Voorbeelden</button>
+  <button type="button" role="tab" data-hub="golden" aria-selected="false">Golden</button>
   <button type="button" role="tab" data-hub="begrippen" aria-selected="false">Begrippen</button>
 </nav>
 <div class="hub" id="hub" hidden>
   <section class="hubpane" id="hub-app" hidden></section>
   <section class="hubpane" id="hub-voorbeelden" hidden>
     <div class="vbbar"><button type="button" id="vbprev">← Vorige</button><div class="vbt" id="vbtitle">Voorbeelden laden…</div><button type="button" id="vbnext">Volgende →</button></div>
+  </section>
+  <section class="hubpane" id="hub-golden" hidden>
+    <div class="vbbar"><button type="button" id="gdprev">← Vorige</button><div class="vbt" id="gdtitle">Golden dataset laden…</div><button type="button" id="gdnext">Volgende →</button></div>
   </section>
   <section class="hubpane" id="hub-begrippen" hidden></section>
 </div>
@@ -1252,40 +1256,48 @@ document.fonts?.load?.("700 11px 'Pixelify Sans'").then(() => refresh(), () => {
 <script>
 // Tabs above the game: Spel (the world map), App (the app preview, a copy under app/),
 // Voorbeelden (drawn examples without code, newest first shown, with Vorige/Volgende;
-// list in voorbeelden/list.json) and Begrippen (begrippen.html). Each pane loads on first open.
+// list in voorbeelden/list.json), Golden (the same for golden/list.json) and Begrippen (begrippen.html). Each pane loads on first open.
 {
   const hub = document.getElementById('hub');
   const tabs = [...document.querySelectorAll('.hubnav button')];
   const frame = (pane, src, title) => { const f = document.createElement('iframe'); f.src = src; f.title = title; pane.appendChild(f); return f; };
-  const vb = { list: [], i: -1, frame: null };
-  function showVb() {
-    const it = vb.list[vb.i];
-    document.getElementById('vbprev').disabled = vb.i <= 0;
-    document.getElementById('vbnext').disabled = vb.i >= vb.list.length - 1;
-    const t = document.getElementById('vbtitle');
-    if (!it) { t.textContent = 'Nog geen voorbeelden.'; return; }
-    t.innerHTML = '';
-    const b = document.createElement('b'); b.textContent = it.title; t.appendChild(b);
-    t.appendChild(document.createTextNode((vb.i === vb.list.length - 1 ? 'Nieuwste · ' : '') + it.date + ' · ' + (vb.i + 1) + ' van ' + vb.list.length));
-    const src = './voorbeelden/' + it.file;
-    if (!vb.frame) vb.frame = frame(document.getElementById('hub-voorbeelden'), src, it.title); else { vb.frame.src = src; vb.frame.title = it.title; }
+  // One browser per list: voorbeelden/ (drawn examples) and golden/ (the golden
+  // dataset: finished examples the generator is measured against).
+  function browser(dir, id, empty) {
+    const vb = { list: [], i: -1, frame: null };
+    const $ = (k) => document.getElementById(id + k);
+    function show() {
+      const it = vb.list[vb.i];
+      $('prev').disabled = vb.i <= 0;
+      $('next').disabled = vb.i >= vb.list.length - 1;
+      const t = $('title');
+      if (!it) { t.textContent = empty; return; }
+      t.innerHTML = '';
+      const b = document.createElement('b'); b.textContent = it.title; t.appendChild(b);
+      t.appendChild(document.createTextNode((vb.i === vb.list.length - 1 ? 'Nieuwste · ' : '') + it.date + ' · ' + (vb.i + 1) + ' van ' + vb.list.length));
+      const src = './' + dir + '/' + it.file;
+      if (!vb.frame) vb.frame = frame(document.getElementById('hub-' + dir), src, it.title); else { vb.frame.src = src; vb.frame.title = it.title; }
+    }
+    $('prev').onclick = () => { if (vb.i > 0) { vb.i--; show(); } };
+    $('next').onclick = () => { if (vb.i < vb.list.length - 1) { vb.i++; show(); } };
+    return async () => {
+      try { const r = await fetch('./' + dir + '/list.json', { cache: 'no-store' }); vb.list = r.ok ? await r.json() : []; } catch (e) { vb.list = []; }
+      vb.i = vb.list.length - 1; show();
+    };
   }
-  async function loadVb() {
-    try { const r = await fetch('./voorbeelden/list.json', { cache: 'no-store' }); vb.list = r.ok ? await r.json() : []; } catch (e) { vb.list = []; }
-    vb.i = vb.list.length - 1; showVb();
-  }
-  document.getElementById('vbprev').onclick = () => { if (vb.i > 0) { vb.i--; showVb(); } };
-  document.getElementById('vbnext').onclick = () => { if (vb.i < vb.list.length - 1) { vb.i++; showVb(); } };
+  const loadVb = browser('voorbeelden', 'vb', 'Nog geen voorbeelden.');
+  const loadGd = browser('golden', 'gd', 'Nog geen golden voorbeelden.');
   const loaded = {};
   function open(name) {
     tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.hub === name)));
     hub.hidden = name === 'spel';
-    for (const k of ['app', 'voorbeelden', 'begrippen']) document.getElementById('hub-' + k).hidden = k !== name;
+    for (const k of ['app', 'voorbeelden', 'golden', 'begrippen']) document.getElementById('hub-' + k).hidden = k !== name;
     if (name === 'spel' || loaded[name]) return;
     loaded[name] = true;
     if (name === 'app') frame(document.getElementById('hub-app'), './app/index.html', 'Chess Playbook preview');
     if (name === 'begrippen') frame(document.getElementById('hub-begrippen'), './begrippen.html', 'Begrippen en afspraken');
     if (name === 'voorbeelden') loadVb();
+    if (name === 'golden') loadGd();
   }
   tabs.forEach((b) => { b.onclick = () => open(b.dataset.hub); });
 }

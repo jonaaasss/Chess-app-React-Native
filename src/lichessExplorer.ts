@@ -92,7 +92,10 @@ function applyRating() {
   bands = bandsFor(r);
   wider = widerBandsFor(r);
   speeds = account ? account.speed : ALL_SPEEDS;
-  DB_LABEL.lichess = `Lichess ${bands[0]}–${bands[bands.length - 1]}${account ? ` ${account.speed}` : ''}`;
+  // A band starts at its number and runs to the next one: [1600, 1800] is 1600–1999.
+  const top = bands[bands.length - 1];
+  const next = RATING_BANDS.find((b) => b > top);
+  DB_LABEL.lichess = `Lichess ${bands[0]}–${bands.length === 2 && top === 2500 ? 2500 : next ? next - 1 : `${top}+`}${account ? ` ${account.speed}` : ''}`;
 }
 
 export function loadYourRating(): Promise<void> {

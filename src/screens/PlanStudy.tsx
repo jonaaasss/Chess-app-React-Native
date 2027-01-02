@@ -1107,6 +1107,30 @@ export function PlanStudy({
         </View>
       )}
 
+      {/* Continue is always the top button, right under the switches (Jonas, 2027-01-02). */}
+      {allDone ? (
+        <Pressable
+          ref={guideTargets?.continue}
+          collapsable={false}
+          onPress={() => {
+            onGuideEvent?.('continue');
+            onResult(preview || isSummary || viewer || mistakes === 0);
+          }}
+          style={styles.continueBtn}
+        >
+          {!(preview || isSummary || viewer) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
+          <Text style={styles.continueText}>
+            {preview || isSummary || viewer ? 'Continue' : mistakes === 0 ? 'Perfect — continue' : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
+          </Text>
+        </Pressable>
+      ) : noArrows || preview ? null : boardDone && boardIdx < boards.length - 1 ? (
+        <Pressable onPress={continueToNextBoard} style={styles.continueBtn}>
+          <Text style={styles.continueText}>Continue</Text>
+        </Pressable>
+      ) : isSummary || viewer ? null : (
+        <Text style={styles.slipNote}>› and » show arrows for you; each shown arrow counts as a slip once.</Text>
+      )}
+
       {board.rule && boardDone && description}
 
       {preview && !noArrows && !pendingNote && (
@@ -1157,30 +1181,6 @@ export function PlanStudy({
             <Icon name="lastPage" size={26} color={colors.textPrimary} />
           </Pressable>
         </View>
-      )}
-
-      {/* Continue sits right under the navigation buttons (Jonas, 2026-12-19). */}
-      {allDone ? (
-        <Pressable
-          ref={guideTargets?.continue}
-          collapsable={false}
-          onPress={() => {
-            onGuideEvent?.('continue');
-            onResult(preview || isSummary || viewer || mistakes === 0);
-          }}
-          style={styles.continueBtn}
-        >
-          {!(preview || isSummary || viewer) && mistakes === 0 && <Icon name="check" size={20} color={colors.onPrimary} />}
-          <Text style={styles.continueText}>
-            {preview || isSummary || viewer ? 'Continue' : mistakes === 0 ? 'Perfect — continue' : `Continue (${mistakes} slip${mistakes === 1 ? '' : 's'})`}
-          </Text>
-        </Pressable>
-      ) : noArrows || preview ? null : boardDone && boardIdx < boards.length - 1 ? (
-        <Pressable onPress={continueToNextBoard} style={styles.continueBtn}>
-          <Text style={styles.continueText}>Continue</Text>
-        </Pressable>
-      ) : isSummary || viewer ? null : (
-        <Text style={styles.slipNote}>› and » show arrows for you; each shown arrow counts as a slip once.</Text>
       )}
 
       {summaryNote && (

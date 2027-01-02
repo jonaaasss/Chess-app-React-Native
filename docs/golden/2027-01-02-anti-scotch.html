@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden: Anti-Scotch (Scotch 4...Nf6 als zwart), level 1 tot 3</title>
+<style>
+
+  :root { --bg:#071126; --surface:#101B30; --high:#17243B; --control:#1F2E4A; --t1:#F2F4F8; --t2:#A6B0C3; --t3:#7E8AA1;
+          --green:#138349; --gtext:#2FB86A; --gold:#F09A26; --cream:#FDF3E6; --red:#F47C7C; --purple:#A855F7; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0b0f1a; color:var(--t1); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header.page { padding:24px 24px 8px; max-width:1400px; margin:0 auto; }
+  header.page h1 { font-size:22px; margin:0 0 6px; }
+  header.page p { margin:0; color:var(--t2); font-size:14px; max-width:900px; }
+  section.opt { max-width:1400px; margin:18px auto 30px; padding:0 24px; }
+  .opt-head { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  .letter { display:inline-flex; width:34px; height:34px; border-radius:17px; align-items:center; justify-content:center; background:var(--cream); color:#101B30; font-weight:800; font-size:18px; }
+  .letter.now { background:var(--control); color:var(--t2); font-size:13px; width:auto; padding:0 12px; }
+  .opt-head h2 { font-size:19px; margin:0; }
+  .tag { font-size:12px; padding:3px 9px; border-radius:10px; background:rgba(168,85,247,.2); color:#D8B4FE; }
+  .tag.rec { background:rgba(19,131,73,.25); color:#7CE0A6; }
+  .frames { display:flex; gap:18px; flex-wrap:wrap; }
+  .frame { width:300px; }
+  .cap { font-size:12.5px; color:var(--t2); margin:6px 2px 0; line-height:1.35; }
+  .cap b { color:var(--t1); }
+  .phone { width:300px; height:600px; background:var(--bg); border-radius:26px; border:1px solid #26324a; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+  .top { display:flex; align-items:center; padding:12px 12px 4px; }
+  .back { width:30px; height:30px; border-radius:15px; background:var(--control); display:flex; align-items:center; justify-content:center; color:var(--t1); font-size:15px; }
+  .ttl { flex:1; text-align:center; margin-right:30px; }
+  .ttl .s { font-size:10px; color:var(--t2); }
+  .ttl .s b { color:var(--gold); font-weight:600; }
+  .ttl .m { font-size:14px; font-weight:700; }
+  .prog { margin:4px 12px 0; display:flex; align-items:center; gap:8px; font-size:10px; color:var(--t2); }
+  .round { background:var(--control); padding:2px 8px; border-radius:9px; }
+  .bar { flex:1; height:4px; background:var(--control); border-radius:2px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--green); }
+  .status { text-align:center; font-size:10.5px; color:var(--gtext); margin:6px 0 4px; font-weight:600; }
+  .card { margin:0 10px; background:var(--surface); border:1px solid #1d2a44; border-radius:12px; padding:8px 10px; }
+  .card .k { font-size:10px; color:var(--t2); display:flex; align-items:center; gap:6px; }
+  .dot { width:12px; height:12px; border-radius:6px; background:var(--green); display:inline-block; }
+  .card .q { font-size:15px; font-weight:700; margin-top:2px; }
+  .card .a { font-size:11px; color:var(--t2); margin-top:2px; line-height:1.35; }
+  .chip { display:inline-block; padding:1px 7px; border-radius:8px; font-size:11px; font-weight:700; }
+  .chip.g { background:var(--green); color:#fff; }
+  .chip.p { background:rgba(168,85,247,.25); color:#E9D5FF; }
+  .chip.gr { background:var(--control); color:var(--t2); }
+  .mv { color:var(--gold); font-weight:600; }
+  .mvo { color:var(--red); font-weight:600; }
+  .boardwrap { margin:6px 8px 0; position:relative; }
+  .nav { display:flex; gap:8px; justify-content:center; margin-top:8px; }
+  .nav span { width:54px; height:34px; border-radius:9px; background:var(--control); display:flex; align-items:center; justify-content:center; color:var(--t2); font-size:15px; }
+  .nav span.on { background:#2A3D5E; color:var(--t1); }
+  .foot { margin-top:auto; border-top:1px solid #1d2a44; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-size:10px; color:var(--t2); background:var(--surface); }
+  .pen { width:28px; height:28px; border-radius:14px; background:var(--control); display:flex; align-items:center; justify-content:center; }
+  .steps { display:flex; gap:4px; margin:6px 10px 0; }
+  .step { flex:1; border-radius:9px; padding:4px 5px; background:var(--surface); border:1px solid #1d2a44; font-size:10px; color:var(--t3); text-align:center; line-height:1.2; min-height:34px; }
+  .step b { display:block; font-size:11px; color:var(--t2); }
+  .step.done { border-color:#1f5f3c; }
+  .step.done b { color:var(--gtext); }
+  .step.opp b { color:var(--t2); }
+  .step.thr { border-color:#7c3aed; background:rgba(124,58,237,.14); }
+  .step.thr b { color:#E9D5FF; }
+  .step.now { border-color:var(--gold); background:rgba(240,154,38,.12); }
+  .step.now b { color:var(--gold); }
+  .fork { margin:3px 10px 0 auto; width:fit-content; font-size:10px; color:#F3C98B; background:rgba(240,154,38,.12); border:1px dashed #a0641a; border-radius:8px; padding:2px 7px; }
+  .collapsed { margin:6px 10px 0; font-size:10.5px; color:var(--t3); background:var(--surface); border:1px solid #1d2a44; border-radius:10px; padding:6px 10px; display:flex; justify-content:space-between; }
+  .callout { position:absolute; left:10px; right:10px; background:#3b0d12; border:1px solid #DC2626; color:#FECACA; font-size:10.5px; border-radius:8px; padding:5px 8px; line-height:1.3; }
+  .meta { font-size:13px; color:var(--t2); margin:10px 2px 0; max-width:960px; line-height:1.5; }
+  .meta b { color:var(--t1); }
+  table.score { border-collapse:collapse; font-size:11.5px; margin-top:8px; }
+  table.score td { border:1px solid #24304a; padding:2px 6px; text-align:center; color:var(--t2); }
+  table.score td.ok { color:#7CE0A6; }
+  table.score td.no { color:#F47C7C; }
+  table.score td.na { color:#56627a; }
+  .moves { margin:6px 10px 0; font-size:11px; color:var(--t2); background:var(--surface); border-radius:9px; padding:5px 8px; border:1px solid #1d2a44; }
+  .hand { position:absolute; font-size:22px; }
+  @media (max-width:700px) { .frames { flex-direction:column; align-items:center; } }
+
+  header.page p + p { margin-top:6px; }
+  .step.thr { border-color:#DC2626; background:rgba(220,38,38,.14); } .step.thr b { color:#FECACA; }
+  h2.sec { font-size:19px; margin:26px 0 4px; }
+  .sub { color:var(--t2); font-size:13.5px; margin:0 0 12px; max-width:980px; line-height:1.45; }
+  table.rules { border-collapse:collapse; width:100%; max-width:1320px; font-size:13px; }
+  table.rules th { text-align:left; color:var(--t2); font-weight:600; border-bottom:1px solid #2a3652; padding:7px 8px; }
+  table.rules td { vertical-align:top; border-bottom:1px solid #1d2a44; padding:8px; line-height:1.42; color:#DCE2EC; }
+  table.rules td:first-child { font-weight:700; color:var(--t1); white-space:nowrap; }
+  table.rules td.you { color:var(--t2); font-style:italic; max-width:260px; }
+  table.rules .ex { color:#9FD9B8; }
+  table.rules td.ok { color:#7CE0A6; font-weight:700; } table.rules td.no { color:#F47C7C; font-weight:700; } table.rules td.mid { color:#F3C98B; font-weight:700; }
+  .ok { color:#7CE0A6; font-weight:700; } .no { color:#F47C7C; font-weight:700; } .mid { color:#F3C98B; font-weight:700; }
+  .rulebox { margin:6px 10px 0; background:rgba(47,184,106,.10); border:1px solid #1f5f3c; border-radius:10px; padding:6px 9px; font-size:11px; color:#DCE2EC; line-height:1.4; }
+  .rulebox b { color:#7CE0A6; }
+  .tapchip { margin:6px 10px 0; display:flex; gap:6px; }
+  .tapchip span { font-size:10.5px; padding:4px 9px; border-radius:12px; background:var(--control); color:var(--t2); border:1px solid #2a3b5a; }
+  .tapchip span.on { background:rgba(168,85,247,.22); color:#E9D5FF; border-color:#7c3aed; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12.5px; color:var(--t2); margin:4px 0 14px; }
+  .legend i { display:inline-block; width:22px; height:6px; border-radius:3px; vertical-align:middle; margin-right:6px; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Level 2 en 3 zoals ik ze zou maken <span style="font-size:14px;color:#A6B0C3;font-weight:500">versie 2</span></h1>
+  <p style="margin:6px 0 14px;padding:8px 12px;border-radius:10px;background:#2a2410;border:1px solid #F2C94C;color:#F2E58A;font-size:14px"><b>Golden dataset</b> · Anti-Scotch (Scotch 4...Nf6 als zwart, blitz 1600–1999), level 1 tot 3 · goedgekeurd door Jonas op 2027-01-02. De generator wordt hieraan gemeten.</p>
+  <p>Jouw Lichess-study (Scotch 4...Nf6 met zwart) omgezet naar de app, met echte stellingen en echte cijfers uit de Lichess-database voor <b>jouw account: blitz, rating 1727 → 1600–1999</b> (je speelde 1269 blitzpartijen en 211 rapid). Elke stap volgt de volgorde van B17: eerst wat de tegenstander deed en dreigt, dan teken jij, daarna het waarom op hetzelfde bord.</p>
+  <div class="legend" style="margin-top:10px"><span><i style="background:#F5D36B"></i>laatste zet tegenstander</span><span><i style="background:#EF6B6B"></i>rode pijl = dreiging (van jou of van de tegenstander)</span><span><i style="background:#2FB86A"></i>jouw zet</span><span><i style="background:repeating-linear-gradient(90deg,#2FB86A 0 3px,transparent 3px 7px)"></i>stippellijn = voorwaarde die klopt</span><span><i style="background:repeating-linear-gradient(90deg,#EF6B6B 0 3px,transparent 3px 7px)"></i>voorwaarde die niet klopt</span></div>
+</header>
+<div id="root"></div>
+<script>
+const POS = {"nc3":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nc3"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bN","d4":"wN","f6":"bN","c3":"wN"},"fen":"r1bqkb1r/pppp1ppp/2n2n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R b KQkq - 0 1","explorer":{"total":3095852,"moves":[{"san":"Bb4","n":1135788,"pct":37,"w":46,"b":48},{"san":"Nxd4","n":893269,"pct":29,"w":56,"b":39},{"san":"Bc5","n":611308,"pct":20,"w":54,"b":42},{"san":"d6","n":218766,"pct":7,"w":51,"b":44},{"san":"Be7","n":69181,"pct":2,"w":51,"b":44},{"san":"Ne5","n":57188,"pct":2,"w":54,"b":43},{"san":"d5","n":39824,"pct":1,"w":51,"b":43},{"san":"Nxe4","n":28553,"pct":1,"w":42,"b":52}]}},"nc3bb4":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nc3","Bb4"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bN","d4":"wN","f6":"bN","c3":"wN","b4":"bB"},"fen":"r1bqk2r/pppp1ppp/2n2n2/8/1b1NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 1","explorer":{"total":1149468,"moves":[{"san":"Nxc6","n":831328,"pct":72,"w":49,"b":46},{"san":"f3","n":89372,"pct":8,"w":42,"b":53},{"san":"Bg5","n":73662,"pct":6,"w":44,"b":51},{"san":"Qd3","n":35514,"pct":3,"w":44,"b":52},{"san":"Bd3","n":24670,"pct":2,"w":33,"b":64},{"san":"Be3","n":19942,"pct":2,"w":39,"b":56},{"san":"Bc4","n":15911,"pct":1,"w":42,"b":55},{"san":"Bd2","n":14793,"pct":1,"w":28,"b":69}]}},"nxc6":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"wN","f6":"bN"},"fen":"r1bqkb1r/pppp1ppp/2N2n2/8/4P3/8/PPP2PPP/RNBQKB1R b KQkq - 0 1","explorer":{"total":1040276,"moves":[{"san":"bxc6","n":942418,"pct":91,"w":48,"b":47},{"san":"dxc6","n":96339,"pct":9,"w":47,"b":46},{"san":"b6","n":886,"pct":0,"w":89,"b":10},{"san":"d6","n":225,"pct":0,"w":86,"b":13},{"san":"Bc5","n":149,"pct":0,"w":94,"b":5},{"san":"Nxe4","n":71,"pct":0,"w":89,"b":8},{"san":"Bb4+","n":60,"pct":0,"w":82,"b":15},{"san":"Be7","n":47,"pct":0,"w":91,"b":9}]}},"nxc6bxc6":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bP","f6":"bN"},"fen":"r1bqkb1r/p1pp1ppp/2p2n2/8/4P3/8/PPP2PPP/RNBQKB1R w KQkq - 0 1","explorer":{"total":942664,"moves":[{"san":"Bd3","n":310920,"pct":33,"w":49,"b":45},{"san":"e5","n":282095,"pct":30,"w":48,"b":47},{"san":"Nc3","n":243600,"pct":26,"w":47,"b":48},{"san":"Bg5","n":46695,"pct":5,"w":42,"b":53},{"san":"Bc4","n":19517,"pct":2,"w":43,"b":53},{"san":"f3","n":14803,"pct":2,"w":41,"b":55},{"san":"Qe2","n":5400,"pct":1,"w":51,"b":45},{"san":"Qf3","n":4383,"pct":0,"w":46,"b":50}]}},"nxc6dxc6":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","dxc6"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bP","f6":"bN"},"fen":"r1bqkb1r/ppp2ppp/2p2n2/8/4P3/8/PPP2PPP/RNBQKB1R w KQkq - 0 1"},"bd3":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bP","f6":"bN","d3":"wB"},"fen":"r1bqkb1r/p1pp1ppp/2p2n2/8/4P3/3B4/PPP2PPP/RNBQK2R b KQkq - 0 1","explorer":{"total":310726,"moves":[{"san":"Bc5","n":128051,"pct":41,"w":50,"b":45},{"san":"d5","n":98921,"pct":32,"w":45,"b":50},{"san":"d6","n":26965,"pct":9,"w":52,"b":42},{"san":"Be7","n":16497,"pct":5,"w":51,"b":43},{"san":"Bb4+","n":14976,"pct":5,"w":51,"b":43},{"san":"Bb7","n":8403,"pct":3,"w":58,"b":38},{"san":"Bd6","n":4810,"pct":2,"w":54,"b":41},{"san":"h6","n":3595,"pct":1,"w":51,"b":44}]}},"bd3d5":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bP","f6":"bN","d3":"wB","d5":"bP"},"fen":"r1bqkb1r/p1p2ppp/2p2n2/3p4/4P3/3B4/PPP2PPP/RNBQK2R w KQkq d6 0 1","explorer":{"total":99623,"moves":[{"san":"exd5","n":39691,"pct":40,"w":45,"b":49},{"san":"e5","n":39074,"pct":39,"w":46,"b":50},{"san":"O-O","n":10387,"pct":10,"w":41,"b":53},{"san":"Qe2","n":3032,"pct":3,"w":50,"b":43},{"san":"Nc3","n":2956,"pct":3,"w":44,"b":50},{"san":"Bg5","n":2781,"pct":3,"w":42,"b":53},{"san":"Nd2","n":880,"pct":1,"w":47,"b":48},{"san":"f3","n":265,"pct":0,"w":26,"b":70}]}},"bd3e5":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5","e5"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","f6":"bN","d3":"wB","d5":"bP","e5":"wP"},"fen":"r1bqkb1r/p1p2ppp/2p2n2/3pP3/8/3B4/PPP2PPP/RNBQK2R b KQkq - 0 1","explorer":{"total":39079,"moves":[{"san":"Ng4","n":20575,"pct":53,"w":43,"b":53},{"san":"Nd7","n":10123,"pct":26,"w":48,"b":48},{"san":"Qe7","n":6122,"pct":16,"w":50,"b":46},{"san":"Ne4","n":2050,"pct":5,"w":52,"b":39},{"san":"Ng8","n":132,"pct":0,"w":59,"b":38},{"san":"Bg4","n":42,"pct":0,"w":57,"b":38},{"san":"Qd7","n":12,"pct":0,"w":75,"b":17},{"san":"Bb4+","n":11,"pct":0,"w":100,"b":0}]}},"bd3e5ng4":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5","e5","Ng4"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","d3":"wB","d5":"bP","e5":"wP","g4":"bN"},"fen":"r1bqkb1r/p1p2ppp/2p5/3pP3/6n1/3B4/PPP2PPP/RNBQK2R w KQkq - 0 1","explorer":{"total":20572,"moves":[{"san":"O-O","n":7875,"pct":38,"w":45,"b":52},{"san":"Bf4","n":7825,"pct":38,"w":46,"b":51},{"san":"f4","n":2229,"pct":11,"w":28,"b":70},{"san":"Qe2","n":1701,"pct":8,"w":48,"b":48},{"san":"h3","n":689,"pct":3,"w":35,"b":60},{"san":"f3","n":127,"pct":1,"w":30,"b":65},{"san":"Qf3","n":44,"pct":0,"w":32,"b":64},{"san":"e6","n":14,"pct":0,"w":21,"b":79}]}},"e5":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","f6":"bN","e5":"wP"},"fen":"r1bqkb1r/p1pp1ppp/2p2n2/4P3/8/8/PPP2PPP/RNBQKB1R b KQkq - 0 1","explorer":{"total":282026,"moves":[{"san":"Nd5","n":150387,"pct":53,"w":51,"b":45},{"san":"Qe7","n":117681,"pct":42,"w":44,"b":52},{"san":"Ne4","n":9441,"pct":3,"w":50,"b":46},{"san":"Ng8","n":2858,"pct":1,"w":57,"b":40},{"san":"Ng4","n":798,"pct":0,"w":75,"b":22},{"san":"Bb4+","n":162,"pct":0,"w":70,"b":28},{"san":"Ke7","n":132,"pct":0,"w":86,"b":11},{"san":"Bc5","n":128,"pct":0,"w":72,"b":26}]}},"e5qe7":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5","Qe7"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","f6":"bN","e5":"wP","e7":"bQ"},"fen":"r1b1kb1r/p1ppqppp/2p2n2/4P3/8/8/PPP2PPP/RNBQKB1R w KQkq - 0 1","explorer":{"total":118454,"moves":[{"san":"Qe2","n":82237,"pct":69,"w":45,"b":50},{"san":"Bf4","n":14307,"pct":12,"w":41,"b":55},{"san":"f4","n":10781,"pct":9,"w":42,"b":54},{"san":"Be2","n":6984,"pct":6,"w":39,"b":58},{"san":"Qd4","n":1144,"pct":1,"w":43,"b":52},{"san":"Be3","n":987,"pct":1,"w":34,"b":61},{"san":"c4","n":562,"pct":0,"w":39,"b":55},{"san":"Bd3","n":409,"pct":0,"w":36,"b":60}]}},"e5qe7qe2nd5c4":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5","Qe7","Qe2","Nd5","c4"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c1":"wB","d7":"bP","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","e5":"wP","e7":"bQ","e2":"wQ","d5":"bN","c4":"wP"},"fen":"r1b1kb1r/p1ppqppp/2p5/3nP3/2P5/8/PP2QPPP/RNB1KB1R b KQkq c3 0 1","explorer":{"total":62485,"moves":[{"san":"Ba6","n":33483,"pct":54,"w":43,"b":52},{"san":"Nb6","n":25191,"pct":40,"w":46,"b":48},{"san":"Qb4+","n":2050,"pct":3,"w":47,"b":49},{"san":"Nb4","n":1173,"pct":2,"w":55,"b":42},{"san":"Nf4","n":510,"pct":1,"w":81,"b":18},{"san":"Qc5","n":24,"pct":0,"w":38,"b":63},{"san":"a5","n":16,"pct":0,"w":69,"b":25},{"san":"d6","n":10,"pct":0,"w":80,"b":20}]}},"e5ba6":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5","Qe7","Qe2","Nd5","c4","Ba6"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c7":"bP","c1":"wB","d7":"bP","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","e5":"wP","e7":"bQ","e2":"wQ","d5":"bN","c4":"wP","a6":"bB"},"fen":"r3kb1r/p1ppqppp/b1p5/3nP3/2P5/8/PP2QPPP/RNB1KB1R w KQkq - 0 1","explorer":{"total":33482,"moves":[{"san":"b3","n":22757,"pct":68,"w":43,"b":52},{"san":"Qe4","n":3440,"pct":10,"w":39,"b":54},{"san":"Nd2","n":2797,"pct":8,"w":47,"b":48},{"san":"g3","n":1593,"pct":5,"w":46,"b":48},{"san":"Nc3","n":787,"pct":2,"w":32,"b":63},{"san":"h4","n":730,"pct":2,"w":47,"b":49},{"san":"f4","n":436,"pct":1,"w":43,"b":53},{"san":"Bd2","n":403,"pct":1,"w":39,"b":55}]}},"g3":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5","Qe7","Qe2","Nd5","c4","Ba6","b3","g6","g3"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b1":"wN","c7":"bP","c1":"wB","d7":"bP","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","e5":"wP","e7":"bQ","e2":"wQ","d5":"bN","c4":"wP","a6":"bB","b3":"wP","g6":"bP","g3":"wP"},"fen":"r3kb1r/p1ppqp1p/b1p3p1/3nP3/2P5/1P4P1/P3QP1P/RNB1KB1R b KQkq - 0 1"},"g3bg7":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5","Qe7","Qe2","Nd5","c4","Ba6","b3","g6","g3","Bg7"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b1":"wN","c7":"bP","c1":"wB","d7":"bP","e8":"bK","e1":"wK","f7":"bP","f2":"wP","f1":"wB","h8":"bR","h7":"bP","h2":"wP","h1":"wR","c6":"bP","e5":"wP","e7":"bQ","e2":"wQ","d5":"bN","c4":"wP","a6":"bB","b3":"wP","g6":"bP","g3":"wP","g7":"bB"},"fen":"r3k2r/p1ppqpbp/b1p3p1/3nP3/2P5/1P4P1/P3QP1P/RNB1KB1R w KQkq - 0 1","explorer":{"total":2303,"moves":[{"san":"Bb2","n":1823,"pct":79,"w":45,"b":48},{"san":"f4","n":319,"pct":14,"w":37,"b":58},{"san":"Bg2","n":126,"pct":5,"w":28,"b":67},{"san":"Bf4","n":20,"pct":1,"w":10,"b":80},{"san":"Ba3","n":11,"pct":0,"w":45,"b":55},{"san":"Qe4","n":2,"pct":0,"w":50,"b":50},{"san":"Qb2","n":1,"pct":0,"w":0,"b":100},{"san":"Nd2","n":1,"pct":0,"w":0,"b":100}]}},"oo":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5","exd5","cxd5","O-O"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","f8":"bB","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","f6":"bN","d3":"wB","d5":"bP","g1":"wK","f1":"wR"},"fen":"r1bqkb1r/p1p2ppp/5n2/3p4/8/3B4/PPP2PPP/RNBQ1RK1 b kq - 0 1","explorer":{"total":32876,"moves":[{"san":"Be7","n":19418,"pct":59,"w":44,"b":49},{"san":"Bd6","n":5592,"pct":17,"w":45,"b":49},{"san":"Bc5","n":2273,"pct":7,"w":48,"b":46},{"san":"c6","n":2104,"pct":6,"w":49,"b":45},{"san":"Be6","n":2021,"pct":6,"w":47,"b":47},{"san":"c5","n":466,"pct":1,"w":54,"b":40},{"san":"Bb7","n":305,"pct":1,"w":53,"b":41},{"san":"h6","n":277,"pct":1,"w":53,"b":40}]}},"oobe7":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5","exd5","cxd5","O-O","Be7"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","e8":"bK","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","f6":"bN","d3":"wB","d5":"bP","g1":"wK","f1":"wR","e7":"bB"},"fen":"r1bqk2r/p1p1bppp/5n2/3p4/8/3B4/PPP2PPP/RNBQ1RK1 w kq - 0 1","explorer":{"total":19938,"moves":[{"san":"Re1","n":5704,"pct":29,"w":44,"b":50},{"san":"Nc3","n":4261,"pct":21,"w":44,"b":49},{"san":"Bg5","n":3426,"pct":17,"w":45,"b":49},{"san":"c4","n":1317,"pct":7,"w":46,"b":46},{"san":"h3","n":1307,"pct":7,"w":47,"b":45},{"san":"Bb5+","n":1118,"pct":6,"w":44,"b":49},{"san":"Bf4","n":750,"pct":4,"w":45,"b":48},{"san":"b3","n":688,"pct":3,"w":45,"b":49}]}},"nc3bg4pre":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5","exd5","cxd5","O-O","Be7","Re1","O-O","Nc3"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h7":"bP","h2":"wP","f6":"bN","d3":"wB","d5":"bP","g1":"wK","e7":"bB","e1":"wR","g8":"bK","f8":"bR","c3":"wN"},"fen":"r1bq1rk1/p1p1bppp/5n2/3p4/8/2NB4/PPP2PPP/R1BQR1K1 b - - 0 1","explorer":{"total":2154,"moves":[{"san":"c6","n":1020,"pct":47,"w":44,"b":48},{"san":"c5","n":292,"pct":14,"w":47,"b":47},{"san":"Bg4","n":148,"pct":7,"w":30,"b":67},{"san":"Be6","n":145,"pct":7,"w":43,"b":48},{"san":"Bb7","n":120,"pct":6,"w":57,"b":35},{"san":"d4","n":103,"pct":5,"w":55,"b":40},{"san":"h6","n":85,"pct":4,"w":41,"b":58},{"san":"Re8","n":64,"pct":3,"w":48,"b":45}]}},"nc3bg4":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","Bd3","d5","exd5","cxd5","O-O","Be7","Re1","O-O","Nc3","Bg4"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b2":"wP","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d1":"wQ","f7":"bP","f2":"wP","g7":"bP","g2":"wP","h7":"bP","h2":"wP","f6":"bN","d3":"wB","d5":"bP","g1":"wK","e7":"bB","e1":"wR","g8":"bK","f8":"bR","c3":"wN","g4":"bB"},"fen":"r2q1rk1/p1p1bppp/5n2/3p4/6b1/2NB4/PPP2PPP/R1BQR1K1 w - - 0 1","explorer":{"total":149,"moves":[{"san":"f3","n":84,"pct":56,"w":30,"b":68},{"san":"Be2","n":46,"pct":31,"w":26,"b":72},{"san":"Qd2","n":16,"pct":11,"w":50,"b":44},{"san":"Ne2","n":3,"pct":2,"w":33,"b":67}]}},"base":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bN","d4":"wN","f6":"bN"},"fen":"r1bqkb1r/pppp1ppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 0 1","explorer":{"total":2027685,"moves":[{"san":"Nxc6","n":1040499,"pct":51,"w":48,"b":47},{"san":"Nc3","n":797524,"pct":39,"w":48,"b":47},{"san":"Bg5","n":63168,"pct":3,"w":44,"b":51},{"san":"f3","n":53425,"pct":3,"w":50,"b":45},{"san":"Bc4","n":17293,"pct":1,"w":46,"b":51},{"san":"e5","n":16005,"pct":1,"w":41,"b":55},{"san":"Be3","n":10808,"pct":1,"w":47,"b":49},{"san":"Nf5","n":5405,"pct":0,"w":44,"b":53}]}},"scotch":{"moves":["e4","e5","Nf3","Nc6","d4","exd4","Nxd4"],"pieces":{"a8":"bR","a7":"bP","a2":"wP","a1":"wR","b7":"bP","b2":"wP","b1":"wN","c8":"bB","c7":"bP","c2":"wP","c1":"wB","d8":"bQ","d7":"bP","d1":"wQ","e8":"bK","e1":"wK","f8":"bB","f7":"bP","f2":"wP","f1":"wB","g8":"bN","g7":"bP","g2":"wP","h8":"bR","h7":"bP","h2":"wP","h1":"wR","e4":"wP","c6":"bN","d4":"wN"},"fen":"r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 1","explorer":{"total":16227595,"moves":[{"san":"Nxd4","n":5768977,"pct":36,"w":55,"b":40},{"san":"Bc5","n":4444194,"pct":27,"w":50,"b":46},{"san":"Nf6","n":1998298,"pct":12,"w":48,"b":47},{"san":"d6","n":1061476,"pct":7,"w":50,"b":45},{"san":"Qf6","n":970725,"pct":6,"w":50,"b":45},{"san":"Ne5","n":468725,"pct":3,"w":52,"b":44},{"san":"Qh4","n":425570,"pct":3,"w":42,"b":53},{"san":"Nge7","n":388218,"pct":2,"w":52,"b":44}]}}}
+;
+const FILES = 'abcdefgh';
+const GLYPH = { K:'\u265A', Q:'\u265B', R:'\u265C', B:'\u265D', N:'\u265E', P:'\u265F' };
+const COL = { green:'#2FB86A', grey:'#9AA4B6', purple:'#A855F7', teal:'#2DD4BF', red:'#EF6B6B', gold:'#F09A26', yellow:'#F5D36B' };
+const S = 35.5;
+const FLIP = true; // Black repertoire: black at the bottom
+function xy(sq) {
+  const f = FILES.indexOf(sq[0]), r = Number(sq[1]);
+  return FLIP ? [(7 - f) * S + S / 2, (r - 1) * S + S / 2] : [f * S + S / 2, (8 - r) * S + S / 2];
+}
+window.BOARDS = [];
+function arrow(a) {
+  const [x1, y1] = xy(a.from), [x2, y2] = xy(a.to);
+  const c = COL[a.color] || a.color, w = a.w || 7, head = a.head || 15;
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  const ex = x2 - ux * head * 0.9, ey = y2 - uy * head * 0.9;
+  let s = `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${a.dash ? `stroke-dasharray="${a.dash}"` : ''} opacity="${a.op ?? 0.9}"/>`;
+  s += `<polygon points="${x2},${y2} ${ex - uy * head * 0.6},${ey + ux * head * 0.6} ${ex + uy * head * 0.6},${ey - ux * head * 0.6}" fill="${c}" opacity="${a.op ?? 0.9}"/>`;
+  if (a.label) s += label(a.lx ?? (x1 + x2) / 2, a.ly ?? (y1 + y2) / 2, a.label, c);
+  return s;
+}
+function label(x, y, t, c) {
+  const w = Math.max(30, t.length * 6 + 10);
+  return `<rect x="${x - w / 2}" y="${y - 8}" width="${w}" height="15" rx="7" fill="${c}"/><text x="${x}" y="${y + 3.5}" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">${t}</text>`;
+}
+function sees(l) { // dotted line without a head: "this piece sees that square"
+  const [x1, y1] = xy(l.from), [x2, y2] = xy(l.to);
+  const c = COL[l.color] || l.color;
+  let s = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round" opacity="0.95"/>`;
+  if (l.label) s += label(l.lx ?? (x1 + x2) / 2, l.ly ?? (y1 + y2) / 2, l.label, c);
+  return s;
+}
+function badge(b) { // small icon in the top-right corner of a square
+  const [x, y] = xy(b.sq), cx = x + S / 2 - 6, cy = y - S / 2 + 6;
+  if (b.kind === 'pin') return `<circle cx="${cx}" cy="${cy}" r="7" fill="#1f2937" stroke="#fff" stroke-width="1"/><circle cx="${cx}" cy="${cy - 1.5}" r="2.6" fill="#fff"/><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + 4.5}" stroke="#fff" stroke-width="1.6"/>`;
+  const ok = b.kind === 'safe';
+  return `<circle cx="${cx}" cy="${cy}" r="7" fill="${ok ? '#138349' : '#DC2626'}" stroke="#fff" stroke-width="1"/>` +
+    (ok ? `<path d="M${cx - 3},${cy} l2,2.4 l4,-4.6" stroke="#fff" stroke-width="1.8" fill="none"/>` : `<path d="M${cx - 2.6},${cy - 2.6} l5.2,5.2 M${cx + 2.6},${cy - 2.6} l-5.2,5.2" stroke="#fff" stroke-width="1.8"/>`);
+}
+function board(pieces, o = {}) {
+  window.BOARDS.push((o.arrows || []).map((a) => [a.from, a.to]));
+  let s = `<svg viewBox="0 0 284 284" width="284" height="284" style="display:block;border-radius:6px">`;
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) s += `<rect x="${f * S}" y="${r * S}" width="${S}" height="${S}" fill="${(r + f) % 2 === 0 ? '#EBEFD0' : '#6A9A58'}"/>`;
+  for (const h of o.hl || []) { const [x, y] = xy(h); s += `<rect x="${x - S / 2}" y="${y - S / 2}" width="${S}" height="${S}" fill="${COL.yellow}" opacity="0.5"/>`; }
+  for (const g of o.ghost || []) { const [x, y] = xy(g.sq); s += `<text x="${x}" y="${y + 11}" font-size="30" text-anchor="middle" fill="#111" opacity="0.32">${GLYPH[g.p]}</text>`; if (g.label) s += label(x, y + S / 2 - 3, g.label, g.c || '#138349'); }
+  for (const [sq, p] of Object.entries(pieces)) {
+    if ((o.hide || []).includes(sq)) continue;
+    const [x, y] = xy(sq), white = p[0] === 'w';
+    s += `<text x="${x}" y="${y + 11}" font-size="30" text-anchor="middle" fill="${white ? '#fff' : '#111'}" stroke="${white ? '#222' : '#000'}" stroke-width="${white ? 0.9 : 0.4}">${GLYPH[p[1]]}</text>`;
+  }
+  for (const l of o.sees || []) s += sees(l);
+  for (const r of o.rings || []) {
+    const [x, y] = xy(r.sq), c = COL[r.c] || r.c;
+    s += `<circle cx="${x}" cy="${y}" r="${S / 2 - 2.5}" fill="none" stroke="${c}" stroke-width="3.2" ${r.dash ? 'stroke-dasharray="4 3"' : ''}/>`;
+    if (r.label) s += label(x, y + S / 2 - 3, r.label, c);
+  }
+  for (const a of o.arrows || []) s += arrow(a);
+  for (const b of o.badges || []) s += badge(b);
+  return s + `</svg>`;
+}
+const SUB = 'Scotch 4...<b>Nf6</b> · Black';
+function phone({ title, n = '3 / 9', pct = 30, status = '', above = '', brd = '', below = '', nav = true }) {
+  return `<div class="phone">
+    <div class="top"><div class="back">&#8592;</div><div class="ttl"><div class="s">${SUB}</div><div class="m">${title}</div></div></div>
+    <div class="prog"><span class="round">Level ${title.startsWith('Reaction') ? 2 : 3}</span><span class="bar"><i style="width:${pct}%"></i></span><span>${n}</span></div>
+    ${status ? `<div class="status">${status}</div>` : ''}
+    ${above}
+    <div class="boardwrap">${brd}</div>
+    ${nav ? `<div class="nav"><span>&#171;</span><span>&#8249;</span><span class="on">&#8250;</span><span class="on">&#187;</span></div>` : ''}
+    ${below}
+    <div class="foot"><span class="pen">&#9998;</span><span>&#9197; Skip</span></div>
+  </div>`;
+}
+const mv = (m) => `<span class="mv">${m}</span>`, mo = (m) => `<span class="mvo">${m}</span>`;
+const steps = (list) => `<div class="steps">${list.map(([cls, b, t]) => `<div class="step ${cls}"><b>${b}</b>${t}</div>`).join('')}</div>`;
+const txt = (h) => `<div class="card" style="margin-top:6px"><div class="a" style="color:#F2F4F8">${h}</div></div>`;
+function frame(html, cap) { return `<div class="frame">${html}<div class="cap">${cap}</div></div>`; }
+const P = (k) => POS[k].pieces;
+
+// ---------- 1. Rules ----------
+const RULES = [
+  ['Aantallen en winrate', 'Rating van het gekoppelde Lichess-account, alleen het tijdsformaat dat het meest gespeeld is.',
+   'Bron = het account van je Lichess-token (Settings). <b>Formaat</b> = bullet, blitz, rapid of classical met de meeste partijen; <b>rating</b> = je rating in dat formaat. Explorer: alleen dat formaat, jouw ratingband plus de buurband die het dichtst bij je rating ligt. Minder dan 100 partijen in een stelling: de volgende buurband erbij. <b>Winrate</b> = (winst + ½ remise) / partijen, voor jouw kleur. Opnieuw opgehaald bij het starten als het ouder is dan 7 dagen; zonder token: de rating die je zelf invult, blitz + rapid + classical.',
+   'blitz (1269 partijen) · 1727 → banden 1600 en 1800'],
+  ['Jouw zet', '(Afspraak van vroeger: winrate bij jouw niveau, minstens 30 partijen.)',
+   'Van de zetten met ≥30 partijen en ≥10% die Stockfish hoogstens 0,3 pion slechter vindt dan de beste: de hoogste winrate. Is er geen: de beste zet van Stockfish.',
+   'na 6.e5: Qe7 (42%, winrate 52%) boven Nd5 (53%, 45%)'],
+  ['Openingszetten', 'Zetten vanaf de beginstelling tot en met jouw zet nadat de stelling de naam van de variant krijgt.',
+   'De zetten van de <b>openingsnaam die je bij de opening kiest</b> (Lichess-namenlijst), plus jouw volgende zet (regel "Jouw zet") als de naam op een zet van de tegenstander eindigt. Een diepere naam op dezelfde lijn telt niet.',
+   'Scotch Game = 1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4, + 4...Nf6'],
+  ['Main varianten', 'Eerste zet na de openingszetten die in minstens 10% van de partijen voorkomt.',
+   'Elke zet van de tegenstander direct na de openingszetten met <b>≥10%</b> (formaat en band van jouw account). Een main variant loopt door met jouw zet en de meest gespeelde tegenzet, en splitst waar een tegenzet ≥10% heeft en die stelling nog ≥1% van de partijen van de openingsstelling heeft; hij stopt als je gerokeerd hebt en je lopers en paarden ontwikkeld zijn (ten laatste zet 15).',
+   '5.Nxc6 51% · 5.Nc3 39%; na 5...bxc6: 6.Bd3 33% · 6.e5 30% · 6.Nc3 26%'],
+  ['Reactie', 'A) slag met ≥2 manieren om terug te nemen; B) zet zonder dreiging waarna bijna altijd dezelfde zet komt, of max. 3 reacties afhankelijk van de stelling.',
+   'Een <b>zet van de tegenstander (trigger)</b> in je main varianten, in alle stellingen waar hij voorkomt (samen ≥1% van de partijen). <b>A</b> slag waarop jij ≥2 terugnames hebt die Stockfish hoogstens 0,3 pion slechter vindt; <b>B</b> jouw zet is in ≥80% van die stellingen (gewogen naar partijen) dezelfde: "!X ⇒ Y"; <b>C</b> anders hoogstens 3 antwoorden, elk met een voorwaarde uit de lijst hieronder die precies die stellingen scheidt. Geen voorwaarde gevonden: geen reactie, de stellingen blijven in level 3. "Zonder dreiging" laat ik weg: jouw !e5 dreigt exf6 en is toch een reactie; de dreiging tonen we wel eerst.',
+   '!Nc3 ⇒ Bb4 (2 stellingen) · !e5 ⇒ Ng4 of Qe7 · !Nxc6 ⇒ bxc6'],
+  ['Voorwaarden', '"als g4 gedekt is", "als de dames elkaar zien na dxc6", "na rokade", "als Qe7".',
+   'Een vaste lijst die de code op het bord nagaat, eenvoudigste eerst: <b>1</b> het veld van je zet is veilig (wordt niet met winst genomen); <b>2</b> na de andere zet kan de tegenstander de dames ruilen; <b>3</b> een stuk staat gepend; <b>4</b> een bepaalde zet staat al op het bord; <b>5</b> jij of de tegenstander heeft gerokeerd; <b>6</b> een stuk van jou staat aangevallen. De code neemt de eerste die de stellingen scheidt.',
+   '!e5: voorwaarde 1 (g4 gedekt door Lc8) scheidt Ng4 van Qe7'],
+  ['Tekens op het bord', '"Een rode pijl moet steeds een dreiging zijn." "Het is wel goed dat je stippellijnen gebruikt als voorwaarden."',
+   '<b>Rode pijl</b> = een dreiging, van jou of van de tegenstander, altijd als pijl (ook exf6 en Nxe4). <b>Groene pijl</b> = jouw zet. <b>Stippellijn</b> = een voorwaarde: groen als ze klopt, rood als ze niet klopt, met een label in woorden over wat het stuk doet ("Bishop defends", "Queen stops Ng4"), nooit een zetnaam. Gele vakjes = laatste zet van de tegenstander; een dreiging die weg is, wordt vaag.',
+   '!e5: rode pijl exf6 · groene stippellijn "Bishop defends"'],
+  ['Level 3 per stuk', '(Jouw hoofdstukken "BB" en "BW": donkere en lichte loper.)',
+   'Per stuk het veld waar het in elke main variant heen gaat. Overal hetzelfde: één bord. Anders één bord per veld, met een voorwaarde uit de lijst; het veld met de meeste partijen heet "anders".',
+   'donkere loper: b4 als !Nc3 · g7 na Qe7 · anders e7'],
+];
+let html = `<section class="opt"><h2 class="sec">1. Je begrippen en afspraken als regels</h2><p class="sub">Links jouw woorden, rechts de regel die de code volgt. Cijfers: Lichess-database, blitz, 1600–1999, opgehaald op 2 januari 2027.</p>
+<table class="rules"><tr><th>Begrip</th><th>Jouw woorden</th><th>Voorstel: de regel</th><th>In jouw Scotch</th></tr>
+${RULES.map((r) => `<tr><td>${r[0]}</td><td class="you">${r[1]}</td><td>${r[2]}</td><td class="ex">${r[3]}</td></tr>`).join('')}</table></section>`;
+
+// ---------- 2. Level 2 ----------
+const L2 = [
+  frame(phone({ title: `Reaction: ${mo('!Nc3')}`, n: '1 / 6', pct: 8, status: 'Same answer in 2 positions',
+    above: steps([['done opp', '!Nc3', 'played'], ['done', '—', 'no threat'], ['now', '?', 'you']]) + txt(`After 5.${mo('Nc3')} and after 5.Nxc6 bxc6 6.${mo('Nc3')}: your move?`),
+    brd: board(P('nc3'), { hl: ['b1', 'c3'] }) }),
+    '<b>1.</b> Vaste reactie (B). Eerst de zet van wit (geel), geen dreiging, dan teken jij.'),
+  frame(phone({ title: `Reaction: ${mo('!Nc3')}`, n: '1 / 6', pct: 16, status: 'Correct · 37% of the games',
+    above: steps([['done opp', '!Nc3', 'played'], ['done', '—', 'no threat'], ['done', 'Bb4', 'you ✓']]) + txt(`${mv('Bb4')} pins c3, so e4 has no defender: next ${mv('Nxe4')}.`),
+    brd: board(P('nc3'), { hl: ['b1', 'c3'], arrows: [{ from: 'f8', to: 'b4', color: 'green', w: 8 }, { from: 'f6', to: 'e4', color: 'red', w: 6, label: 'Nxe4', lx: 60, ly: 160 }], badges: [{ sq: 'c3', kind: 'pin' }, { sq: 'e4', kind: 'bad' }], rings: [{ sq: 'c3', c: 'red' }] }) }),
+    '<b>2.</b> Het waarom staat op het bord: penning op c3, rood schild op e4 (ongedekt), rode pijl = jouw dreiging Nxe4.'),
+  frame(phone({ title: `Reaction: ${mo('!e5')}`, n: '2 / 6', pct: 30, status: 'Branch 1 of 2',
+    above: steps([['done opp', '!e5', 'played'], ['thr', 'exf6', 'threat'], ['now', '?', 'you']]) + txt(`7.${mo('e5')} attacks your knight on f6. Your move?`),
+    brd: board(P('bd3e5'), { hl: ['e4', 'e5'], arrows: [{ from: 'e5', to: 'f6', color: 'red', w: 6, label: 'exf6', lx: 122, ly: 196 }] }) }),
+    '<b>3.</b> Reactie met voorwaarde (C), tak 1 (na 6.Bd3 d5 7.e5). De dreiging exf6 staat er als rode pijl vóór je tekent.'),
+  frame(phone({ title: `Reaction: ${mo('!e5')}`, n: '2 / 6', pct: 36, status: 'Correct · 53% of the games',
+    above: steps([['done opp', '!e5', 'played'], ['done', 'exf6', 'threat'], ['done', 'Ng4', 'you ✓']]) + `<div class="rulebox"><b>!e5 ⇒ Ng4</b> if your bishop defends g4 (d7 is empty) · else <b>Qe7</b></div>`,
+    brd: board(P('bd3e5'), { hl: ['e4', 'e5'], arrows: [{ from: 'e5', to: 'f6', color: 'red', w: 5 }, { from: 'f6', to: 'g4', color: 'green', w: 8 }], sees: [{ from: 'c8', to: 'g4', color: 'green', label: 'Bishop defends', lx: 178, ly: 232 }], badges: [{ sq: 'g4', kind: 'safe' }] }) }),
+    '<b>4.</b> Na je antwoord: de voorwaarde als groene stippellijn "Bishop defends" (de lijn loopt over het lege d7) en de regel in één regel.'),
+  frame(phone({ title: `Reaction: ${mo('!e5')}`, n: '2 / 6', pct: 42, status: 'Branch 2 of 2 · correct · 42%',
+    above: steps([['done opp', '!e5', 'played'], ['done', 'exf6', 'threat'], ['done', 'Qe7', 'you ✓']]) + txt(`Here d7 blocks your bishop, so g4 is not defended. ${mv('Qe7')} pins e5: exf6 is illegal.`),
+    brd: board(P('e5'), { hl: ['e4', 'e5'], arrows: [{ from: 'e5', to: 'f6', color: 'red', w: 5, op: 0.35 }, { from: 'd8', to: 'e7', color: 'green', w: 8 }], sees: [{ from: 'd1', to: 'g4', color: 'red', label: 'Queen stops Ng4', lx: 64, ly: 104 }, { from: 'e7', to: 'e1', color: 'green', label: 'Queen pins e5', lx: 124, ly: 88 }], badges: [{ sq: 'g4', kind: 'bad' }, { sq: 'e5', kind: 'pin' }] }) }),
+    '<b>5.</b> Tak 2 (na 6.e5): dezelfde trigger, andere stelling. Rode stippellijn "Queen stops Ng4", groene "Queen pins e5"; de dreiging exf6 is vervaagd omdat ze weg is.'),
+  frame(phone({ title: `Reaction: ${mo('!Nxc6')}`, n: '3 / 6', pct: 55, status: 'Two ways to take back',
+    above: steps([['done opp', '!Nxc6', 'played'], ['thr', 'dxc6?', 'tapped'], ['now', '?', 'you']]) + `<div class="tapchip"><span style="background:none;border:none;padding-left:0">Tap to see what follows:</span><span>bxc6?</span><span class="on">dxc6?</span></div>`,
+    brd: board(P('nxc6'), { hl: ['d4', 'c6'], arrows: [{ from: 'd7', to: 'c6', color: 'grey', w: 4, dash: '5 4', op: 0.8 }], sees: [{ from: 'd1', to: 'd8', color: 'red', label: 'Queens trade', lx: 142, ly: 162 }] }),
+}),
+    '<b>6.</b> Terugname (A). Tik een terugname om te zien wat er volgt: na dxc6 ruilen de dames en kan je niet meer rokeren. Dan teken je bxc6 (91%).'),
+];
+html += `<section class="opt"><h2 class="sec">2. Level 2: reacties</h2><p class="sub">Eén kaart per trigger. Een reactie met voorwaarde heeft één bord per tak. Tekst staat er alleen waar het bord het niet kan tonen (de regel zelf, "d7 blokkeert"). Te veel voor één bord gaat in stappen: het lint, een tik op een terugname, of ›.</p><div class="frames">${L2.join('')}</div></section>`;
+
+// ---------- 3. Level 3 ----------
+const L3 = [
+  frame(phone({ title: 'Your dark bishop', n: '4 / 9', pct: 45, status: 'Step 2 of 3',
+    above: steps([['done', 'b4', '!Nc3 ✓'], ['now', '?', 'after Qe7'], ['', '&nbsp;', 'else']]) + `<div class="moves">5.Nxc6 bxc6 6.e5 ${mv('Qe7')} 7.Qe2 Nd5 8.c4 Ba6 9.b3 g6 10.${mo('g3')} <span style="float:right;color:#F09A26">▶ play</span></div>`,
+    brd: board(P('g3'), { hl: ['g2', 'g3'] }) }),
+    '<b>7.</b> Level 3 per stuk, zoals jouw "BB"-hoofdstukken. Stap 2: de zetten ervoor staan ingeklapt (▶ speelt ze af), het bord is de echte stelling na 10.g3.'),
+  frame(phone({ title: 'Your dark bishop', n: '4 / 9', pct: 55, status: 'All 3 steps done',
+    above: steps([['done', 'b4', '!Nc3 ✓'], ['done', 'g7', 'after Qe7 ✓'], ['done', 'e7', 'else ✓']]) + txt(`Where your bishop from f8 goes, per main variation.`),
+    brd: board(P('base'), { ghost: [{ sq: 'b4', p: 'B', label: '!Nc3' }, { sq: 'g7', p: 'B', label: 'Qe7' }, { sq: 'e7', p: 'B', label: 'else', c: '#56627a' }], rings: [{ sq: 'f8', c: 'gold', dash: true }] }) }),
+    '<b>8.</b> Samenvatting van het stuk: spookstukken met de voorwaarde eronder. Anders = e7 zoals na 8.O-O (59%). Na 6.Nc3 (26%, niet in je study) geldt ook b4.'),
+  frame(phone({ title: 'Your light bishop', n: '5 / 9', pct: 66, status: 'Correct · 54% of the games',
+    above: steps([['done opp', '!c4', 'played'], ['done', 'Ba6', 'you ✓']]) + txt(`With the knight on d5 and ${mo('c4')}: ${mv('Ba6')} pins c4 to the queen on e2.`),
+    brd: board(P('e5qe7qe2nd5c4'), { hl: ['c2', 'c4'], arrows: [{ from: 'c8', to: 'a6', color: 'green', w: 8 }], sees: [{ from: 'a6', to: 'e2', color: 'green', label: 'Bishop pins c4', lx: 222, ly: 188 }], badges: [{ sq: 'c4', kind: 'pin' }] }) }),
+    '<b>9.</b> Jouw "BW if Nd5 & !c4". Voorwaarde 4 (zetten op het bord) komt uit de variant zelf.'),
+];
+html += `<section class="opt"><h2 class="sec">3. Level 3: main varianten, per stuk</h2><p class="sub">Per stuk een kaart met één stap per veld; daarna een samenvattend bord. Elke stap is de echte stelling uit een main variant.</p><div class="frames">${L3.join('')}</div></section>`;
+
+// ---------- 4. Feasibility ----------
+const FEAS = [
+  ['Rating en formaat van je account', 'Lichess /api/account met je token geeft per formaat partijen en rating.', 'nieuw, klein', 'ok', 'ja'],
+  ['Openingszetten en main varianten', 'Namenlijst + explorer per stelling; 10%- en 1%-drempels zijn tellen.', 'bestaat grotendeels', 'ok', 'ja'],
+  ['Triggers over stellingen heen', 'Alle stellingen van de varianten aflopen en per tegenzet jouw zet vergelijken.', 'deels (regelzoeker)', 'ok', 'ja'],
+  ['Voorwaarden 1–6', 'Elk is een vaste controle met de schaakmotor van de app (aanvallers, penningen, zetten op het bord) en Stockfish voor "veilig".', 'nieuw, middel', 'ok', 'ja'],
+  ['Tekens op het bord', 'Ringen, spookstukken en schilden bestaan; penning-icoon en stippellijn zijn nieuw.', 'klein', 'ok', 'ja'],
+  ['Tekst erbij', 'Vaste zinnen per voorwaarde ("if g4 is covered (by …)"), geen vrije uitleg.', 'klein', 'mid', 'ja, in vaste zinnen'],
+  ['Een verzonnen voorbeeldstelling (jouw hoofdstuk 8)', 'Lichess vindt er geen partijen van (zie je eigen screenshot); de code maakt geen stellingen. Dan alleen de zin: "otherwise dxc6".', '—', 'no', 'nee'],
+  ['Jouw Bg4 na de rokade', 'Haalt bij blitz 1600–1999 maar 7% (c6: 47%), dus onder de 10% van "Jouw zet": de code kiest c6. Alleen als je hem zelf op het bord zet.', '—', 'mid', 'niet vanzelf'],
+];
+html += `<section class="opt"><h2 class="sec">4. Kan dit met code, zonder AI?</h2><p class="sub">Ja, op twee punten na: de code vindt alleen voorwaarden uit de vaste lijst, en ze maakt geen verzonnen stellingen.</p>
+<table class="rules"><tr><th>Onderdeel</th><th>Hoe</th><th>In de app</th><th>Haalbaar</th></tr>
+${FEAS.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--t2)">${r[2]}</td><td class="${r[3]}">${r[4]}</td></tr>`).join('')}</table></section>`;
+
+const SCORE = {"B1": "✓", "B2": "✓", "B3": "✓", "B4": "✓", "B5": "✓", "B6": "✓", "B7": "✓", "B8": "–", "B9": "✓", "B10": "✓", "B11": "✓", "B12": "–", "B13": "–", "B14": "–", "B15": "–", "B16": "✓", "B17": "✓", "B18": "✓", "B19": "✓", "B20": "✓"};
+if (Object.keys(SCORE).length) html += `<section class="opt"><h2 class="sec">5. Score tegen de beoordeling</h2><table class="score"><tr>${Object.keys(SCORE).map((k) => `<td>${k}</td>`).join('')}</tr><tr>${Object.values(SCORE).map((v) => `<td class="${v === '✓' ? 'ok' : v === '✗' ? 'no' : 'na'}">${v}</td>`).join('')}</tr></table><div class="cap">Versie 2: 15 van 15 toepasbare criteria ✓ (– = niet van toepassing op een getekend voorbeeld). Versie 1 faalde op het nieuwe B20: exf6 stond als ring en niet als rode pijl, Nxe4 was turquoise, en de labels zeiden een zetnaam ("Bc8", "Qxg4") in plaats van wat het stuk doet. Overlapcontrole met code op alle 9 borden: geen pijlen over elkaar. Alle cijfers: Lichess-database, blitz, 1600–1999.</div></section>`;
+document.getElementById('root').innerHTML = html;
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+[
+ {
+  "file": "2027-01-02-anti-scotch.html",
+  "title": "Anti-Scotch (Scotch 4...Nf6 als zwart), level 1 tot 3",
+  "date": "2027-01-02",
+  "opening": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6",
+  "color": "b",
+  "rating": {
+   "speed": "blitz",
+   "rating": 1727
+  },
+  "expect": {
+   "reactions": [
+    {
+     "trigger": "Nc3",
+     "answer": "Bb4",
+     "type": "B",
+     "reason": "Bishop pins c3, e4 has no defender"
+    },
+    {
+     "trigger": "e5",
+     "type": "C",
+     "branches": [
+      {
+       "answer": "Ng4",
+       "when": "your bishop defends g4 (d7 empty)"
+      },
+      {
+       "answer": "Qe7",
+       "when": "else",
+       "reason": "Queen pins e5"
+      }
+     ]
+    },
+    {
+     "trigger": "Nxc6",
+     "answer": "bxc6",
+     "type": "A",
+     "reason": "dxc6 allows a queen trade"
+    }
+   ],
+   "pieces": [
+    {
+     "piece": "dark bishop",
+     "squares": [
+      {
+       "to": "b4",
+       "when": "!Nc3"
+      },
+      {
+       "to": "g7",
+       "when": "after Qe7"
+      },
+      {
+       "to": "e7",
+       "when": "else"
+      }
+     ]
+    },
+    {
+     "piece": "light bishop",
+     "squares": [
+      {
+       "to": "a6",
+       "when": "Nd5 and !c4",
+       "reason": "Bishop pins c4"
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

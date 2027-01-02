@@ -145,6 +145,26 @@ export async function pickRatedMove(res: ExplorerResult, state: GameState, yourC
   return { move: pick, why: pick === most ? 'most' : 'score', ...(alt ? { alt } : {}), evals };
 }
 
+// The sound moves of the rule with Stockfish (at least 30 games and 10%, at
+// most 0.3 pawn worse than the best of them), most played first. Null when
+// Stockfish could not answer. levelRules.ts picks among them the move you
+// already play elsewhere (the same piece from the same square to the same square).
+export async function soundMoves(res: ExplorerResult, state: GameState, yourColor: 'w' | 'b', minGames: number, engine: EngineEval): Promise<ExplorerMove[] | null> {
+  const total = res.moves.reduce((t, m) => t + m.games, 0) || 1;
+  const cands = res.moves.filter((m) => m.games >= Math.max(minGames, RATED_MOVE_RULE.minGames) && m.games / total >= RATED_MOVE_RULE.minShare);
+  if (cands.length <= 1) return cands;
+  const evals = await engineEvalsFor(state, cands.map((m) => m.san), engine);
+  if (!evals || evals.size === 0) return null;
+  const forYou = (san: string) => {
+    const v = evals.get(san);
+    return v === undefined ? undefined : yourColor === 'w' ? v : -v;
+  };
+  const judged = cands.filter((m) => forYou(m.san) !== undefined);
+  if (judged.length === 0) return null;
+  const best = Math.max(...judged.map((m) => forYou(m.san)!));
+  return judged.filter((m) => forYou(m.san)! >= best - RATED_MOVE_RULE.sound);
+}
+
 // The referee from a running engine (`useStockfishEngine`): one search limited
 // to the candidate moves (UCI searchmoves), depth 12, at most 15 s.
 type LineLike = { from: string; to: string; promotion?: string; cp: number | null; mate: number | null };

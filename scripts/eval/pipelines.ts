@@ -26,7 +26,7 @@ import { lineMovesText, type GenArrow, type GenBoard, type GenCard, type GenOpen
 import type { TestCase } from './testset';
 
 const DB = 'lichess' as const;
-const SOURCE = `Lichess explorer (${DB_LABEL[DB]})`;
+const sourceNow = () => `Lichess explorer (${DB_LABEL[DB]})`;
 const fetcher = (fen: string) => fetchExplorer(fen, DB);
 const stateOf = (s: OpeningStartPosition): GameState => ({ pieces: s.pieces, turn: s.turn, castling: s.castling, enPassant: s.enPassant });
 const MODE: Record<CardSpec['kind'], GenCard['mode']> = { moves: 'reactions', summary: 'summary', setup: 'plan', sheet: 'plan', drill: 'reactions', line: 'reactions', rules: 'plan', firstMove: 'plan', threats: 'plan', reaction: 'plan', variation: 'plan', middlegame: 'plan', reaction2: 'plan', piece: 'plan' };
@@ -43,7 +43,7 @@ export async function runOpeningMap(tc: TestCase, eng: NodeStockfish): Promise<G
   const r = tc.rating ? ({ root: { state: stateOf(start) } } as unknown as Awaited<ReturnType<typeof scanOpening>>) : await scanOpening(stateOf(start), tc.color, fetcher, new Map(), DEFAULT_MAP_OPTIONS, undefined, () => false, referee);
   let n = 0;
   const setup = start.setupMoves.map((m, i) => ({ from: m.from, to: m.to, promotion: m.promotion, san: played.sans[i] }));
-  const built = await buildOpening({ result: r, yourColor: tc.color, setup, fetcher, source: SOURCE, newId: () => `id${++n}`, engineEval: referee, engineLines: cloudThenPhone(() => eng.analyzeOnce), ...(tc.upTo ? { upTo: tc.upTo } : process.env.EVAL_UP_TO === '2' ? { upTo: '2' as const } : {}), onProgress: (t: string) => process.stderr.write(`  ${t}\n`) });
+  const built = await buildOpening({ result: r, yourColor: tc.color, setup, fetcher, source: sourceNow(), newId: () => `id${++n}`, engineEval: referee, engineLines: cloudThenPhone(() => eng.analyzeOnce), ...(tc.upTo ? { upTo: tc.upTo } : process.env.EVAL_UP_TO === '2' ? { upTo: '2' as const } : {}), onProgress: (t: string) => process.stderr.write(`  ${t}\n`) });
   const nameOf = new Map(built.cards.map((c) => [c.id, c]));
   const linkify = (a: GenArrow): GenArrow => {
     if (!a.notes?.linkCardId) return a;
@@ -361,7 +361,7 @@ function addAnyTime(cards: GenCard[], found: AnyTimeFound[], you: 'w' | 'b', lev
       text: [
         title,
         `${a.reason ? `!${a.trigger.san} ${a.reason}. ` : ''}${a.answer.san} is about Stockfish's best whenever !${a.trigger.san} comes (checked at ${a.moments} moments in the lines).`,
-        `Source: ${SOURCE} and Stockfish`
+        `Source: ${sourceNow()} and Stockfish`
       ].join('\n'),
       arrows: [{ from: a.answer.from, to: a.answer.to, color: 'green' }],
       circles: [{ square: a.trigger.to, color: 'red' }]

@@ -893,6 +893,11 @@ function StudySessionOverlay({
         ) : previewing ? (
           <View style={styles.studyCard}>
             <OthersBoardsView card={card} showBack={previewShowBack} yourColor={yourColor} boardStyle={boardStyle} />
+            {previewShowBack && (
+              <Pressable onPress={() => maybeShowOverview(advancePreview)} style={styles.continueBtn}>
+                <Text style={styles.continueText}>Continue</Text>
+              </Pressable>
+            )}
             <View style={styles.navRow}>
               <Pressable
                 onPress={() => setPreviewShowBack(false)}
@@ -912,11 +917,6 @@ function StudySessionOverlay({
                 <Icon name="chevronRight" size={26} color={colors.textPrimary} />
               </Pressable>
             </View>
-            {previewShowBack && (
-              <Pressable onPress={() => maybeShowOverview(advancePreview)} style={styles.continueBtn}>
-                <Text style={styles.continueText}>Continue</Text>
-              </Pressable>
-            )}
           </View>
         ) : (
           <>

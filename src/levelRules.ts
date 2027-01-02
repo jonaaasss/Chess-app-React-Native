@@ -29,12 +29,12 @@
 //   the conditions as dotted lines once you answered (green when it holds,
 //   red when not), labelled in words about what the piece does.
 // Plain data only, like openingBuilder.ts.
-import { createGameState, isSquareAttacked, makeMove, type GameState } from './chessEngine';
+import { createGameState, isSquareAttacked, legalMovesFrom, makeMove, type GameState } from './chessEngine';
 import { startingPosition, toFen } from './chess';
 import { moveForSan, type ExplorerResult } from './lichessExplorer';
 import { lineOf } from './levelCards';
 import { captureThreats, threatAnswer, threatsMade } from './moveIdeas';
-import { engineEvalsFor, pickOwnMove, type EngineEval } from './ownMove';
+import { engineEvalsFor, pickOwnMove, soundMoves, type EngineEval } from './ownMove';
 import { engineLinesFor, type EngineLines } from './planMaker';
 import type { Move } from './planGenerator';
 import type { BoardSpec, CardSpec } from './openingBuilder';
@@ -67,6 +67,8 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const moveNo = (ply: number) => `${Math.floor(ply / 2) + 1}.${ply % 2 === 0 ? '' : '..'}`;
 
 function play(st: GameState, m: { from: string; to: string; promotion?: Move['promotion'] }): { next: GameState; san: string } | null {
+  // makeMove does not check the rules: only legal moves count here.
+  if (st.pieces[m.from]?.[0] !== st.turn || !legalMovesFrom(st, m.from).includes(m.to)) return null;
   try {
     const r = makeMove(st, m.from, m.to, m.promotion);
     return { next: r.next, san: r.san };
@@ -125,6 +127,8 @@ export async function buildTree(a: {
     }
   };
   const root: TreeNode = { state: start, path: [], ply: a.startPly, weight: 1, opp: [] };
+  // Your moves so far (piece + squares → games share), heaviest variants first.
+  const chosen = new Map<string, number>();
   const queue: TreeNode[] = [root];
   while (queue.length) {
     if (cancelled?.()) break;
@@ -142,11 +146,28 @@ export async function buildTree(a: {
       let share = 0;
       if (n.res && total >= R.minGames) {
         const p = await pickOwnMove(n.res, n.state, you, R.minGames, engineEval ? { engine: engineEval } : {});
-        const m = p ? moveForSan(n.state, p.move.san) : null;
+        let san = p?.move.san;
+        // The same move everywhere (Jonas, 2027-01-02: "Nf6 as first move
+        // except against !b4"): a move you already play in a main variant with
+        // more games (the same piece from the same square to the same square)
+        // wins when it is sound here too.
+        if (p && engineEval && chosen.size) {
+          const sound = await soundMoves(n.res, n.state, you, R.minGames, engineEval);
+          let bestW = 0;
+          for (const c of sound ?? []) {
+            const m = moveForSan(n.state, c.san);
+            const w = m ? chosen.get(`${n.state.pieces[m.from]}${keyOf(m)}`) ?? 0 : 0;
+            if (w > bestW) {
+              bestW = w;
+              san = c.san;
+            }
+          }
+        }
+        const m = san ? moveForSan(n.state, san) : null;
         const r = m ? play(n.state, m) : null;
-        if (m && r && p) {
+        if (m && r && san) {
           mv = { ...m, san: r.san };
-          share = p.move.games / total;
+          share = (n.res.moves.find((x) => x.san === san)?.games ?? 0) / total;
         }
       }
       if (!mv && engineLines) {
@@ -159,6 +180,8 @@ export async function buildTree(a: {
         continue;
       }
       const r = play(n.state, mv)!;
+      const ck = `${n.state.pieces[mv.from]}${keyOf(mv)}`;
+      chosen.set(ck, (chosen.get(ck) ?? 0) + n.weight);
       const child: TreeNode = { state: r.next, path: [...n.path, mv], ply: n.ply + 1, weight: n.weight, opp: [] };
       n.own = { move: mv, share, node: child };
       // Stops once you have castled and your minor pieces are out, or at move 15.
@@ -285,7 +308,11 @@ export interface Condition {
   needsLegal?: boolean; // only tells positions apart where the move is legal
   phrase: string;
   short: string;
-  draw: (inst: Instance) => { ok: boolean; conds: RuleCond[]; sentence: string };
+  // What to draw: a dotted line only for a relation on the board (defends,
+  // stops, pins, queens trade); an attacked piece is a red arrow (`threats`);
+  // a move played or castling is text only (Jonas, 2027-01-02: "Bishop on g4"
+  // says nothing, "Bishop pins f3" is the reason).
+  draw: (inst: Instance) => { ok: boolean; conds: RuleCond[]; sentence: string; threats?: RuleThreat[] };
 }
 
 function safeTest(inst: Instance, y: Move, you: Side): { legal: boolean; safe: boolean; def?: string; att?: string } {
@@ -329,7 +356,7 @@ function attacks(st: GameState, sq: string, target: string): boolean {
 // The candidate conditions for the positions of `mine` (chosen move `y`)
 // against `others` (the other moves `ys`), simplest first (the list's
 // order); the first that holds in all of `mine` and in none of `others`.
-export function conditionFor(mine: Instance[], others: Instance[], y: Move, ys: Move[], you: Side, start: GameState): Condition | null {
+export function conditionFor(mine: Instance[], others: Instance[], y: Move, ys: Move[], you: Side, start: GameState, ownMoves = false): Condition | null {
   const opp = other(you);
   const cands: Condition[] = [];
   const ySan = bare(y.san);
@@ -412,8 +439,17 @@ export function conditionFor(mine: Instance[], others: Instance[], y: Move, ys: 
     // Only a move that has to do with yours: your piece came there with it,
     // or after your move your piece attacks its square, or the piece it
     // moved attacks your piece or its square.
+    // Yours only when it took the square another answer goes to (Qe7 takes
+    // e7 from the bishop, so ...g7), never the move that brought the piece.
+    const alts = new Set(ys.map((m) => m.to));
+    // Your own moves only in level 3 (where each piece goes: "g7 after Qe7");
+    // a reaction answers their move, not yours.
     const moveMatters = (m: { from: string; to: string; theirs: boolean }) =>
-      m.theirs ? (!!after0 && attacks(after0, y.to, m.to)) || attacks(mine[0].state, m.to, y.from) || attacks(mine[0].state, m.to, y.to) : m.to === y.from;
+      !m.theirs && !ownMoves
+        ? false
+        : m.theirs
+        ? (!!after0 && attacks(after0, y.to, m.to)) || attacks(mine[0].state, m.to, y.from) || attacks(mine[0].state, m.to, y.to)
+        : alts.has(m.to) && mine[0].state.pieces[m.to]?.[0] === you;
     for (const m of moves.reverse().filter(moveMatters)) {
       cands.push({
         type: 4,
@@ -421,7 +457,7 @@ export function conditionFor(mine: Instance[], others: Instance[], y: Move, ys: 
         short: `${m.theirs ? '!' : ''}${m.san}`,
         draw: (inst) =>
           hasMove(inst, m, start)
-            ? { ok: true, conds: inst.state.pieces[m.to] === m.piece ? [{ from: m.from, to: m.to, label: `${piece(m.piece[1])} on ${m.to}`, ok: true }] : [], sentence: `${m.theirs ? 'They' : 'You'} played ${m.san}` }
+            ? { ok: true, conds: [], sentence: m.theirs ? `They played ${m.san}` : `${m.san} took ${m.to}` }
             : { ok: false, conds: [], sentence: `No ${m.san}` }
       });
     }
@@ -436,7 +472,7 @@ export function conditionFor(mine: Instance[], others: Instance[], y: Move, ys: 
       short: side === you ? 'castled' : '!O-O',
       draw: (inst) => {
         const c = castled(inst.path, start, side);
-        return c ? { ok: true, conds: [{ from: c.from, to: c.to, label: 'King castled', ok: true }], sentence: `${side === you ? 'You have' : 'They have'} castled` } : { ok: false, conds: [], sentence: 'Not castled' };
+        return c ? { ok: true, conds: [], sentence: `${side === you ? 'You have' : 'They have'} castled` } : { ok: false, conds: [], sentence: 'Not castled' };
       }
     });
   }
@@ -452,7 +488,7 @@ export function conditionFor(mine: Instance[], others: Instance[], y: Move, ys: 
       draw: (inst) => {
         const h = captureThreats(inst.state, opp).find((x) => x.to === t.to && inst.state.pieces[t.to] === target);
         const a = h ? inst.state.pieces[h.from] : undefined;
-        return h && a ? { ok: true, conds: [{ from: h.from, to: t.to, label: `${piece(a[1])} attacks ${lower(target[1])}`, ok: false }], sentence: `The ${lower(a[1])} attacks your ${lower(target[1])} on ${t.to}` } : { ok: false, conds: [], sentence: `${t.to} not attacked` };
+        return h && a ? { ok: true, conds: [], threats: [{ from: h.from, to: t.to, label: h.san }], sentence: `The ${lower(a[1])} attacks your ${lower(target[1])} on ${t.to}` } : { ok: false, conds: [], sentence: `${t.to} not attacked` };
       }
     });
   }
@@ -504,7 +540,8 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
   };
 
   // ----- level 2: reactions -----
-  type Trig = { key: string; san: string; insts: (Instance & { node: TreeNode })[]; weight: number };
+  decisions.push(`Main variants: ${tree.opp.map((c) => `${moveNo(plyAt([]))}${c.move.san} (${pct(c.share)}) ${c.node.own ? c.node.own.move.san : '–'}`).join(', ')}`);
+  type Trig = { key: string; san: string; insts: (Instance & { node: TreeNode; parent: TreeNode })[]; weight: number };
   const trigs = new Map<string, Trig>();
   walk(tree, (n) => {
     for (const c of n.opp) {
@@ -513,11 +550,82 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
       if (!p) continue;
       const k = `${p}${keyOf(c.move)}`;
       const t = trigs.get(k) ?? { key: k, san: bare(c.move.san), insts: [], weight: 0 };
-      t.insts.push({ before: n.state, state: c.node.state, path: c.node.path, answer: c.node.own.move, weight: c.node.weight, node: c.node });
+      t.insts.push({ before: n.state, state: c.node.state, path: c.node.path, answer: c.node.own.move, weight: c.node.weight, node: c.node, parent: n });
       t.weight += c.node.weight;
       trigs.set(k, t);
     }
   });
+  // Whether your answer has to do with the opponent's move (the reason as a
+  // sentence, or null). On the board: it takes the piece that moved, moves a
+  // piece that move attacks, defends such a piece, attacks the piece that
+  // moved, or meets a threat of the move. Else by the numbers: after this
+  // move players choose it at least twice as often, and 20 points more, as
+  // after the opponent's other usual moves there (at most 3, ≥ 30 games).
+  const relatedTo = async (i: Instance & { node: TreeNode; parent: TreeNode }): Promise<string | null> => {
+    const trig = i.path[i.path.length - 1];
+    const y = i.answer;
+    const tp = i.state.pieces[trig.to];
+    if (!tp) return null;
+    if (y.to === trig.to) return `${bare(y.san)} takes the ${lower(tp[1])} that moved`;
+    const mine = Object.entries(i.state.pieces).filter(([, p]) => p?.[0] === you).map(([sq]) => sq);
+    const hit = mine.filter((sq) => attacks(i.state, trig.to, sq) && !attacks(i.before, trig.from, sq));
+    const yp = i.state.pieces[y.from];
+    if (hit.includes(y.from) && yp) return `!${bare(trig.san)} attacks your ${lower(yp[1])}`;
+    const after = play(i.state, y)?.next;
+    if (after) {
+      for (const sq of hit) {
+        const p = after.pieces[sq];
+        if (p && attackersOf(after.pieces, sq, you).length > attackersOf(i.state.pieces, sq, you).length) return `${bare(y.san)} defends the ${lower(p[1])} on ${sq}`;
+      }
+      if (attacks(after, y.to, trig.to) && !attacks(i.state, y.from, trig.to)) return `${bare(y.san)} attacks the ${lower(tp[1])} on ${trig.to}`;
+    }
+    for (const th of threatsMade(i.before, trig, opp)) if (threatAnswer(i.state, y, th, you)) return `!${bare(trig.san)} threatens ${th.san}`;
+    // By the numbers.
+    const shareAt = (res: ExplorerResult | null | undefined, st: GameState) => {
+      const total = res ? res.moves.reduce((x, m) => x + m.games, 0) : 0;
+      if (!res || total < R.minGames) return null;
+      const g = res.moves.filter((m) => {
+        const mm = moveForSan(st, m.san);
+        return mm && mm.from === y.from && mm.to === y.to;
+      }).reduce((x, m) => x + m.games, 0);
+      return g / total;
+    };
+    const sTrig = shareAt(i.node.res, i.state);
+    if (sTrig === null || !i.parent.res) return null;
+    const sibs = i.parent.res.moves.filter((m) => bare(m.san) !== bare(trig.san) && m.games >= R.minGames).slice(0, 3);
+    let sum = 0;
+    let games = 0;
+    for (const m of sibs) {
+      const mv = moveForSan(i.parent.state, m.san);
+      const r = mv ? play(i.parent.state, mv) : null;
+      if (!r) continue;
+      const res = await fetcher(fenOf(r.next)).catch(() => null);
+      const sh = play(r.next, y) ? shareAt(res, r.next) : 0;
+      if (sh === null) continue;
+      sum += sh * m.games;
+      games += m.games;
+    }
+    if (games === 0) return null;
+    const sOther = sum / games;
+    return sTrig >= 2 * sOther && sTrig - sOther >= 0.2 ? `after other moves here players choose ${bare(y.san)} in ${pct(sOther)}, after !${bare(trig.san)} in ${pct(sTrig)}` : null;
+  };
+  // What your answer does on the board, drawn as the reason: the pin it makes,
+  // the attacked piece it defends.
+  const answerReasons = (i: Instance): RuleCond[] => {
+    const r = play(i.state, i.answer);
+    if (!r) return [];
+    const trig = i.path[i.path.length - 1];
+    // Only a pin on the piece that just moved (Qe7 pins e5: exf6 is illegal).
+    const out: RuleCond[] = pinsOn(r.next.pieces)
+      .filter((p) => p.pinner === i.answer.to && p.pinned === trig.to)
+      .slice(0, 1)
+      .map((p) => ({ from: p.pinner, to: p.behind, label: `${piece(r.next.pieces[p.pinner]![1])} pins ${p.pinned}`, ok: true }));
+    for (const [sq, p] of Object.entries(i.state.pieces)) {
+      if (!p || p[0] !== you || sq === i.answer.from || !attacks(i.state, trig.to, sq)) continue;
+      if (attacks(r.next, i.answer.to, sq) && !attacks(i.state, i.answer.from, sq)) out.push({ from: i.answer.to, to: sq, label: `${piece(i.state.pieces[i.answer.from]![1])} defends ${sq}`, ok: true });
+    }
+    return out.slice(0, 2);
+  };
   const level2: CardSpec[] = [];
   const sorted = [...trigs.values()].filter((t) => t.weight >= R.minWeight).sort((x, y) => y.weight - x.weight);
   for (const t of sorted) {
@@ -534,22 +642,17 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
       threatsMade(i.before, trigMove.from === i.path[i.path.length - 1].from ? i.path[i.path.length - 1] : trigMove, opp)
         .slice(0, 2)
         .map((th) => ({ from: th.from, to: th.to, label: th.san, ...(threatAnswer(i.state, i.answer, th, you) ? { gone: true } : {}) }));
-    const answerPins = (i: Instance): RuleCond[] => {
-      const r = play(i.state, i.answer);
-      if (!r) return [];
-      return pinsOn(r.next.pieces)
-        .filter((p) => p.pinner === i.answer.to)
-        .slice(0, 1)
-        .map((p) => ({ from: p.pinner, to: p.behind, label: `${piece(r.next.pieces[p.pinner]![1])} pins ${p.pinned}`, ok: true }));
-    };
     const whyOf = (i: Instance, extra: string[]): string => {
-      const parts = [...extra];
+      const parts = extra.filter(Boolean);
       for (const th of threatsMade(i.before, i.path[i.path.length - 1], opp).slice(0, 1)) {
         const ans = threatAnswer(i.state, i.answer, th, you);
+        // The threat says it all: no second sentence about the same move.
+        const k = parts.findIndex((x) => x.startsWith(`!${t.san} `) || x.startsWith('after other moves'));
+        if (k >= 0) parts.splice(k, 1);
         parts.push(ans ? `!${t.san} threatens ${th.san}; ${ans}` : `!${t.san} threatens ${th.san}`);
       }
-      const s = parts.filter(Boolean).join('. ');
-      return s ? `${/^[a-h][1-8]/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1)}.` : '';
+      const cap = (x: string) => (/^[a-h][1-8]/.test(x) || x.startsWith('!') ? x : x.charAt(0).toUpperCase() + x.slice(1));
+      return parts.length ? `${[...new Set(parts)].map(cap).join('. ')}.` : '';
     };
     const boardFor = (i: (typeof t.insts)[number], rule: BoardRule, text: string[]): BoardSpec => ({
       id: newId(),
@@ -618,82 +721,105 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
         }
       }
     }
-    // B: the same answer in at least 80% of the positions.
-    if (gw(gs[0]) / t.weight >= R.same) {
-      const y = gs[0][0].answer;
-      const share = shareOf(main.node, y.san);
+    // Your answer must have to do with the opponent's move (Jonas,
+    // 2027-01-02: "d6 after !O-O has nothing to do with !O-O, you play it
+    // after almost any move"): `relatedTo` on the board or by the numbers.
+    const rel = new Map<(typeof t.insts)[number], string | null>();
+    for (const i of t.insts) rel.set(i, await relatedTo(i));
+    const related = t.insts.filter((i) => rel.get(i));
+    const loose = t.insts.filter((i) => !rel.get(i));
+    if (related.length === 0) {
+      decisions.push(`!${t.san}: no reaction (${[...new Set(t.insts.map((i) => bare(i.answer.san)))].join(' / ')} has nothing to do with !${t.san}: played as often after other moves)`);
+      continue;
+    }
+    // A reaction holds in more than one position (Jonas: "only one main
+    // variation where the bishop is on a5: no reaction").
+    // Main variant = the opponent's first move of the opening (4.c3, 4.O-O, ...).
+    const mainOf = (i: Instance) => keyOf(i.path[0]);
+    const mains = new Set(related.map(mainOf));
+    if (mains.size < 2) {
+      decisions.push(`!${t.san}: no reaction (only in the main variant ${related[0].path[0].san}: after ${lineText(related[0].path)} ${bare(related[0].answer.san)}; that is part of it, level 3)`);
+      continue;
+    }
+    const rgroups = new Map<string, typeof t.insts>();
+    for (const i of related) rgroups.set(keyOf(i.answer), [...(rgroups.get(keyOf(i.answer)) ?? []), i]);
+    const rw = gw(related);
+    const kept = [...rgroups.values()].sort((x, y) => gw(y) - gw(x)).filter((g, k) => k === 0 || gw(g) / rw >= R.share).slice(0, R.maxBranches);
+    const rest = related.filter((i) => !kept.some((g) => g.includes(i)));
+    const ignore = [...loose, ...rest];
+    const reasonsOf = (i: Instance) => answerReasons(i);
+    // B: one answer, in every position where the answer has to do with the move.
+    if (kept.length === 1 && gw(kept[0]) / t.weight >= R.same && new Set(kept[0].map(mainOf)).size >= 2) {
+      const y = kept[0][0].answer;
+      const m0 = kept[0][0];
+      const n = new Set(kept[0].map(mainOf)).size;
       const rule: BoardRule = {
         kind: 'reaction',
         trigger: t.san,
         answer: bare(y.san),
-        last: last(main),
-        threats: threatsOf(main),
-        conds: answerPins(main),
+        last: last(m0),
+        threats: threatsOf(m0),
+        conds: reasonsOf(m0),
         full: `!${t.san} => ${bare(y.san)}`,
-        why: whyOf(main, []),
-        share: positions > 1 ? `The same answer in ${positions} positions (${pct(gw(gs[0]) / t.weight)} of the games)` : `Played in ${pct(share)} of the games there`
+        why: whyOf(m0, [rel.get(m0) ?? '']),
+        share: `The same answer in ${n} main variants (${pct(gw(kept[0]) / t.weight)} of the games)`
       };
       level2.push({
         id: newId(),
         kind: 'reaction2',
         name: `Reaction: !${t.san}`,
-        info: `!${t.san} => ${bare(y.san)}${positions > 1 ? `, in ${positions} positions` : ''}`,
+        info: `!${t.san} => ${bare(y.san)}, in ${n} main variants`,
         level: '2',
-        boards: [boardFor(main, rule, [`!${t.san} => ${bare(y.san)}${positions > 1 ? ` (the same in ${positions} positions: ${t.insts.map((i) => `after ${lineText(i.path)}`).slice(0, 3).join('; ')})` : ''}.`])]
+        boards: [boardFor(m0, rule, [`!${t.san} => ${bare(y.san)} (the same in ${n} main variants: ${kept[0].map((i) => `after ${lineText(i.path)}`).slice(0, 3).join('; ')}).`])]
       });
-      decisions.push(`!${t.san}: B (${bare(y.san)} in ${pct(gw(gs[0]) / t.weight)})`);
+      decisions.push(`!${t.san}: B (${bare(y.san)} in ${n} main variants, ${pct(gw(kept[0]) / t.weight)})`);
       continue;
     }
-    // C: at most 3 answers, each but the most played with a condition.
-    // Answers played in less than 10% of the trigger's games are left out.
-    const kept = gs.filter((g, k) => k === 0 || gw(g) / t.weight >= R.share).slice(0, R.maxBranches);
-    if (kept.length === 1) {
-      decisions.push(`!${t.san}: no reaction (${bare(kept[0][0].answer.san)} in ${pct(gw(kept[0]) / t.weight)}, the rest spread over answers under 10%)`);
-      continue;
-    }
-    // Each lighter answer needs a condition that tells its positions apart
-    // from those of the other answers; an answer without one is left out
-    // (its positions stay in level 3). None: no reaction.
-    let conds = new Map<number, Condition>();
-    const dropped: string[] = [];
-    for (let k = 1; k < kept.length; k++) {
-      const others = kept.filter((_, j) => j !== k).flat();
+    // C: each answer with a condition that holds in all its positions and in
+    // none of the others (also none where the answer has nothing to do with
+    // the move); the most played may be "else" only when there are none of
+    // those. One answer without a condition: no reaction (it must hold in
+    // every main variant).
+    const conds = new Map<number, Condition>();
+    let missing: string | null = null;
+    for (let k = 0; k < kept.length; k++) {
+      if (k === 0 && ignore.length === 0 && kept.length > 1) continue;
+      const others = [...kept.filter((_, j) => j !== k).flat(), ...ignore];
       const c = conditionFor(kept[k], others, kept[k][0].answer, kept.filter((_, j) => j !== k).map((g) => g[0].answer), you, start);
-      if (c) conds.set(k, c);
-      else dropped.push(bare(kept[k][0].answer.san));
-    }
-    if (conds.size === 0 && kept.length === 2) {
-      // The other way round: the most played answer with the condition.
-      const c = conditionFor(kept[0], kept[1], kept[0][0].answer, [kept[1][0].answer], you, start);
-      if (c) {
-        conds = new Map([[0, c]]);
-        dropped.length = 0;
+      if (!c) {
+        missing = bare(kept[k][0].answer.san);
+        break;
       }
+      conds.set(k, c);
     }
-    if (conds.size === 0) {
-      decisions.push(`!${t.san}: no reaction (${kept.map((g) => bare(g[0].answer.san)).join(' / ')}: no condition from the list tells them apart)`);
+    if (missing) {
+      decisions.push(`!${t.san}: no reaction (${missing}: no condition from the list tells its positions apart)`);
       continue;
     }
-    const keptIdx = [...kept.keys()].filter((k) => conds.has(k) || k === 0 || (conds.has(0) && k === 1));
-    // The one with a condition first, "else" last.
-    const order = keptIdx.sort((x, y) => (conds.has(y) ? 1 : 0) - (conds.has(x) ? 1 : 0) || x - y);
+    if (kept.length === 1 && new Set(kept[0].map(mainOf)).size < 2) {
+      decisions.push(`!${t.san}: no reaction (only in one main variant)`);
+      continue;
+    }
+    const order = [...kept.keys()].sort((x, y) => (conds.has(y) ? 1 : 0) - (conds.has(x) ? 1 : 0) || x - y);
     const full = `!${t.san} => ${order.map((k) => (conds.has(k) ? `${bare(kept[k][0].answer.san)} ${conds.get(k)!.phrase}` : `else ${bare(kept[k][0].answer.san)}`)).join(' · ')}`;
     const boards: BoardSpec[] = order.map((k, n) => {
       const i = kept[k][0];
-      // On the "else" board the other branches' conditions, not holding (red).
+      // On the "else" board the other answers' conditions, not holding (red).
       const drawn = conds.has(k) ? [conds.get(k)!.draw(i)] : order.filter((j) => conds.has(j)).map((j) => conds.get(j)!.draw(i));
       const share = shareOf(i.node, i.answer.san);
+      const threats = [...threatsOf(i)];
+      for (const d of drawn) for (const th of d.threats ?? []) if (!threats.some((x) => x.from === th.from && x.to === th.to)) threats.push({ ...th, ...(i.answer.from === th.to ? { gone: true } : {}) });
       const rule: BoardRule = {
         kind: 'reaction',
         trigger: t.san,
         answer: bare(i.answer.san),
         last: last(i),
-        threats: threatsOf(i),
-        conds: [...drawn.flatMap((d) => d.conds), ...answerPins(i)].slice(0, 3),
+        threats: threats.slice(0, 3),
+        conds: [...drawn.flatMap((d) => d.conds), ...reasonsOf(i)].slice(0, 3),
         branch: { n: n + 1, of: order.length },
         full,
         ...(conds.has(k) ? { when: conds.get(k)!.phrase } : {}),
-        why: whyOf(i, drawn.map((d) => d.sentence)),
+        why: whyOf(i, [...drawn.map((d) => d.sentence), rel.get(i) ?? '']),
         share: `Played in ${pct(share)} of the games there`
       };
       return boardFor(i, rule, [full, `Branch ${n + 1}: after ${lineText(i.path)}.`]);
@@ -706,7 +832,7 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
       level: '2',
       boards
     });
-    decisions.push(`!${t.san}: C (${full})${dropped.length ? ` (left out, no condition: ${dropped.join(', ')})` : ''}`);
+    decisions.push(`!${t.san}: C (${full})`);
   }
 
   // ----- level 3: per piece -----
@@ -745,13 +871,17 @@ export async function levelRuleCards(a: LevelRulesArgs): Promise<LevelRulesResul
       continue;
     }
     const list = all.filter((g, k) => k === 0 || g.weight / pieceW >= R.share).slice(0, R.maxPieceSquares);
-    for (const g of list) g.insts.sort((x, y) => y.weight - x.weight);
+    // The name of the square's move from its most played position (Bb4+ and Bxb4 both go to b4).
+    for (const g of list) {
+      g.insts.sort((x, y) => y.weight - x.weight);
+      g.san = bare(g.insts[0].answer.san);
+    }
     const name = code[1] === 'B' ? `Your ${BISHOP_NAME(home)} bishop` : code[1] === 'Q' ? 'Your queen' : `Your knight on ${home}`;
     // Conditions: every square but the most played one.
     const conds = new Map<string, Condition>();
     for (const g of list.slice(1)) {
       const others = list.filter((x) => x !== g).flatMap((x) => x.insts);
-      const c = conditionFor(g.insts, others, g.insts[0].answer, list.filter((x) => x !== g).map((x) => x.insts[0].answer), you, start);
+      const c = conditionFor(g.insts, others, g.insts[0].answer, list.filter((x) => x !== g).map((x) => x.insts[0].answer), you, start, true);
       if (c) conds.set(g.to, c);
     }
     const shown = list.filter((g, k) => k === 0 || conds.has(g.to));
